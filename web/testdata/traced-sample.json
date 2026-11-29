@@ -1,0 +1,584 @@
+{
+ "base": "origin/main",
+ "head": "feature/retry-orders",
+ "stations": [
+  {
+   "id": "marketing",
+   "name": "Marketing site",
+   "outside": false,
+   "changes": [],
+   "group": "Apps"
+  },
+  {
+   "id": "merchant",
+   "name": "Merchant portal",
+   "outside": false,
+   "changes": [],
+   "group": "Apps"
+  },
+  {
+   "id": "storefront",
+   "name": "Storefront",
+   "outside": false,
+   "changes": [],
+   "group": "Apps"
+  },
+  {
+   "id": "admin",
+   "name": "Admin console",
+   "outside": false,
+   "changes": [],
+   "group": "Apps"
+  },
+  {
+   "id": "workers",
+   "name": "Workers",
+   "outside": false,
+   "changes": [
+    {
+     "path": "packages/workers/src/runOrder.ts",
+     "status": "M"
+    },
+    {
+     "path": "packages/workers/src/consume.ts",
+     "status": "M"
+    },
+    {
+     "path": "packages/workers/src/retry.ts",
+     "status": "A"
+    }
+   ],
+   "group": "Runtime"
+  },
+  {
+   "id": "orders",
+   "name": "Order runtime",
+   "outside": false,
+   "changes": [
+    {
+     "path": "packages/orders/src/sandbox.ts",
+     "status": "M"
+    },
+    {
+     "path": "packages/orders/src/legacyCheckout.ts",
+     "status": "D"
+    }
+   ],
+   "group": "Runtime"
+  },
+  {
+   "id": "agent",
+   "name": "Support agent",
+   "outside": false,
+   "changes": [],
+   "group": "Runtime"
+  },
+  {
+   "id": "browser-ext",
+   "name": "Browser extension",
+   "outside": false,
+   "changes": [],
+   "group": "Runtime"
+  },
+  {
+   "id": "scoring",
+   "name": "Fraud scoring",
+   "outside": false,
+   "changes": [],
+   "group": "Runtime"
+  },
+  {
+   "id": "catalog",
+   "name": "Product catalog",
+   "outside": false,
+   "changes": [],
+   "group": "Platform"
+  },
+  {
+   "id": "customers",
+   "name": "Shoppers and merchants",
+   "outside": false,
+   "changes": [],
+   "group": "Platform"
+  },
+  {
+   "id": "telemetry",
+   "name": "Telemetry",
+   "outside": false,
+   "changes": [],
+   "group": "Platform"
+  },
+  {
+   "id": "ai",
+   "name": "LLM provider layer",
+   "outside": false,
+   "changes": [
+    {
+     "path": "packages/ai/src/provider.ts",
+     "status": "M"
+    }
+   ],
+   "group": "Platform"
+  },
+  {
+   "id": "notifications",
+   "name": "Notifications",
+   "outside": false,
+   "changes": [],
+   "group": "Platform"
+  },
+  {
+   "id": "queue",
+   "name": "Queue client",
+   "outside": false,
+   "changes": [],
+   "group": "Platform"
+  },
+  {
+   "id": "storage",
+   "name": "Storage client",
+   "outside": false,
+   "changes": [],
+   "group": "Platform"
+  },
+  {
+   "id": "db",
+   "name": "Database and migrations",
+   "outside": false,
+   "changes": [
+    {
+     "path": "packages/db/migrations/0042_add_retry_count.sql",
+     "status": "A"
+    },
+    {
+     "path": "packages/db/src/schema.ts",
+     "status": "M"
+    }
+   ],
+   "group": "Platform"
+  },
+  {
+   "id": "core-libs",
+   "name": "Core logging metrics",
+   "outside": false,
+   "changes": [],
+   "group": "Platform"
+  },
+  {
+   "id": "infra",
+   "name": "Build and deploy infra",
+   "outside": false,
+   "changes": [],
+   "group": "Platform"
+  },
+  {
+   "id": "postgres",
+   "name": "Postgres database",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  },
+  {
+   "id": "s3",
+   "name": "AWS S3",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  },
+  {
+   "id": "sqs",
+   "name": "AWS SQS",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  },
+  {
+   "id": "anthropic",
+   "name": "Anthropic API",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  },
+  {
+   "id": "sandbox",
+   "name": "Sandbox provider",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  },
+  {
+   "id": "docker",
+   "name": "Docker engine",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  },
+  {
+   "id": "email",
+   "name": "Email provider",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  },
+  {
+   "id": "auth",
+   "name": "Auth provider",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  },
+  {
+   "id": "webhook-relay",
+   "name": "Webhook relay",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  },
+  {
+   "id": "aws-ecs",
+   "name": "AWS ECS",
+   "outside": true,
+   "changes": [],
+   "group": "External"
+  }
+ ],
+ "edges": [
+  {
+   "from": "marketing",
+   "to": "db",
+   "label": "stores leads and limits",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "marketing",
+   "to": "notifications",
+   "label": "emails the team",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "marketing",
+   "to": "webhook-relay",
+   "label": "forwards events",
+   "status": "asserted",
+   "lit": false
+  },
+  {
+   "from": "merchant",
+   "to": "auth",
+   "label": "org auth",
+   "status": "external",
+   "lit": false
+  },
+  {
+   "from": "merchant",
+   "to": "customers",
+   "label": "customer data",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "merchant",
+   "to": "scoring",
+   "label": "shows results",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "merchant",
+   "to": "queue",
+   "label": "enqueues jobs",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "merchant",
+   "to": "storage",
+   "label": "reads artifacts",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "storefront",
+   "to": "orders",
+   "label": "starts orders",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "storefront",
+   "to": "customers",
+   "label": "order emails",
+   "status": "imported",
+   "lit": false
+  },
+  {
+   "from": "admin",
+   "to": "auth",
+   "label": "admin auth",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "admin",
+   "to": "catalog",
+   "label": "manages the catalog",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "admin",
+   "to": "queue",
+   "label": "enqueues jobs",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "workers",
+   "to": "queue",
+   "label": "consumes jobs",
+   "status": "declared",
+   "lit": false
+  },
+  {
+   "from": "workers",
+   "to": "orders",
+   "label": "runs orders",
+   "status": "solid",
+   "lit": true,
+   "why": [
+    {
+     "kind": "caller",
+     "def": "startOrder",
+     "file": "packages/orders/src/start.ts",
+     "line": 42,
+     "other": "apps/workers/src/run.ts",
+     "otherLine": 88
+    },
+    {
+     "kind": "callee",
+     "def": "runOrder",
+     "file": "apps/workers/src/run.ts",
+     "line": 90,
+     "symbol": "createSandbox",
+     "other": "packages/orders/src/sandbox.ts",
+     "otherLine": 12
+    }
+   ],
+   "whyTotal": 5
+  },
+  {
+   "from": "workers",
+   "to": "agent",
+   "label": "runs support agent",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "workers",
+   "to": "scoring",
+   "label": "scores orders",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "workers",
+   "to": "notifications",
+   "label": "sends notifications",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "workers",
+   "to": "docker",
+   "label": "manages containers",
+   "status": "package",
+   "lit": false
+  },
+  {
+   "from": "orders",
+   "to": "sandbox",
+   "label": "runs sandboxes",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "orders",
+   "to": "telemetry",
+   "label": "records telemetry",
+   "status": "solid",
+   "lit": true,
+   "why": [
+    {
+     "kind": "callee",
+     "def": "startOrder",
+     "file": "packages/orders/src/start.ts",
+     "line": 50,
+     "symbol": "recordEvent",
+     "other": "packages/telemetry/src/index.ts",
+     "otherLine": 5
+    }
+   ],
+   "whyTotal": 1
+  },
+  {
+   "from": "orders",
+   "to": "catalog",
+   "label": "loads the catalog",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "orders",
+   "to": "browser-ext",
+   "label": "runs in the browser",
+   "status": "unproven",
+   "lit": false
+  },
+  {
+   "from": "agent",
+   "to": "ai",
+   "label": "calls LLM",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "agent",
+   "to": "orders",
+   "label": "reads order state",
+   "status": "reversed",
+   "lit": false
+  },
+  {
+   "from": "scoring",
+   "to": "ai",
+   "label": "LLM scoring",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "scoring",
+   "to": "telemetry",
+   "label": "reads telemetry",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "ai",
+   "to": "anthropic",
+   "label": "calls Claude",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "notifications",
+   "to": "email",
+   "label": "sends email",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "queue",
+   "to": "sqs",
+   "label": "sends and receives",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "storage",
+   "to": "s3",
+   "label": "reads and writes objects",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "db",
+   "to": "postgres",
+   "label": "queries and migrates",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "customers",
+   "to": "db",
+   "label": "persists records",
+   "status": "solid",
+   "lit": false
+  },
+  {
+   "from": "infra",
+   "to": "aws-ecs",
+   "label": "deploys services",
+   "status": "solid",
+   "lit": false
+  }
+ ],
+ "unowned": [
+  {
+   "path": "scripts/backfill-retries.sh",
+   "status": "A"
+  },
+  {
+   "path": "Makefile",
+   "status": "M"
+  }
+ ],
+ "ambiguous": [],
+ "hidden": 4,
+ "total": 14,
+ "traced": true,
+ "verified": true,
+ "missing": [
+  {
+   "from": "workers",
+   "to": "db",
+   "file": "apps/workers/src/db.ts",
+   "line": 4,
+   "total": 6,
+   "lit": true,
+   "why": [
+    {
+     "kind": "import",
+     "file": "apps/workers/src/db.ts",
+     "line": 4,
+     "symbol": "@acme/db",
+     "other": "packages/db/src/index.ts"
+    }
+   ],
+   "whyTotal": 1
+  },
+  {
+   "from": "merchant",
+   "to": "core-libs",
+   "file": "apps/merchant/lib/log.ts",
+   "line": 2,
+   "total": 9
+  },
+  {
+   "from": "storefront",
+   "to": "storage",
+   "file": "apps/storefront/e2e/x.ts",
+   "line": 1,
+   "total": 1
+  }
+ ],
+ "untraced": [
+  {
+   "kind": "untraced",
+   "def": "run",
+   "file": "apps/workers/src/run.ts",
+   "line": 120,
+   "symbol": "mystery",
+   "other": "./gone"
+  }
+ ],
+ "loose": [
+  {
+   "file": "apps/workers/src/config.ts",
+   "start": 3,
+   "end": 9
+  }
+ ],
+ "unattributed": 1
+}

@@ -1,0 +1,264 @@
+package draft
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const goodYAML = `stations:
+  - {id: payments, name: Payments, files: ["src/payments/**"]}
+  - {id: stripe,   name: Stripe}
+edges:
+  - {from: payments, to: stripe, label: creates charge}   # src/payments/client.py
+hide: [".diffora/**"]
+`
+
+func fenced(y string) string { return "Here you go:\n```yaml\n" + y + "```\n" }
+
+func newRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for rel, content := range map[string]string{
+		"README.md":              "# Store\n",
+		"src/payments/client.py": "import stripe\n",
+		"src/payments/refund.py": "x\n",
+		"build.gradle":           "plugins {}\n",
+		"logo.png":               "\x00\x01binary",
+	} {
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}, {"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	return dir
+}
+
+func TestExtractYAML(t *testing.T) {
+	cases := []struct {
+		name, in string
+		ok       bool
+	}{
+		{"fenced yaml", fenced(goodYAML), true},
+		{"fence without language", "```\n" + goodYAML + "```", true},
+		{"bare file", goodYAML, true},
+		{"no yaml", "I could not read the repo.", false},
+	}
+	for _, c := range cases {
+		got, err := ExtractYAML(c.in)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: err = %v", c.name, err)
+			continue
+		}
+		if c.ok && !strings.HasPrefix(got, "stations:") {
+			t.Errorf("%s: got %q", c.name, got)
+		}
+	}
+}
+
+func TestTreeAndKeyFiles(t *testing.T) {
+	files := []string{"README.md", "src/a/b/c/d/e.go", "src/a/b/c/f.go", "go.mod", "docs/x/README.md"}
+	if got := Tree(files); !strings.Contains(got, "src/a/b/c/f.go") {
+		t.Errorf("small repos list every file: %q", got)
+	}
+	big := make([]string, 0, 400)
+	for i := 0; i < 400; i++ {
+		big = append(big, fmt.Sprintf("src/a/b/c/d/f%d.go", i))
+	}
+	got := Tree(big)
+	if !strings.Contains(got, "src/a/b/ (400 files)") || strings.Contains(got, "f1.go") {
+		t.Errorf("big repos are summarised by folder: %q", got)
+	}
+	picked := PickKeyFiles(files)
+	if len(picked) < 3 || picked[0] == "docs/x/README.md" && picked[1] == "README.md" {
+		t.Errorf("shallow files first: %v", picked)
+	}
+}
+
+func TestRepoContextSkipsBinary(t *testing.T) {
+	dir := newRepo(t)
+	ctx := RepoContext(dir, []string{"README.md", "build.gradle", "logo.png", "src/payments/client.py"})
+	if !strings.Contains(ctx, "# Store") || !strings.Contains(ctx, "plugins {}") {
+		t.Errorf("key files missing:\n%s", ctx)
+	}
+	if strings.Contains(ctx, "binary") {
+		t.Errorf("binary file was included")
+	}
+}
+
+type fake struct {
+	replies []string
+	prompts []string
+}
+
+func (f *fake) Name() string { return "fake" }
+func (f *fake) Draft(_ context.Context, r Request) (string, error) {
+	f.prompts = append(f.prompts, r.Prompt)
+	i := len(f.prompts) - 1
+	if i >= len(f.replies) {
+		i = len(f.replies) - 1
+	}
+	return f.replies[i], nil
+}
+
+var repoFiles = []string{"src/payments/client.py", "src/payments/refund.py", "README.md"}
+
+func TestRunRepairs(t *testing.T) {
+	bad := strings.Replace(goodYAML, "to: stripe", "to: strpe", 1)
+	f := &fake{replies: []string{fenced(bad), fenced(goodYAML + "")}}
+	// README.md is unowned in goodYAML, so hide it for the final draft.
+	f.replies[1] = fenced(strings.Replace(goodYAML, `[".diffora/**"]`, `[".diffora/**", "README.md"]`, 1))
+	out, err := Run(context.Background(), f, ".", repoFiles, 2, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Rounds != 1 || len(f.prompts) != 2 {
+		t.Errorf("rounds=%d prompts=%d", out.Rounds, len(f.prompts))
+	}
+	if !strings.Contains(f.prompts[1], "unresolved-ref") || !strings.Contains(f.prompts[1], "README.md") {
+		t.Errorf("repair prompt should list the problems:\n%s", f.prompts[1])
+	}
+	if out.Result.Errors() != 0 || len(repairIssues(out.Result)) != 0 {
+		t.Errorf("final draft should be clean: %+v", out.Result.Problems)
+	}
+}
+
+func TestRunGivesUpAfterMaxRepairs(t *testing.T) {
+	bad := strings.Replace(goodYAML, "to: stripe", "to: strpe", 1)
+	f := &fake{replies: []string{fenced(bad)}}
+	out, err := Run(context.Background(), f, ".", repoFiles, 2, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.prompts) != 3 || out.Result.Errors() == 0 {
+		t.Errorf("prompts=%d errors=%d", len(f.prompts), out.Result.Errors())
+	}
+}
+
+func TestRunNoYAML(t *testing.T) {
+	f := &fake{replies: []string{"sorry"}}
+	if _, err := Run(context.Background(), f, ".", repoFiles, 1, nil, nil); err == nil {
+		t.Error("want an error when the model never returns yaml")
+	}
+}
+
+func TestAPIBackend(t *testing.T) {
+	dir := newRepo(t)
+	var gotReq map[string]any
+	var gotKey, gotVersion string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKey, gotVersion = r.Header.Get("x-api-key"), r.Header.Get("anthropic-version")
+		if r.URL.Path != "/v1/messages" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		_ = json.NewDecoder(r.Body).Decode(&gotReq)
+		_ = json.NewEncoder(w).Encode(map[string]any{"content": []map[string]string{{"type": "text", "text": fenced(goodYAML)}}})
+	}))
+	defer srv.Close()
+
+	b := API{Key: "sk-test", Model: "m-1", BaseURL: srv.URL}
+	reply, err := b.Draft(context.Background(), Request{Prompt: "PROMPT", Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotKey != "sk-test" || gotVersion != "2023-06-01" || gotReq["model"] != "m-1" {
+		t.Errorf("key=%q version=%q req=%v", gotKey, gotVersion, gotReq)
+	}
+	msgs := gotReq["messages"].([]any)
+	content := msgs[0].(map[string]any)["content"].(string)
+	if !strings.HasPrefix(content, "PROMPT") || !strings.Contains(content, "src/payments/client.py") || !strings.Contains(content, "# Store") {
+		t.Errorf("message should carry the prompt, tree and key files:\n%s", content)
+	}
+	if _, err := ExtractYAML(reply); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestAPIBackendError(t *testing.T) {
+	dir := newRepo(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprint(w, `{"error":{"message":"invalid x-api-key"}}`)
+	}))
+	defer srv.Close()
+	_, err := API{Key: "sk-secret", BaseURL: srv.URL}.Draft(context.Background(), Request{Prompt: "p", Dir: dir})
+	if err == nil || !strings.Contains(err.Error(), "invalid x-api-key") {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), "sk-secret") {
+		t.Error("the key must never appear in errors")
+	}
+}
+
+func TestCLIBackend(t *testing.T) {
+	dir := newRepo(t)
+	script := filepath.Join(t.TempDir(), "claude")
+	argsFile := filepath.Join(t.TempDir(), "args")
+	body := "#!/bin/sh\npwd -P > " + argsFile + "\nfor a in \"$@\"; do echo \"$a\" >> " + argsFile + "; done\ncat <<'EOF'\n" + fenced(goodYAML) + "EOF\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := CLI{Bin: script}.Draft(context.Background(), Request{Prompt: "PROMPT", Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExtractYAML(reply); err != nil {
+		t.Error(err)
+	}
+	recorded, _ := os.ReadFile(argsFile)
+	got := string(recorded)
+	real, _ := filepath.EvalSymlinks(dir)
+	if !strings.Contains(got, real) {
+		t.Errorf("should run inside the repo (%s):\n%s", real, got)
+	}
+	for _, want := range []string{"-p", "PROMPT", "--allowedTools", "Read,Glob,Grep"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in args:\n%s", want, got)
+		}
+	}
+	if strings.Contains(allowedTools, "Write") || strings.Contains(allowedTools, "Edit") {
+		t.Error("the agent must be read-only")
+	}
+}
+
+func TestCLIBackendFailure(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'not logged in' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := CLI{Bin: script}.Draft(context.Background(), Request{Prompt: "p", Dir: t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "not logged in") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestLogRedactsSecretsAndNilIsSafe(t *testing.T) {
+	var nilLog *Log
+	nilLog.Printf("ignored %d", 1)
+	nilLog.Block("t", "b")
+
+	var buf bytes.Buffer
+	lg := NewLog(&buf, "sk-secret-123", "")
+	lg.Printf("key is sk-secret-123")
+	lg.Block("hdr", "Authorization: sk-secret-123\n")
+	got := buf.String()
+	if strings.Contains(got, "sk-secret-123") || strings.Count(got, "[redacted]") != 2 {
+		t.Errorf("not redacted:\n%s", got)
+	}
+}

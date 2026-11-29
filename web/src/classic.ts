@@ -1,0 +1,164 @@
+// The Classic Diff tab: every changed file as one diff, top to bottom, like a
+// pull request page. Built from report.diffs; text is set with textContent only.
+
+import { rowsDiff, splitRows, type Row } from "./filerows.ts";
+import type { Change, Cover, Report } from "./types.ts";
+
+export interface Classic {
+  el: HTMLElement;
+  /** Open a file's diff and scroll to it. */
+  show(path: string): void;
+}
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function btn(cls: string, text: string, on: () => void): HTMLButtonElement {
+  const b = h("button", cls, text);
+  b.type = "button";
+  b.addEventListener("click", on);
+  return b;
+}
+
+const untested = (c: Cover): boolean => !(c.tests && c.tests.length) && !(c.via && c.via.length);
+
+/** The files to list: every changed file once, code before tests, in path order. */
+export function classicFiles(r: Report): { change: Change; owned: boolean }[] {
+  const seen = new Set<string>();
+  const out: { change: Change; owned: boolean }[] = [];
+  const add = (c: Change, owned: boolean) => {
+    if (seen.has(c.path)) return;
+    seen.add(c.path);
+    out.push({ change: c, owned });
+  };
+  for (const s of r.stations) for (const c of s.changes) add(c, true);
+  for (const c of r.unowned) add(c, false);
+  return out.sort((a, b) => Number(!!a.change.test) - Number(!!b.change.test) || a.change.path.localeCompare(b.change.path));
+}
+
+export function createClassic(report: Report, onBack: () => void): Classic {
+  const el = h("section", "classic");
+  el.setAttribute("aria-label", "Classic diff");
+  const files = classicFiles(report);
+  const state = { split: false };
+  const sections = new Map<string, { head: HTMLElement; body: HTMLElement; open: boolean; chevron: HTMLElement; hidden: HTMLElement }>();
+
+  // ---- toolbar
+  const bar = h("div", "cl-bar");
+  const seg = h("div", "seg2");
+  const mk = (label: string, split: boolean) => {
+    const b = btn("", label, () => { state.split = split; paintSeg(); renderAll(); });
+    b.dataset.split = String(split);
+    seg.append(b);
+  };
+  mk("Unified", false);
+  mk("Split", true);
+  const paintSeg = () => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b as HTMLElement).dataset.split === String(state.split)));
+  bar.append(seg, btn("sbtn", "Collapse all", () => setAll(false)), btn("sbtn", "Expand all", () => setAll(true)));
+
+  const body = h("div", "cl-body");
+  const foot = h("div", "cl-foot");
+  foot.append(h("span", "", `Classic diff view · ${files.length === 1 ? "1 file" : `all ${files.length} files`}`), h("span", "grow"), btn("sbtn", "Back to map", onBack));
+  el.append(bar, body, foot);
+
+  function setAll(open: boolean): void {
+    for (const [p, s] of sections) setOpen(p, s, open);
+  }
+  function setOpen(path: string, s: { head: HTMLElement; body: HTMLElement; open: boolean; chevron: HTMLElement; hidden: HTMLElement }, open: boolean): void {
+    s.open = open;
+    s.chevron.textContent = open ? "▾" : "▸";
+    s.body.hidden = !open;
+    s.hidden.hidden = open;
+    if (open && !s.body.firstChild) s.body.append(diffTable(path));
+    s.head.setAttribute("aria-expanded", String(open));
+  }
+
+  function diffTable(path: string): HTMLElement {
+    const d = report.diffs?.[path];
+    const rows = rowsDiff(d);
+    if (!rows || rows.length === 0) {
+      return h("p", "cl-note", d?.binary ? "Binary file, no text diff." : "No text diff for this file.");
+    }
+    const covers = (report.covers ?? []).filter((c) => c.file === path);
+    const tagAt = new Map<number, Cover>();
+    for (const c of covers) tagAt.set(c.line, c);
+    const wrap = h("div", "cl-code");
+    const tag = (row: HTMLElement, n: number | undefined) => {
+      const c = n ? tagAt.get(n) : undefined;
+      if (c && untested(c)) row.append(h("span", "ctag2", "no test"));
+    };
+    if (!state.split) {
+      for (const r of rows) {
+        if (r.k === "hh") { wrap.append(h("div", "cl-hunk", r.s)); continue; }
+        const line = h("div", `cl-line ${r.k}`);
+        line.append(h("span", "cl-n", String((r.k === "del" ? r.o : r.n) ?? "")), h("span", "cl-s", r.k === "add" ? "+" : r.k === "del" ? "−" : " "), h("span", "cl-c", r.s));
+        tag(line, r.n);
+        wrap.append(line);
+      }
+    } else {
+      for (const r of splitRows(rows as Row[])) {
+        if (r.hh !== undefined) { wrap.append(h("div", "cl-hunk", r.hh)); continue; }
+        const ctx = r.l && r.r && r.l === r.r;
+        const line = h("div", "cl-split");
+        const side = (x: typeof r.l, kind: string) => {
+          const c = h("div", `cl-half ${x ? (ctx ? "ctx" : kind) : "void"}`);
+          c.append(h("span", "cl-n", String(x ? (kind === "del" ? x.o : x.n) ?? "" : "")), h("span", "cl-c", x?.s ?? ""));
+          return c;
+        };
+        const right = side(r.r, "add");
+        tag(right, r.r?.n);
+        line.append(side(r.l, "del"), right);
+        wrap.append(line);
+      }
+    }
+    return wrap;
+  }
+
+  function renderAll(): void {
+    const openNow = new Set([...sections].filter(([, s]) => s.open).map(([p]) => p));
+    body.replaceChildren();
+    sections.clear();
+    if (files.length === 0) body.append(h("p", "cl-note", "No files changed between these revisions."));
+    files.forEach(({ change: c, owned }, i) => {
+      const d = report.diffs?.[c.path];
+      const sec = h("section", "cl-file");
+      sec.dataset.p = c.path;
+      const head = h("button", "cl-head");
+      head.type = "button";
+      const chevron = h("span", "cl-chev");
+      const dot = h("span", `cl-dot ${!owned || c.status === "D" ? "r" : c.status === "A" ? "g" : "o"}`);
+      head.append(chevron, dot, h("span", "cl-name", c.path));
+      if (!owned) head.append(h("span", "tag2 red", "NO OWNER"));
+      head.append(h("span", "grow"));
+      const hidden = h("span", "cl-hid", d ? `${d.add + d.del} changed ${d.add + d.del === 1 ? "line" : "lines"} hidden` : "");
+      head.append(hidden);
+      if (d) {
+        head.append(h("span", "cl-add", `+${d.add}`));
+        if (d.del) head.append(h("span", "cl-del", `−${d.del}`));
+      }
+      const bodyEl = h("div", "cl-fbody");
+      sec.append(head, bodyEl);
+      const s = { head, body: bodyEl, open: false, chevron, hidden };
+      sections.set(c.path, s);
+      head.addEventListener("click", () => setOpen(c.path, s, !s.open));
+      setOpen(c.path, s, openNow.size ? openNow.has(c.path) : i === 0);
+      body.append(sec);
+    });
+  }
+  paintSeg();
+  renderAll();
+
+  return {
+    el,
+    show(path) {
+      const s = sections.get(path);
+      if (!s) return;
+      setOpen(path, s, true);
+      s.head.scrollIntoView({ block: "start" });
+    },
+  };
+}

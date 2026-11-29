@@ -1,0 +1,149 @@
+//go:build !notreesitter
+
+package pysrc
+
+import (
+	"reflect"
+	"sort"
+	"testing"
+
+	"github.com/Diffora-dev/diffora/internal/lang"
+)
+
+const sample = `import os, a.b.c as d
+import x.y
+from . import z
+from ..pkg.mod import f as g, h
+from m import *
+X = 1
+Y: int = 2
+
+@dec
+async def top(a):
+    return util.run(a).go() + g(1)
+
+class C(B):
+    attr = 3
+    def meth(self):
+        helper(1)
+        def inner():
+            pass
+        return d.thing(z)
+
+    class Inner:
+        def deep(self):
+            pass
+
+def plain():
+    g(x=h)
+`
+
+func parse(t *testing.T) lang.File {
+	t.Helper()
+	f, err := New().Parse("pkg/sample.py", []byte(sample))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.HasError {
+		t.Fatalf("syntax errors: %v", f.ErrorSpots)
+	}
+	return f
+}
+
+func TestHandles(t *testing.T) {
+	p := New()
+	if !p.Handles("a/b.py") || p.Handles("a/b.pyc") || p.Handles("a/b.ts") {
+		t.Fatal("Handles is wrong")
+	}
+}
+
+func TestImports(t *testing.T) {
+	f := parse(t)
+	type im struct {
+		Module string
+		Specs  []lang.Spec
+	}
+	var got []im
+	for _, i := range f.Imports {
+		got = append(got, im{i.Module, i.Specs})
+	}
+	want := []im{
+		{"os", []lang.Spec{{Imported: "*", Local: "os"}}},
+		{"a.b.c", []lang.Spec{{Imported: "*", Local: "d"}}},
+		{"x.y", []lang.Spec{{Imported: "*", Local: "x"}}},
+		{".", []lang.Spec{{Imported: "z", Local: "z"}}},
+		{"..pkg.mod", []lang.Spec{{Imported: "f", Local: "g"}, {Imported: "h", Local: "h"}}},
+		{"m", nil},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("imports:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestFromImportsAreReExports(t *testing.T) {
+	f := parse(t)
+	var got []string
+	for _, e := range f.Exports {
+		got = append(got, e.Name+"<-"+e.Original+"@"+e.Module)
+	}
+	want := []string{"z<-z@.", "g<-f@..pkg.mod", "h<-h@..pkg.mod", "*<-*@m"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("exports: got %v want %v", got, want)
+	}
+}
+
+func TestDefs(t *testing.T) {
+	f := parse(t)
+	var got []string
+	for _, d := range f.Defs {
+		got = append(got, d.Kind+":"+d.Name)
+	}
+	sort.Strings(got)
+	want := []string{"class:C", "class:C.Inner", "const:X", "const:Y", "function:plain", "function:top", "method:C.Inner.deep", "method:C.meth"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("defs: got %v want %v", got, want)
+	}
+}
+
+func TestCalls(t *testing.T) {
+	f := parse(t)
+	type c struct{ Callee, Name, Root, In string }
+	var got []c
+	for _, x := range f.Calls {
+		got = append(got, c{x.Callee, x.Name, x.Root, x.In})
+	}
+	want := []c{
+		{"util.run", "run", "util", "top"}, // the .go() on its result is skipped
+		{"g", "g", "g", "top"},
+		{"helper", "helper", "helper", "C.meth"},
+		{"d.thing", "thing", "d", "C.meth"},
+		{"g", "g", "g", "plain"},
+	}
+	// "dec" is a decorator without a call, so it is not listed.
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestRefsSkipImportsAttributesAndKeywordNames(t *testing.T) {
+	f := parse(t)
+	var got []string
+	for _, r := range f.Refs {
+		got = append(got, r.Name+"@"+r.In)
+	}
+	// g is called in top and plain; z is passed in C.meth; h is passed in plain.
+	// `d.thing` mentions d. `util` is not imported, so it is not a ref.
+	want := []string{"g@top", "d@C.meth", "z@C.meth", "g@plain", "h@plain"}
+	sort.Strings(got)
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("refs: got %v want %v", got, want)
+	}
+}
+
+func TestSyntaxErrorsAreReported(t *testing.T) {
+	f, err := New().Parse("bad.py", []byte("def broken(:\n  pass\n"))
+	if err != nil || !f.HasError {
+		t.Fatalf("expected the syntax error to be flagged, got %+v %v", f, err)
+	}
+}

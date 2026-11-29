@@ -1,0 +1,52 @@
+{
+  "base": "main",
+  "head": "HEAD",
+  "stations": [
+    {
+      "id": "payments",
+      "name": "Payments",
+      "outside": false,
+      "changes": [
+        {
+          "path": "src/payments/refund.py",
+          "status": "M"
+        },
+        {
+          "path": "src/payments/new.py",
+          "status": "A"
+        }
+      ],
+      "group": "Shop"
+    },
+    {
+      "id": "api",
+      "name": "API",
+      "outside": false,
+      "changes": [],
+      "group": "Shop"
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "outside": true,
+      "changes": [],
+      "group": "External"
+    }
+  ],
+  "edges": [
+    {
+      "from": "api",
+      "to": "payments",
+      "label": "charges"
+    },
+    {
+      "from": "payments",
+      "to": "stripe",
+      "label": "creates charge"
+    }
+  ],
+  "unowned": [],
+  "ambiguous": [],
+  "hidden": 0,
+  "total": 2
+}

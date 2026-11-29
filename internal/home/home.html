@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diffora</title>
+<style>
+:root{
+  --white:#ffffff;--g50:#F9F9FB;--g100:#F2F2F5;--g200:#E0E0E6;--g300:#C8C8D0;--g400:#9E9EA8;--g500:#6A6A7C;--g600:#55555F;--g700:#3A3A42;--g800:#1A1A1F;
+  --purple:#5B5BD6;--purple-light:#EEEEFB;--blue:#3C62E7;--blue-light:#EBF0FF;--orange-light:#FFF4E6;--green:#1AB366;--green-ink:#138049;--red-ink:#CF2D1B;--field:#85859A;--green-light:#EDFAF3;--red:#E64D3C;
+  --font:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:var(--font);color:var(--g800);background:var(--white);min-height:100vh;display:flex;flex-direction:column}
+a{color:inherit;text-decoration:none}
+nav{height:60px;border-bottom:1px solid var(--g200);display:flex;align-items:center;justify-content:space-between;padding:0 32px;gap:24px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
+.logo{width:28px;height:28px;border-radius:8px;background:var(--purple);display:block}
+.links{display:flex;gap:28px;font-size:13px;font-weight:500;color:var(--g600);margin-left:40px}
+.links a:hover{color:var(--g800)}
+.left{display:flex;align-items:center}
+.hero{position:relative;overflow:hidden;padding:84px 24px 56px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.backdrop{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.hero>*:not(.backdrop){position:relative;z-index:1}
+.chip{font-size:11px;font-weight:600;color:var(--purple);border:1px solid var(--purple);border-radius:999px;padding:3px 10px;background:var(--white)}
+h1{font-size:44px;line-height:52px;letter-spacing:-.01em;font-weight:600;margin:16px 0 0;text-align:center;max-width:760px}
+.lead{font-size:16px;line-height:24px;color:var(--g600);text-align:center;max-width:620px;margin:2px 0 18px}
+form{width:min(720px,100%)}
+.field{display:flex;align-items:center;gap:14px;height:64px;padding:0 12px 0 18px;border-radius:14px;background:var(--white);border:1.5px solid var(--field);transition:border-color .12s,box-shadow .12s}
+.field[data-state=typing]{border:2px solid var(--purple);box-shadow:0 0 0 4px rgba(91,91,214,.18)}
+.field[data-state=valid]{border:2px solid var(--green-ink)}
+.field[data-state=invalid]{border:2px solid var(--red-ink)}
+.field[data-state=loading]{border:2px solid var(--purple)}
+.gh{flex:none;width:28px;height:28px;border-radius:50%;background:var(--g800);color:#fff;font-size:10px;font-weight:600;display:grid;place-items:center}
+input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:16px/24px var(--mono);color:var(--g800)}
+input::placeholder{color:var(--g500)}
+.field[data-state=loading] input{color:var(--g500)}
+button{flex:none;font:600 14px var(--font);height:40px;padding:0 18px;border-radius:8px;border:1px solid var(--g200);background:var(--white);color:var(--g800);cursor:pointer}
+.field[data-state=valid] button{background:var(--blue);border-color:var(--blue);color:#fff}
+.field[data-state=loading] button{cursor:default}
+.hint{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;line-height:18px;color:var(--g500);min-height:20px;margin-top:14px;text-align:center}
+.dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--g300)}
+.hint[data-tone=success]{color:var(--green-ink)}.hint[data-tone=success] .dot{background:var(--green)}
+.hint[data-tone=error]{color:var(--red-ink)}.hint[data-tone=error] .dot{background:var(--red)}
+.hint[data-tone=loading]{color:var(--blue)}.hint[data-tone=loading] .dot{background:var(--blue);box-shadow:0 0 0 3px var(--blue-light)}
+.content{display:flex;flex-direction:column;align-items:center;gap:28px;padding:8px 24px 64px}
+.sect{width:min(720px,100%);display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--g500);margin-bottom:-14px}
+.sect button{all:unset;cursor:pointer;font-size:12px;letter-spacing:0;font-weight:500;color:var(--blue)}
+.rewrite{width:min(720px,100%);background:var(--g50);border:1px solid var(--g200);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.rewrite .lbl{font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--g500)}
+.bar{display:flex;align-items:center;height:46px;padding:0 14px;background:var(--white);border:1px solid var(--g200);border-radius:10px;font:16px/24px var(--mono);color:var(--g600);overflow:hidden;white-space:nowrap}
+.bar .scheme{color:var(--g500)}
+.bar .dom{border-radius:5px;padding:2px 6px;font-weight:500}
+.bar .gh-dom{background:var(--g100);color:var(--g800)}
+.bar .df-dom{background:var(--purple-light);color:var(--purple)}
+.bar .path{overflow:hidden;text-overflow:ellipsis}
+.swap{display:flex;justify-content:center;gap:8px;font-size:12px;font-weight:500;color:var(--purple)}
+.recent{width:min(720px,100%);border:1px solid var(--g200);border-radius:14px;overflow:hidden;background:var(--white)}
+.recent a{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 18px;border-bottom:1px solid var(--g100)}
+.recent a:last-child{border-bottom:0}
+.recent a:hover{background:var(--g50)}
+.recent .t{font-size:13px;font-weight:600}
+.recent .p{font:11px/16px var(--mono);color:var(--g500);margin-top:3px}
+.recent .w{font-size:12px;color:var(--g500);white-space:nowrap}
+.features{width:min(720px,100%);display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.card{background:var(--white);border:1px solid var(--g200);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.card .n{width:28px;height:28px;border-radius:8px;background:var(--purple-light);color:var(--purple);font-size:13px;font-weight:600;display:grid;place-items:center}
+.card b{font-size:13px}.card span{font-size:12px;line-height:18px;color:var(--g500)}
+footer{margin-top:auto;border-top:1px solid var(--g200);height:56px;padding:0 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:12px;color:var(--g500)}
+footer .fl{display:flex;gap:22px;font-weight:500;color:var(--g600)}
+.hidden{display:none!important}
+@media(max-width:760px){
+  nav{padding:0 16px}.links{display:none}
+  .hero{padding:48px 16px 40px}h1{font-size:32px;line-height:40px}
+  .field{height:auto;flex-wrap:wrap;padding:12px;gap:10px}input{flex-basis:calc(100% - 50px)}.field button{width:100%}
+  .features{grid-template-columns:1fr}footer{flex-direction:column;height:auto;padding:16px;gap:8px}
+}
+</style>
+</head>
+<body data-mode="__MODE__" data-url="__URL__" data-poll="__POLL__" data-message="__MESSAGE__">
+<nav>
+  <div class="left">
+    <a class="brand" href="/"><span class="logo" aria-hidden="true"><svg viewBox="0 0 28 28" width="28" height="28"><path d="M7 20 L12 20 L17 9 L21 9" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="20" r="2.5" fill="#fff"/><circle cx="21" cy="9" r="2.5" fill="#fff"/></svg></span>Diffora</a>
+    <div class="links"><a href="#how">How it works</a></div>
+  </div>
+</nav>
+
+<section class="hero">
+  <svg class="backdrop" viewBox="0 0 1500 560" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <g fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 380 L190 380 L270 300 L340 300" stroke="#EEEEFB"/>
+      <path d="M0 160 L120 160 L200 240 L330 240" stroke="#EBF0FF"/>
+      <path d="M1500 170 L1330 170 L1250 250 L1170 250" stroke="#FFF4E6"/>
+      <path d="M1500 430 L1360 430 L1280 350 L1170 350" stroke="#EDFAF3"/>
+    </g>
+    <g fill="#fff" stroke="#C8C8D0" stroke-width="2">
+      <circle cx="0" cy="380" r="7"/><circle cx="340" cy="300" r="7"/><circle cx="0" cy="160" r="7"/><circle cx="330" cy="240" r="7"/>
+      <circle cx="1500" cy="170" r="7"/><circle cx="1170" cy="250" r="7"/><circle cx="1500" cy="430" r="7"/><circle cx="1170" cy="350" r="7"/>
+    </g>
+  </svg>
+  <span class="chip">Code review for the AI era</span>
+  <h1>Understand what the PR is shipping</h1>
+  <p class="lead">See exactly what changed, where it's risky and what needs your attention</p>
+  <form id="form" autocomplete="off" novalidate>
+    <div class="field" id="field" data-state="empty">
+      <span class="gh" aria-hidden="true">GH</span>
+      <input id="url" type="text" inputmode="url" spellcheck="false" autocapitalize="off" aria-label="GitHub pull request URL" placeholder="Paste a GitHub pull request URL">
+      <button id="go" type="submit">Review PR</button>
+    </div>
+    <div class="hint" id="hint" data-tone="neutral" role="status"><span class="dot"></span><span id="hint-text"></span></div>
+  </form>
+</section>
+
+<main class="content">
+  <div id="recent-wrap" class="hidden" style="display:contents">
+    <div class="sect"><span>RECENTLY OPENED</span><button type="button" id="clear">Clear</button></div>
+    <div class="recent" id="recent"></div>
+  </div>
+  <div class="sect" id="how"><span>HOW THE LINK CHANGES</span></div>
+  <div class="rewrite">
+    <div class="lbl">ON GITHUB</div>
+    <div class="bar"><span class="scheme">https://</span><span class="dom gh-dom">github.com</span><span class="path" id="path-gh">/stripe-labs/payments/pull/438</span></div>
+    <div class="swap"><span>↓</span><span>swap the domain, keep everything else</span></div>
+    <div class="lbl">ON DIFFORA</div>
+    <div class="bar"><span class="scheme">https://</span><span class="dom df-dom">diffora.dev</span><span class="path" id="path-df">/stripe-labs/payments/pull/438</span></div>
+  </div>
+  <div class="features">
+    <div class="card"><span class="n">1</span><b>Same URL, new view</b><span>Swap github.com for diffora.dev in any pull request link.</span></div>
+    <div class="card"><span class="n">2</span><b>Zoom from repo to line</b><span>Start with the whole repo, then zoom into the exact lines that changed.</span></div>
+    <div class="card"><span class="n">3</span><b>Built for stacks</b><span>Stacked PRs show their place in the chain, with CI status in sync.</span></div>
+  </div>
+</main>
+
+<footer>
+  <span>Diffora reads pull requests with read-only access. Your code is never stored.</span>
+  <span class="fl"><a href="#how">Docs</a><a href="#how">Privacy</a></span>
+</footer>
+
+<script>
+(function(){
+  var body=document.body, mode=body.dataset.mode, field=document.getElementById('field'), input=document.getElementById('url'),
+      go=document.getElementById('go'), hint=document.getElementById('hint'), hintText=document.getElementById('hint-text'),
+      form=document.getElementById('form'), pathGh=document.getElementById('path-gh'), pathDf=document.getElementById('path-df');
+  var NEUTRAL='Works with any public github.com pull request.';
+  var DEFAULT_PATH='/stripe-labs/payments/pull/438';
+
+  // Reads a link the way the server does (internal/prurl); the server checks again.
+  function parse(raw){
+    var s=(raw||'').trim();
+    if(!s) return {kind:'empty'};
+    var m=s.match(/^(?:https?:\/\/)?((?:www\.)?github\.com|(?:www\.)?diffora\.dev|localhost(?::\d+)?|127\.0\.0\.1(?::\d+)?)(\/[^?#]*)?(?:[?#].*)?$/i);
+    if(!m){
+      if(/^(?:https?:\/\/)?[^\/\s]+\.[a-z]{2,}\//i.test(s)) return {kind:'not-github',msg:'Diffora opens github.com pull requests. Try github.com/owner/repo/pull/123'};
+      if(/\s/.test(s)&&!/^https?:/i.test(s)) return {kind:'not-github',msg:'Diffora opens github.com pull requests. Try github.com/owner/repo/pull/123'};
+      return {kind:'partial'};
+    }
+    var segs=(m[2]||'').replace(/^\/+|\/+$/g,'').split('/').filter(function(x,i){return x!==''||i===0});
+    if(segs.length>=3&&segs[2]!=='pull'){
+      return {kind:segs[2]==='issues'?'issue':'not-pr',msg:segs[2]==='issues'?'That is an issue, not a pull request. Try github.com/owner/repo/pull/123':'That is not a pull request link. Try github.com/owner/repo/pull/123'};
+    }
+    if(segs.length<4) return {kind:'partial'};
+    if(!/^\d+$/.test(segs[3])||+segs[3]<1){
+      if(segs[3]==='') return {kind:'partial'};
+      return {kind:'bad-number',msg:'The pull request number should be a whole number. Try github.com/owner/repo/pull/123'};
+    }
+    var rest=segs.slice(4), tail='';
+    if(rest.length===1&&rest[0]==='files') tail='/files';
+    else if(rest.length===2&&rest[0]==='commits'&&/^[0-9a-f]{4,40}$/i.test(rest[1])) tail='/commits/'+rest[1].toLowerCase();
+    return {kind:'ok',path:'/'+segs[0]+'/'+segs[1]+'/pull/'+(+segs[3])+tail,title:segs[0]+'/'+segs[1]+'#'+(+segs[3])};
+  }
+
+  function show(state,tone,text,label){
+    field.dataset.state=state; hint.dataset.tone=tone; hintText.textContent=text; go.textContent=label||'Review PR';
+  }
+  function refresh(){
+    var p=parse(input.value);
+    if(p.kind==='empty'){show('empty','neutral',NEUTRAL);setPath(DEFAULT_PATH);return p}
+    if(p.kind==='ok'){show('valid','success','Press Enter or click Review PR');setPath(p.path);return p}
+    if(p.msg){show('invalid','error',p.msg);setPath(DEFAULT_PATH);return p}
+    show('typing','neutral','Keep typing, or paste the full link from GitHub.');setPath(DEFAULT_PATH);return p;
+  }
+  function setPath(p){pathGh.textContent=p;pathDf.textContent=p}
+
+  // Recently opened: kept in this browser only.
+  var KEY='diffora.recent';
+  function recent(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
+  function remember(p){
+    try{var list=recent().filter(function(r){return r.path!==p.path});list.unshift({path:p.path,title:p.title,at:Date.now()});localStorage.setItem(KEY,JSON.stringify(list.slice(0,5)))}catch(e){}
+  }
+  function ago(t){var m=Math.round((Date.now()-t)/60000);if(m<1)return 'just now';if(m<60)return m+'m ago';var h=Math.round(m/60);if(h<24)return h+'h ago';return Math.round(h/24)+'d ago'}
+  function drawRecent(){
+    var list=recent(), wrap=document.getElementById('recent-wrap'), box=document.getElementById('recent');
+    box.textContent='';
+    if(!list.length){wrap.classList.add('hidden');return}
+    wrap.classList.remove('hidden');
+    list.forEach(function(r){
+      var a=document.createElement('a');a.href=r.path;
+      var l=document.createElement('div'),t=document.createElement('div'),pp=document.createElement('div'),w=document.createElement('span');
+      t.className='t';t.textContent=r.title;pp.className='p';pp.textContent=r.path;w.className='w';w.textContent=ago(r.at);
+      l.appendChild(t);l.appendChild(pp);a.appendChild(l);a.appendChild(w);box.appendChild(a);
+    });
+  }
+  document.getElementById('clear').addEventListener('click',function(){try{localStorage.removeItem(KEY)}catch(e){}drawRecent()});
+
+  function open(p){
+    remember(p);
+    show('loading','loading','Fetching pull request, files and CI status from GitHub','Preparing…');
+    input.readOnly=true;
+    location.href=p.path;
+  }
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    if(field.dataset.state==='loading') return;
+    var p=refresh();
+    if(p.kind==='ok') open(p);
+    else if(p.kind==='partial') show('invalid','error','That link is missing the pull request number. Try github.com/owner/repo/pull/123');
+    else if(p.kind==='empty') input.focus();
+  });
+  input.addEventListener('input',refresh);
+  input.addEventListener('focus',function(){if(field.dataset.state==='empty')field.dataset.state='typing'});
+  input.addEventListener('blur',function(){if(!input.value)refresh()});
+
+  drawRecent();
+  var url=body.dataset.url;
+  if(url) input.value=url;
+
+  if(mode==='opening'){
+    input.readOnly=true;
+    var p=parse(url); if(p.kind==='ok') {remember(p);setPath(p.path)}
+    show('loading','loading','Fetching pull request, files and CI status from GitHub','Preparing…');
+    var poll=body.dataset.poll, started=Date.now();
+    (function tick(){
+      fetch(poll,{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+        if(s.state==='done'){location.replace(location.pathname+location.search);return}
+        if(s.state==='notfound'||s.state==='failed'){location.reload();return}
+        if(s.step) hintText.textContent=s.step;
+        setTimeout(tick,1200);
+      }).catch(function(){setTimeout(tick,2500)});
+    })();
+  } else if(mode==='notfound'){
+    show('invalid','error',"We couldn't find that pull request. It may not exist or the repository may be private. Diffora only opens public repositories for now.");
+  } else if(mode==='failed'){
+    show('invalid','error',body.dataset.message||'Something went wrong while preparing this pull request.');
+  } else {
+    refresh();
+    if(!url) setTimeout(function(){input.focus()},0);
+  }
+})();
+</script>
+</body>
+</html>

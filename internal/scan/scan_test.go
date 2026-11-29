@@ -1,0 +1,108 @@
+package scan
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Diffora-dev/diffora/internal/lang"
+)
+
+// fakeParser reads a tiny line format so the scan can be tested without tree-sitter:
+//
+//	import <module> <name>
+//	def <name>
+//	call <name>
+//	export <name> <module>
+type fakeParser struct{}
+
+func (fakeParser) Handles(p string) bool { return strings.HasSuffix(p, ".ts") }
+
+func (fakeParser) Parse(path string, src []byte) (lang.File, error) {
+	f := lang.File{Path: path}
+	for i, line := range strings.Split(string(src), "\n") {
+		w := strings.Fields(line)
+		if len(w) < 2 {
+			continue
+		}
+		switch w[0] {
+		case "import":
+			f.Imports = append(f.Imports, lang.Import{Module: w[1], Specs: []lang.Spec{{Imported: w[2], Local: w[2]}}, Line: i + 1})
+		case "def":
+			f.Defs = append(f.Defs, lang.Def{Name: w[1], Kind: "function", StartLine: i + 1, EndLine: i + 3})
+		case "call":
+			f.Calls = append(f.Calls, lang.Call{Callee: w[1], Name: w[1], Root: w[1], Line: i + 1})
+		case "export":
+			f.Exports = append(f.Exports, lang.Export{Name: w[1], Original: w[1], Module: w[2]})
+		}
+	}
+	return f, nil
+}
+
+func write(t *testing.T, dir, rel, body string) {
+	t.Helper()
+	p := filepath.Join(dir, rel)
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	c := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+	c.Dir = dir
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func TestRunFindsCrossStationCalls(t *testing.T) {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, ".diffora/stations.yaml", `stations:
+  - {id: app,  name: App,  files: ["apps/app/**"]}
+  - {id: mail, name: Mail, files: ["packages/mail/**"]}
+edges:
+  - {from: app, to: mail, label: sends}
+`)
+	write(t, dir, "packages/mail/package.json", `{"name":"@x/mail","main":"./src/index.ts"}`)
+	write(t, dir, "packages/mail/src/index.ts", "export send ./send\n")
+	write(t, dir, "packages/mail/src/send.ts", "def send\n")
+	write(t, dir, "apps/app/route.ts", "import @x/mail send\ncall send\nimport react useState\nimport ./gone thing\n")
+	write(t, dir, "apps/app/route.test.ts", "import @x/mail send\ncall send\n")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "x")
+
+	r, err := Run(dir, ".diffora/stations.yaml", fakeParser{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Files != 4 {
+		t.Errorf("files = %d", r.Files)
+	}
+	if len(r.Uses) != 1 || r.Uses[0].From != "app" || r.Uses[0].To != "mail" || len(r.Uses[0].Sites) != 1 {
+		t.Fatalf("uses: %+v", r.Uses)
+	}
+	s := r.Uses[0].Sites[0]
+	if s.File != "apps/app/route.ts" || s.To != "packages/mail/src/send.ts" || s.Line != 2 {
+		t.Errorf("site: %+v", s)
+	}
+	if r.Imports["external"] != 1 || r.Imports["unresolved"] != 1 || len(r.Unresolved) != 1 || r.Unresolved[0].Module != "./gone" {
+		t.Errorf("imports: %v %+v", r.Imports, r.Unresolved)
+	}
+}
+
+func TestRunReportsStationFileErrors(t *testing.T) {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, ".diffora/stations.yaml", "stations:\n  - {id: a}\n")
+	write(t, dir, "a.ts", "def x\n")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "x")
+	if _, err := Run(dir, ".diffora/stations.yaml", fakeParser{}); err == nil || !strings.Contains(err.Error(), "diffora check") {
+		t.Errorf("err = %v", err)
+	}
+}

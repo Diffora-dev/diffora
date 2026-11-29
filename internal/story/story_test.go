@@ -1,0 +1,195 @@
+package story
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Diffora-dev/diffora/internal/draft"
+	"github.com/Diffora-dev/diffora/pkg/match"
+	"github.com/Diffora-dev/diffora/pkg/repo"
+)
+
+func report() match.Report {
+	return match.Report{
+		Stations: []match.Station{
+			{ID: "a", Name: "Alpha", Changes: []repo.Change{{Path: "a/x.go", Status: "M"}, {Path: "a/x_test.go", Status: "M", Test: true}}},
+			{ID: "b", Name: "Beta", Changes: []repo.Change{{Path: "b/y.go", Status: "A"}, {Path: "b/z.go", Status: "M"}}},
+		},
+		Unowned: []repo.Change{{Path: "misc.go", Status: "M"}},
+		Diffs: map[string]repo.FileDiff{
+			"a/x.go": {Add: 1, Del: 1, Hunks: []repo.Hunk{{Lines: []repo.DiffLine{{K: "ctx", S: "keep"}, {K: "del", S: "old"}, {K: "add", S: "new"}}}}},
+		},
+	}
+}
+
+func TestParseKeepsOnlyRealFilesAndFillsGaps(t *testing.T) {
+	reply := "Here you go:\n```json\n{\"stories\":[" +
+		"{\"title\":\"Alpha learns a thing\",\"why\":\"Check x.\",\"files\":[\"a/x.go\",\"a/x_test.go\",\"nope.go\",\"a/x.go\"]}," +
+		"{\"title\":\"\",\"why\":\"no title\",\"files\":[\"b/y.go\"]}," +
+		"{\"title\":\"Ghost\",\"why\":\"\",\"files\":[\"gone.go\"]}]}\n```"
+	got, err := Parse(reply, report())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("want the real story plus Everything else, got %+v", got)
+	}
+	if strings.Join(got[0].Files, ",") != "a/x.go,a/x_test.go" || strings.Join(got[0].Stations, ",") != "a" {
+		t.Errorf("story 0 = %+v", got[0])
+	}
+	rest := got[1]
+	if rest.Title != "Everything else" || strings.Join(rest.Files, ",") != "b/y.go,b/z.go,misc.go" || strings.Join(rest.Stations, ",") != "b" {
+		t.Errorf("rest = %+v", rest)
+	}
+}
+
+func TestParseRejectsGarbage(t *testing.T) {
+	for _, r := range []string{"no json here", `{"stories":[]}`, `{"stories":[{"title":"x","files":["nope"]}]}`, `{"stories": nope}`} {
+		if _, err := Parse(r, report()); err == nil {
+			t.Errorf("%q should fail", r)
+		}
+	}
+}
+
+func TestPromptHasFilesAndDiffNotContext(t *testing.T) {
+	p := BuildPrompt(report())
+	for _, want := range []string{"a/x.go  M  [Alpha]", "b/y.go  A  [Beta]", "misc.go  M  [no station]", "-old", "+0| new", "(test)"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+	if strings.Contains(p, "keep") {
+		t.Error("context lines should be left out")
+	}
+}
+
+type fake struct {
+	reply string
+	calls int
+}
+
+func (f *fake) Name() string      { return "fake" }
+func (f *fake) ModelName() string { return "fake-1" }
+func (f *fake) Complete(context.Context, string, *draft.Log) (string, error) {
+	f.calls++
+	return f.reply, nil
+}
+
+func TestGenerateCachesByPrompt(t *testing.T) {
+	dir := t.TempDir()
+	f := &fake{reply: `{"stories":[{"title":"One","why":"w","files":["a/x.go","b/y.go","b/z.go","misc.go"]}]}`}
+	res, cached, err := Generate(context.Background(), f, dir, report(), nil)
+	got := res.Stories
+	if err != nil || cached || len(got) != 1 || f.calls != 1 {
+		t.Fatalf("first: %+v cached=%v err=%v calls=%d", got, cached, err, f.calls)
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, ".diffora", "stories", "*.json")); len(m) != 1 {
+		t.Fatalf("cache files = %v", m)
+	}
+	res2, cached, err := Generate(context.Background(), f, dir, report(), nil)
+	if err != nil || !cached || f.calls != 1 || len(res2.Stories) != 1 {
+		t.Fatalf("second: cached=%v calls=%d err=%v", cached, f.calls, err)
+	}
+	r := report()
+	r.Diffs["a/x.go"] = repo.FileDiff{Add: 1, Hunks: []repo.Hunk{{Lines: []repo.DiffLine{{K: "add", S: "different"}}}}}
+	if _, cached, _ = Generate(context.Background(), f, dir, r, nil); cached || f.calls != 2 {
+		t.Fatalf("a changed diff must miss the cache: cached=%v calls=%d", cached, f.calls)
+	}
+	os.RemoveAll(dir)
+}
+
+func TestParseNeverExceedsSixSteps(t *testing.T) {
+	r := report()
+	reply := `{"stories":[` + strings.TrimSuffix(strings.Repeat(`{"title":"T","why":"w","files":["a/x.go"]},`, 7), ",") + `]}`
+	got, err := Parse(reply, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 6 {
+		t.Fatalf("want 6 steps (the model's 7th dropped, the leftovers folded into the last), got %d", len(got))
+	}
+	last := got[5]
+	if strings.Join(last.Files, ",") != "a/x.go,b/y.go,b/z.go,misc.go" || strings.Join(last.Stations, ",") != "a,b" {
+		t.Errorf("last = %+v", last)
+	}
+}
+
+func reviewReport() match.Report {
+	r := report()
+	r.Diffs["a/x.go"] = repo.FileDiff{Add: 2, Hunks: []repo.Hunk{{Lines: []repo.DiffLine{{K: "add", S: "new", New: 12}}}}}
+	r.Covers = []match.Cover{{File: "a/x.go", Def: "Run", Line: 10}}
+	return r
+}
+
+func TestParseReviewPinsAndFallsBack(t *testing.T) {
+	reply := `{"stories":[],"summary":"  It does a thing.  ","risks":[
+	 {"title":"Run has no test","text":"x","at":"fn:a/x.go#Run","source":"no test reaches it"},
+	 {"title":"Ghost fn","text":"x","at":"fn:a/x.go#Nope"},
+	 {"title":"Line","text":"x","at":"a/x.go:12"},
+	 {"title":"Bad line","text":"x","at":"a/x.go:99"},
+	 {"title":"Not changed","text":"x","at":"c/other.go"},
+	 {"title":"","text":"x","at":"a/x.go"}],
+	 "recommendation":{"verdict":"Discuss","reason":"One open question.","source":""}}`
+	rv := ParseReview(reply, reviewReport())
+	if rv == nil || rv.Summary != "It does a thing." {
+		t.Fatalf("review = %+v", rv)
+	}
+	var ats []string
+	for _, r := range rv.Risks {
+		ats = append(ats, r.At)
+	}
+	if strings.Join(ats, ",") != "fn:a/x.go#Run,a/x.go,a/x.go:12" { // a fourth valid risk is cut: three is what a reader takes in
+		t.Errorf("pins = %v", ats)
+	}
+	if rv.Risks[0].Source != "no test reaches it" || rv.Risks[1].Source != "diff of a/x.go" {
+		t.Errorf("sources = %+v", rv.Risks)
+	}
+	if rv.Recommendation == nil || rv.Recommendation.Verdict != "discuss" || rv.Recommendation.Source == "" {
+		t.Errorf("rec = %+v", rv.Recommendation)
+	}
+}
+
+func TestAReviewKeepsOnlyTheFirstThreeRisks(t *testing.T) {
+	var risks []string
+	for _, n := range []string{"One", "Two", "Three", "Four", "Five"} {
+		risks = append(risks, `{"title":"`+n+`","text":"x","at":"a/x.go"}`)
+	}
+	rv := ParseReview(`{"stories":[],"summary":"s","risks":[`+strings.Join(risks, ",")+`]}`, reviewReport())
+	if rv == nil || len(rv.Risks) != 3 || rv.Risks[0].Title != "One" || rv.Risks[2].Title != "Three" {
+		t.Fatalf("risks = %+v", rv)
+	}
+}
+
+func TestParseReviewDropsBadVerdictAndEmpty(t *testing.T) {
+	if rv := ParseReview(`{"recommendation":{"verdict":"ship it","reason":"r"}}`, report()); rv != nil {
+		t.Errorf("want nil, got %+v", rv)
+	}
+	if rv := ParseReview(`{"stories":[{"title":"x"}]}`, report()); rv != nil {
+		t.Errorf("want nil, got %+v", rv)
+	}
+}
+
+func TestPromptListsFunctionsAndLineNumbers(t *testing.T) {
+	p := BuildPrompt(reviewReport())
+	if !strings.Contains(p, "fn:a/x.go#Run  (no test)") || !strings.Contains(p, "+12| new") {
+		t.Errorf("prompt = %s", p)
+	}
+}
+
+func TestParseReviewKeyChangesAndDecisions(t *testing.T) {
+	reply := `{"keyChanges":["New Run method"," ","Second","3","4","5","6"],"decisions":[
+	 {"question":"Add retry first?","context":"Timeouts happen.","at":"fn:a/x.go#Run","source":"no retry in the diff"},
+	 {"question":"","context":"x","at":"a/x.go"},
+	 {"question":"Unknown file?","context":"x","at":"zzz.go"},
+	 {"question":"Bad fn","context":"c","at":"fn:a/x.go#Nope"}]}`
+	rv := ParseReview(reply, reviewReport())
+	if rv == nil || len(rv.KeyChanges) != 5 || rv.KeyChanges[0] != "New Run method" {
+		t.Fatalf("keyChanges = %+v", rv)
+	}
+	if len(rv.Decisions) != 2 || rv.Decisions[0].At != "fn:a/x.go#Run" || rv.Decisions[1].At != "a/x.go" || rv.Decisions[1].Source != "diff of a/x.go" {
+		t.Errorf("decisions = %+v", rv.Decisions)
+	}
+}

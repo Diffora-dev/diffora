@@ -1,0 +1,23 @@
+# Built binaries: publish them as release assets, not in git
+/diffora
+/dist/
+*.exe
+
+# Pages diffora writes when run inside this repo
+diffora-map.html
+diffora-pr-*.html
+
+# Diffora's own working files when it is run on this repo
+.diffora/cache/
+.diffora/logs/
+.diffora/metrics/
+.diffora/stories/
+stations.yaml.orig
+
+# Web build tooling
+web/node_modules/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

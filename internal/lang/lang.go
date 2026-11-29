@@ -1,0 +1,77 @@
+// Package lang holds what a language adapter reports about one source file.
+// It has no dependencies, so everything that reasons about code can be tested
+// without a parser.
+package lang
+
+// Spec is one imported name: `import { a as b } from "m"` is {Imported: a, Local: b}.
+// Imported is "*" for a namespace import and "default" for a default import.
+type Spec struct{ Imported, Local string }
+
+// Import is one import statement.
+type Import struct {
+	Module string
+	Specs  []Spec
+	Line   int
+	// EndLine is the last line of the statement, which differs from Line when
+	// the import list spans several lines.
+	EndLine int
+}
+
+// Export is a re-export (`export { a } from "m"`, `export * from "m"`), a local
+// rename (`export { a as b }`, Module empty) or an exported declaration
+// (Module empty, Name == Original).
+type Export struct {
+	Name     string // exported name, "*" for export *
+	Original string // name in the source module, for re-exports
+	Module   string
+	Line     int
+	EndLine  int // last line of a re-export statement, which may span several
+}
+
+// Def is a function, method, class or function-valued constant.
+type Def struct {
+	Name      string // "foo", "Class.method"
+	Kind      string // function, method, class, const-function
+	StartLine int
+	EndLine   int
+}
+
+// Call is one call site.
+type Call struct {
+	Callee string // text of the callee, e.g. "getResendClient().emails.send"
+	Name   string // last name in the callee
+	Root   string // first identifier in the callee
+	Line   int
+	// EndLine is where the call expression ends; 0 means it is on one line.
+	EndLine int
+	In      string // enclosing definition, "" at module level
+}
+
+// Ref is one mention of an imported name outside the import statement: a call
+// target, a value passed along, a type annotation, a JSX tag. Only names bound
+// by an import are recorded.
+type Ref struct {
+	Name string // the local name
+	Line int
+	In   string // enclosing definition, "" at module level
+}
+
+// File is everything found in one source file. Path is relative to the repo root.
+type File struct {
+	Path       string
+	Package    string // declared package: Java's `package a.b`, Go's `package x`; empty for languages without one
+	Imports    []Import
+	Exports    []Export
+	Defs       []Def
+	Calls      []Call
+	Refs       []Ref
+	HasError   bool     // the grammar reported syntax errors
+	ErrorSpots []string // where, as "line:col  text" (for diagnostics)
+}
+
+// Parser reads source files of one language.
+type Parser interface {
+	// Handles reports whether this parser reads the file at path.
+	Handles(path string) bool
+	Parse(path string, src []byte) (File, error)
+}
