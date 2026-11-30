@@ -302,7 +302,8 @@ body { padding: 0; background: var(--page); font-size: 13px; }
 
 /* toolbar and tabs */
 .tb { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--panel-2); border-bottom: 1px solid var(--line); flex: none; }
-.tb-name { font-weight: 600; font-size: 14px; line-height: 20px; }
+.tb-name { font-weight: 600; font-size: 14px; line-height: 20px; display: inline-flex; align-items: center; gap: 8px; }
+.tb-logo { width: 22px; height: 22px; border-radius: 6px; background: #5B5BD6; display: inline-flex; flex: none; }
 .tb-range { font: 12px/18px var(--f-mono); color: var(--ink-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .schip { padding: 3px 8px; border-radius: 5px; font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; }
 .schip.gray { background: var(--gray-100); color: var(--ink-2); }

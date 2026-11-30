@@ -124,7 +124,12 @@ async function show(full: Report): Promise<void> {
 
   // ---- toolbar: what is being compared, and the size of it
   const tb = h("header", "tb");
-  tb.append(h("span", "tb-name", "Diffora"), h("span", "tb-range", report.pr ? `${report.pr.base}\u2026${report.pr.head}` : report.base ? `${report.base}…${report.head || "HEAD"}` : report.head || "HEAD"), h("span", "grow"));
+  const brand = h("span", "tb-name");
+  const logo = h("span", "tb-logo");
+  logo.setAttribute("aria-hidden", "true");
+  logo.innerHTML = '<svg viewBox="0 0 28 28" width="22" height="22"><path d="M7 20 L12 20 L17 9 L21 9" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="20" r="2.5" fill="#fff"/><circle cx="21" cy="9" r="2.5" fill="#fff"/></svg>';
+  brand.append(logo, "Diffora");
+  tb.append(brand, h("span", "tb-range", report.pr ? `${report.pr.base}\u2026${report.pr.head}` : report.base ? `${report.base}…${report.head || "HEAD"}` : report.head || "HEAD"), h("span", "grow"));
   const chip = (text: string, cls: string) => tb.append(h("span", `schip ${cls}`, text));
   let added = 0, removed = 0;
   for (const d of Object.values(full.diffs ?? {})) { added += d.add; removed += d.del; }
