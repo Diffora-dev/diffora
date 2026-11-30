@@ -31,6 +31,9 @@ export interface MapView {
   frameFile(path: string): boolean;
   /** The camera's scale now, the scale that fits the whole map, and the scale that fits one tile. */
   scales(): { k: number; fit: number; tile: number };
+  /** The camera as it is, and a way to put it back (after a reload from a save). */
+  camera(): { x: number; y: number; k: number };
+  setCamera(c: { x: number; y: number; k: number }): void;
   has(id: string): boolean;
   /** The colour of the zone a station is drawn in. */
   colorOf(id: string): string | undefined;
@@ -587,6 +590,12 @@ export function createZones(container: HTMLElement, o: ZonesOpts): MapView {
       userMoved = true;
       frameRect({ x: f.x + f.w / 2 - f.w * 1.6, y: f.y + f.h / 2 - f.h * 3, w: f.w * 3.2, h: f.h * 6 }, 0.9, 0);
       return true;
+    },
+    camera: () => ({ ...cam }),
+    setCamera(c) {
+      cam.x = c.x; cam.y = c.y; cam.k = c.k;
+      userMoved = true;
+      apply();
     },
     scales() {
       const { w, h } = size();

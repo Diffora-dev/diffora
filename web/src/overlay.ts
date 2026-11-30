@@ -8,6 +8,7 @@ import type { Cover, Report } from "./types.ts";
 import { untested } from "./zones.ts";
 
 export interface Overlay {
+  destroy(): void;
   open(path: string): void;
   close(): void;
   isOpen(): boolean;
@@ -372,5 +373,5 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
   const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape" && !root.hidden) close(); };
   window.addEventListener("keydown", onKey);
 
-  return { open, close, isOpen: () => !root.hidden };
+  return { open, close, isOpen: () => !root.hidden, destroy: () => window.removeEventListener("keydown", onKey) };
 }

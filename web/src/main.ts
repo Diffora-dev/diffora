@@ -4,6 +4,7 @@ import { createMinimap, type MiniSource } from "./minimap.ts";
 import { openEditor } from "./editor.ts";
 import { openAssign, showSavedNote } from "./assign.ts";
 import { capabilities } from "./caps.ts";
+import { reloadAfterSave, setReloader, setViewStateProvider, takeView } from "./viewstate.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
 import { drawPanel, type PanelTab } from "./panel.ts";
 import type { EdgeData, Report } from "./types.ts";
@@ -80,7 +81,11 @@ function iconButton(id: string, label: string, svg: string, onClick: () => void)
   return b;
 }
 
+let teardown: (() => void) | null = null;
+
 async function show(full: Report): Promise<void> {
+  teardown?.();
+  const life = new AbortController();
   // What the server behind the page can do (nothing, for a saved page). Asked before anything is drawn.
   const caps = await capabilities();
   // The map starts on what changed and what is one call away; "Full architecture" shows every station.
@@ -383,9 +388,10 @@ async function show(full: Report): Promise<void> {
   mapEl.addEventListener("wheel", () => { forced = null; paintLevel(); }, { passive: true });
   mapEl.addEventListener("pointerdown", (e) => { if (!(e.target as Element).closest(".lvlpill")) { forced = null; paintLevel(); } });
   mapEl.addEventListener("click", () => setTimeout(paintLevel, 0));
-  window.addEventListener("keyup", () => setTimeout(paintLevel, 0));
+  window.addEventListener("keyup", () => setTimeout(paintLevel, 0), { signal: life.signal });
   const colorOf = (sid: string): string | undefined => view?.colorOf(sid);
   // The author can edit the review and the map when the server behind the page says it can save.
+  teardown = () => { life.abort(); view?.destroy(); mini?.destroy(); overlay?.destroy(); document.querySelectorAll(".asg-toast, .refreshing").forEach((e) => e.remove()); };
   const where = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
   const editable = !!where && caps.edit;
   const assignable = !!where && caps.assign;
@@ -396,7 +402,7 @@ async function show(full: Report): Promise<void> {
       // open on the form that matches what is on screen: the tab the panel shows, and the scope the map shows
       start: { tab: "description", sub: ptab === "route" ? "route" : "summary", scope: scope },
       where: { owner: where![1]!, repo: where![2]!, number: where![3]! },
-      onSaved: () => { canvas.replaceChildren(); const sp = h("div", "ospin"); canvas.append(sp); location.assign(location.pathname); },
+      onSaved: reloadAfterSave,
     });
   }
   /** Give unowned files an owner: only when a server that can save the station file is behind the page. */
@@ -531,9 +537,49 @@ async function show(full: Report): Promise<void> {
     renderChrome();
     return;
   }
+  // After a save the page reloads: come back to the same place, not the landing view.
+  const back = takeView();
+  if (back) {
+    if (focused && back.scope !== scope) { scope = back.scope; scopeChanged.classList.toggle("on", scope === "changed"); scopeFull.classList.toggle("on", scope === "full"); }
+    for (const z of back.opened) if (zones.includes(z)) opened.add(z);
+    report = scope === "changed" && focused ? focused : fullView();
+    analysis = analyze(report);
+    step = back.step; ptab = back.ptab as PanelTab; place = back.place; selected = back.selected;
+    showMissing = back.showMissing;
+    if (back.when === "before" && full.beforeKnown) setWhen("before");
+    if (back.tab === "classic") setTab("classic");
+  }
+  setViewStateProvider(() => ({
+    scope, opened: [...opened], step, ptab, place, selected, when, showMissing,
+    tab: classic.el.hidden ? "map" : "classic",
+    cam: view?.camera() ?? null,
+  }));
   await renderMap();
+  const v = view as MapView | null;
+  if (back?.cam && v) v.setCamera(back.cam);
   showSavedNote(where ? { owner: where[1]!, repo: where[2]!, number: where[3]! } : null);
 }
+
+const DATA = /<script id="diffora-data" type="application\/json">([\s\S]*?)<\/script>/;
+
+/** After a save the server builds the page again. Fetch it and draw it in place, so the map never leaves the screen. */
+async function refreshInPlace(): Promise<void> {
+  // cover the map itself, so the wait is hard to miss; the new page replaces it when ready
+  const note = h("div", "refreshing");
+  note.setAttribute("role", "status");
+  note.append(h("div", "ospin"), h("div", "rtitle", "Updating the map\u2026"), h("div", "rsub", "Your change is saved. Rebuilding the architecture diagram."));
+  (document.getElementById("map") ?? document.body).append(note);
+  for (let i = 0; i < 180; i++) {
+    const res = await fetch(location.pathname, { cache: "no-store" });
+    // an error page (failed, not found) is for the server to show
+    if (!res.ok) { location.assign(location.pathname); return; }
+    const t = DATA.exec(await res.text())?.[1]?.trim();
+    if (t && t !== "null" && !/^__DIFFORA_[A-Z]+__$/.test(t)) { note.remove(); open(t); return; }
+    await new Promise((r) => setTimeout(r, 600)); // still being built
+  }
+  location.assign(location.pathname);
+}
+setReloader(refreshInPlace);
 
 const text = embedded();
 if (text) open(text);
