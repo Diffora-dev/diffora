@@ -2,6 +2,8 @@
 // pull request page. Built from report.diffs; text is set with textContent only.
 
 import { rowsDiff, splitRows, type Row } from "./filerows.ts";
+import { countFor, sideOf, type Store } from "./comments.ts";
+import { createCommenter } from "./linecomments.ts";
 import type { Change, Cover, Report } from "./types.ts";
 
 export interface Classic {
@@ -40,7 +42,8 @@ export function classicFiles(r: Report): { change: Change; owned: boolean }[] {
   return out.sort((a, b) => Number(!!a.change.test) - Number(!!b.change.test) || a.change.path.localeCompare(b.change.path));
 }
 
-export function createClassic(report: Report, onBack: () => void): Classic {
+/** `store` and `onSubmit` are set when a server can sync comments with GitHub: lines then take comments and the footer sends the review. */
+export function createClassic(report: Report, onBack: () => void, store?: Store, onSubmit?: () => void): Classic {
   const el = h("section", "classic");
   el.setAttribute("aria-label", "Classic diff");
   const files = classicFiles(report);
@@ -62,7 +65,15 @@ export function createClassic(report: Report, onBack: () => void): Classic {
 
   const body = h("div", "cl-body");
   const foot = h("div", "cl-foot");
-  foot.append(h("span", "", `Classic diff view · ${files.length === 1 ? "1 file" : `all ${files.length} files`}`), h("span", "grow"), btn("sbtn", "Back to map", onBack));
+  const pendingText = h("span", "cl-pend");
+  foot.append(h("span", "", `Classic diff view · ${files.length === 1 ? "1 file" : `all ${files.length} files`}`), h("span", "grow"));
+  if (store) foot.append(pendingText);
+  foot.append(btn("sbtn", "Back to map", onBack));
+  if (store && onSubmit) foot.append(btn("sbtn primary", "Submit review", onSubmit));
+  const paintPending = (): void => {
+    const n = store?.state.pending.length ?? 0;
+    pendingText.textContent = n ? `${n} pending ${n === 1 ? "comment" : "comments"} · syncs to GitHub` : "";
+  };
   el.append(bar, body, foot);
 
   function setAll(open: boolean): void {
@@ -87,6 +98,8 @@ export function createClassic(report: Report, onBack: () => void): Classic {
     const tagAt = new Map<number, Cover>();
     for (const c of covers) tagAt.set(c.line, c);
     const wrap = h("div", "cl-code");
+        const cm = store ? createCommenter({ path, store, host: wrap }) : null;
+    const commentable = (row: HTMLElement, side: "LEFT" | "RIGHT", n: number | undefined): void => cm?.line(row, side, n);
     const tag = (row: HTMLElement, n: number | undefined) => {
       const c = n ? tagAt.get(n) : undefined;
       if (c && untested(c)) row.append(h("span", "ctag2", "no test"));
@@ -98,6 +111,7 @@ export function createClassic(report: Report, onBack: () => void): Classic {
         line.append(h("span", "cl-n", String((r.k === "del" ? r.o : r.n) ?? "")), h("span", "cl-s", r.k === "add" ? "+" : r.k === "del" ? "−" : " "), h("span", "cl-c", r.s));
         tag(line, r.n);
         wrap.append(line);
+        commentable(line, sideOf(r.k), r.k === "del" ? r.o : r.n);
       }
     } else {
       for (const r of splitRows(rows as Row[])) {
@@ -111,10 +125,15 @@ export function createClassic(report: Report, onBack: () => void): Classic {
         };
         const right = side(r.r, "add");
         tag(right, r.r?.n);
-        line.append(side(r.l, "del"), right);
+        const left = side(r.l, "del");
+        line.append(left, right);
         wrap.append(line);
+        // a removed line takes its comments on the left; any other on the right (the side GitHub calls RIGHT)
+        if (r.l && !r.r) commentable(left, "LEFT", r.l.o);
+        else commentable(right, "RIGHT", r.r?.n);
       }
     }
+    cm?.finish();
     return wrap;
   }
 
@@ -133,6 +152,8 @@ export function createClassic(report: Report, onBack: () => void): Classic {
       const dot = h("span", `cl-dot ${!owned || c.status === "D" ? "r" : c.status === "A" ? "g" : "o"}`);
       head.append(chevron, dot, h("span", "cl-name", c.path));
       if (!owned) head.append(h("span", "tag2 red", "NO OWNER"));
+      const nc = store ? countFor(c.path, store.state.inline, store.state.pending) : 0;
+      if (nc) head.append(h("span", "tag2 blue", `${nc} ${nc === 1 ? "comment" : "comments"}`));
       head.append(h("span", "grow"));
       const hidden = h("span", "cl-hid", d ? `${d.add + d.del} changed ${d.add + d.del === 1 ? "line" : "lines"} hidden` : "");
       head.append(hidden);
@@ -151,6 +172,12 @@ export function createClassic(report: Report, onBack: () => void): Classic {
   }
   paintSeg();
   renderAll();
+  paintPending();
+  // Comments arriving or leaving redraw the open files; a box being typed in is left alone.
+  store?.subscribe(() => {
+    paintPending();
+    if (!el.querySelector(".cm-ta:focus") && !store.state.busy) renderAll();
+  });
 
   return {
     el,

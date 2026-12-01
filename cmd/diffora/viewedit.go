@@ -38,11 +38,15 @@ func (l *localEdit) handler() http.Handler {
 		switch {
 		case r.Method == http.MethodPost && strings.HasPrefix(p, "/api/edit/"):
 			l.edit(w, r)
+		case strings.HasPrefix(p, commentsPath):
+			handleComments(w, r, func(ref prurl.Ref) bool {
+				return ref.Owner == l.ref.Owner && ref.Repo == l.ref.Repo && ref.Number == l.ref.Number
+			})
 		case r.Method != http.MethodGet && r.Method != http.MethodHead:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		case p == page.CapabilitiesPath:
 			// no /api/file or /api/graph here: the page has what it embeds
-			page.ServeCapabilities(w, page.Capabilities{Edit: true, Assign: true, Undo: true})
+			page.ServeCapabilities(w, page.Capabilities{Edit: true, Assign: true, Undo: true, Comments: true})
 		case p == "/":
 			http.Redirect(w, r, l.ref.Path(), http.StatusFound)
 		case p == l.ref.Path():

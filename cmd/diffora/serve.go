@@ -149,6 +149,10 @@ func (s *server) route() http.Handler {
 			s.edit(w, r)
 			return
 		}
+		if strings.HasPrefix(p, commentsPath) {
+			handleComments(w, r, nil)
+			return
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -158,7 +162,7 @@ func (s *server) route() http.Handler {
 			s.writeHome(w, http.StatusOK, home.State{Mode: home.ModeHome})
 		case p == page.CapabilitiesPath:
 			// edits land in this server's clone; there is no undo across page builds here
-			page.ServeCapabilities(w, page.Capabilities{Edit: true, Assign: true, Files: true, Graph: true})
+			page.ServeCapabilities(w, page.Capabilities{Edit: true, Assign: true, Files: true, Graph: true, Comments: true})
 		case strings.HasPrefix(p, "/api/status/"):
 			s.status(w, r)
 		case strings.HasPrefix(p, "/api/file/"):

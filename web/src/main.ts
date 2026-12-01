@@ -1,11 +1,13 @@
 import { analyze, buildStops, connChange, deriveReport, edgeClasses, focusReport, groupsOf, onlyNewFiles, parseReport, UNOWNED_ID, visibleEdges, type Analysis, type Stop } from "./model.ts";
 import { createClassic } from "./classic.ts";
+import { createStore } from "./comments.ts";
+import { openPRComments, openVerdict, paintPendingBanner, toast, type PanelHandle, type VerdictRow } from "./review.ts";
 import { createMinimap, type MiniSource } from "./minimap.ts";
 import { openEditor } from "./editor.ts";
 import { openAssign, showSavedNote } from "./assign.ts";
 import { capabilities } from "./caps.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
-import { drawPanel, type PanelTab } from "./panel.ts";
+import { decisionStats, drawPanel, type PanelTab } from "./panel.ts";
 import type { EdgeData, Report } from "./types.ts";
 import { createZones, readingOrder, untested, zoneStations, type AssignTarget, type MapView } from "./zones.ts";
 
@@ -83,6 +85,10 @@ function iconButton(id: string, label: string, svg: string, onClick: () => void)
 async function show(full: Report): Promise<void> {
   // What the server behind the page can do (nothing, for a saved page). Asked before anything is drawn.
   const caps = await capabilities();
+  // Which pull request this is, from the address a server gave the page ("/owner/repo/pull/123"). A saved page has none.
+  const where = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
+  // The PR's GitHub comments, when the server behind the page can read and write them.
+  const comments = where && caps.comments ? createStore({ owner: where[1]!, repo: where[2]!, number: where[3]! }) : null;
   // The map starts on what changed and what is one call away; "Full architecture" shows every station.
   const focused = focusReport(full);
   let scope: "changed" | "full" = focused ? "changed" : "full";
@@ -209,6 +215,14 @@ async function show(full: Report): Promise<void> {
   };
   const segBefore = segBtn("before", "Before"), segAfter = segBtn("after", "After");
   seg.append(segBefore, segAfter);
+  let prc: PanelHandle | null = null;
+  if (comments) {
+    const cb = h("button", "sbtn outline", "Comment on PR");
+    cb.type = "button";
+    cb.title = "Read and add to the PR's conversation on GitHub";
+    cb.addEventListener("click", () => openComments());
+    tb.append(cb);
+  }
   if (full.beforeKnown || full.diffs) tb.append(seg);
   function setWhen(w: "before" | "after"): void {
     when = w;
@@ -233,7 +247,7 @@ async function show(full: Report): Promise<void> {
   tabBtn("map", "Map");
   tabBtn("classic", "Classic Diff");
   const stage = h("div", "stage");
-  const classic = createClassic(full, () => setTab("map"));
+  const classic = createClassic(full, () => setTab("map"), comments ?? undefined, comments ? () => void submitReview() : undefined);
   classic.el.hidden = true;
   stage.append(mapEl, classic.el);
   function setTab(id: "map" | "classic"): void {
@@ -325,14 +339,19 @@ async function show(full: Report): Promise<void> {
   const hint = h("div", "hint", "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it");
   mapEl.append(tl, tr, bl, br, hint);
   setWhen(when);
-  main.append(tb, tabs, stage);
+  // Unsent line comments are announced above every view (map, file view, Classic Diff), with the way to send them.
+  const unsent = h("div");
+  const paintUnsent = (): void => { if (comments) paintPendingBanner(unsent, comments, () => void submitReview()); else unsent.hidden = true; };
+  paintUnsent();
+  comments?.subscribe(paintUnsent);
+  main.append(tb, tabs, unsent, stage);
   wrap.append(panel, main);
   app.replaceChildren(wrap);
   const stationNameOf = (path: string): string => {
     const st = report.stations.find((x) => x.changes.some((c) => c.path === path) || x.unchanged?.includes(path));
     return st?.name ?? (report.unowned.some((c) => c.path === path) ? "Unowned files" : "");
   };
-  overlay = createOverlay(mapEl, full, stationNameOf, caps);
+  overlay = createOverlay(mapEl, full, stationNameOf, caps, comments ?? undefined, comments ? () => void submitReview() : undefined);
   const hideHint = () => hint.classList.add("gone");
   mapEl.addEventListener("pointerdown", hideHint);
   mapEl.addEventListener("wheel", hideHint, { passive: true });
@@ -386,7 +405,6 @@ async function show(full: Report): Promise<void> {
   window.addEventListener("keyup", () => setTimeout(paintLevel, 0));
   const colorOf = (sid: string): string | undefined => view?.colorOf(sid);
   // The author can edit the review and the map when the server behind the page says it can save.
-  const where = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
   const editable = !!where && caps.edit;
   const assignable = !!where && caps.assign;
   function edit(): void {
@@ -404,8 +422,35 @@ async function show(full: Report): Promise<void> {
     if (!assignable || !paths.length) return;
     openAssign({ paths, target, stations: full.stations, where: { owner: where![1]!, repo: where![2]!, number: where![3]! }, colorOf });
   }
+  /** The PR-level comments panel: Back returns to whatever was on screen. */
+  function openComments(): void {
+    if (!comments || prc) return;
+    prc = openPRComments(stage, comments, () => { prc = null; });
+  }
+  // What the verdict modal says about this review: only things the page knows.
+  let reached = 1;
+  function verdictRows(): VerdictRow[] {
+    const rows: VerdictRow[] = [{ mark: "\u2713", tone: "green", text: `${Math.min(reached, stops.length)} / ${stops.length} stops visited` }];
+    const d = decisionStats(full);
+    if (d.total) rows.push({ mark: "\u2713", tone: "green", text: `${d.answered} of ${d.total} ${d.total === 1 ? "decision" : "decisions"} answered` });
+    const risks = full.review?.risks?.length ?? 0;
+    if (risks) rows.push({ mark: "\u26a0", tone: "orange", text: `${risks} ${risks === 1 ? "risk" : "risks"} flagged` });
+    return rows;
+  }
+  async function submitReview(): Promise<void> {
+    if (!comments) return;
+    const sent = await openVerdict(comments, verdictRows(), full.review?.recommendation?.verdict === "changes" ? "changes" : "approve");
+    if (sent) toast(sent === "approve" ? "Review submitted \u00b7 approved on GitHub" : sent === "changes" ? "Review submitted \u00b7 changes requested on GitHub" : "Review submitted \u00b7 comments sent to GitHub");
+  }
+  if (comments) {
+    comments.subscribe(() => renderPanel());
+    void comments.refresh();
+  }
   function renderPanel(): void {
-    drawPanel(panel, { report, tab: ptab, onTab: (t) => { ptab = t; renderPanel(); }, colorOf, analysis, stops, step, place, onStep: goStep, onPlace: pick, onZoom: (id) => view?.frame([id], 0.5, 120), onOpenFile: (path) => overlay?.open(path), onEdit: editable ? edit : undefined, onAssign: assignable ? (paths) => assign(paths) : undefined });
+    const cs = comments?.state;
+    drawPanel(panel, {
+      comments: comments && cs ? { count: cs.pr.length, authors: [...new Set(cs.pr.map((x) => x.author))], pending: cs.pending.length, onOpen: openComments } : undefined,
+      onSubmitReview: comments ? () => void submitReview() : undefined, report, tab: ptab, onTab: (t) => { ptab = t; renderPanel(); }, colorOf, analysis, stops, step, place, onStep: goStep, onPlace: pick, onZoom: (id) => view?.frame([id], 0.5, 120), onOpenFile: (path) => overlay?.open(path), onEdit: editable ? edit : undefined, onAssign: assignable ? (paths) => assign(paths) : undefined });
   }
   function renderChrome(): void {
     gapBtn.setAttribute("aria-pressed", String(showMissing));
@@ -473,6 +518,7 @@ async function show(full: Report): Promise<void> {
   }
   function goStep(i: number): void {
     step = Math.max(0, Math.min(stops.length - 1, i));
+    reached = Math.max(reached, step + 1);
     place = null;
     renderPanel();
     setSelected(stopSelection());
