@@ -175,7 +175,8 @@ diffora scan -C path/to/repo -from apps/x/route.ts -name sendEmail
 - `pkg/`: the packages other programs can build on, kept stable: `stations` (the station file format and checker), `stationedit` (editing it in place), `match` (the PR report), `page` (the map page, and `page.Capabilities`, which tells a page what the server behind it can do), `prurl` (pull request links) and `repo` (git).
 - `internal/`: everything else (language parsers, call tracing, the LLM backends and prompts). It can change at any time.
 - `web/`: the map page's source; `npm run build` there writes `pkg/page/template.html`.
-- `docs/`: the [station file spec](docs/station-file-spec.md) and the [drafting prompt](docs/draft-station-file-prompt.md).
+- `docs/`: the documentation as Markdown (published by `diffora serve` at `/docs`, with `/llms.txt` and `/llms-full.txt` for agents), plus `docs.go`, which embeds and renders it. Also the [station file spec](docs/station-file-spec.md) and the [drafting prompt](docs/draft-station-file-prompt.md).
+- `internal/mdhtml`: the small Markdown-to-HTML renderer the docs use.
 
 ## License
 

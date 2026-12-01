@@ -1,0 +1,109 @@
+# Station file
+
+The station file describes a system in the smallest form that Diffora needs to map it and place a PR's changes in it: the **stations** (parts of the system, each owning some files) and the **edges** (who hands work to whom). It lives at `.diffora/stations.yaml` in the repository root and is reviewed like code.
+
+You own the file. An LLM can draft the first version with `diffora init`. After that, Diffora changes it only when you ask, from the review page, and it edits the file in place so your comments and columns stay.
+
+## A complete example
+
+```yaml
+stations:
+  - {id: checkout, name: Checkout, group: Shop,     files: ["src/checkout/**"]}
+  - {id: payments, name: Payments, group: Shop,     files: ["src/payments/**"]}
+  - {id: emails,   name: Emails,   group: Shop,     files: ["src/emails/**"]}
+  - {id: stripe,   name: Stripe,   group: External}   # no files = outside the repo
+
+edges:
+  - {from: checkout, to: payments, label: charges card}
+  - {from: payments, to: stripe,   label: creates charge}
+  - {from: checkout, to: emails,   label: sends receipt}
+
+hide: [".github/**", "docs/**"]             # not part of the system
+```
+
+The file is plain YAML and strict: an unknown key, a duplicate id or a name that does not resolve is an error, so a typo never silently becomes a new station.
+
+## Top-level keys
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `stations` | yes | The parts of the system |
+| `edges` | yes | Lines between stations (may be empty) |
+| `hide` | no | Globs for files that are not drawn |
+
+## Stations
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `id` | yes | A slug: `[a-z0-9][a-z0-9-]*`, up to 40 characters, unique |
+| `name` | yes | What the map shows, up to 28 characters |
+| `group` | no | The zone name, up to 28 characters. Stations with the same group are drawn together. Zones run left to right in order of first appearance. Spelling and case must match everywhere |
+| `files` | no | A list of globs. A station with `files` is inside the repo. A station without `files` is outside it, such as an external service or a database |
+| `packages` | no | Package names. On an outside station they identify that service, so `diffora verify` can confirm a line to it from the code's imports. On a station with `files` they are libraries the station is built on |
+
+## Globs
+
+- They are matched against repo-relative paths with forward slashes, and are case-sensitive.
+- `*` matches within one folder level. `**` matches any depth.
+- `**` must be a whole path segment (`src/**`, not `src/a**`).
+- A glob cannot start or end with `/`. To match a folder, write `src/payments/**`.
+- There is no negation and no "most specific glob wins". When one station's folder sits inside another's, the outer glob must stop short of it. If `search` owns `src/app/search/**`, then `app` owns `src/app/*` and `src/app/api/**`, not `src/app/**`.
+
+## Edges
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `from` | yes | A station id |
+| `to` | yes | A station id, different from `from` |
+| `label` | no | A few words about what the line does, up to 30 characters. Optional, but the map reads much better with one |
+| `prov` | no | Where the claim comes from: `code` (proven by the scanner), `asserted` (a person says so, for links the code cannot show) or `inferred` (an LLM guessed). Leave it out to have the line checked against the code |
+
+- The arrow points the way work moves. A caller points at the station it calls.
+- There is one edge per pair of stations. If the same pair needs two things said, combine them in one label ("charges and refunds").
+- `diffora verify` draws an `asserted` line dashed and never flags it as wrong.
+
+## Who owns each file
+
+Every file is checked against the globs of all stations and `hide`:
+
+| The file matches | Result |
+| --- | --- |
+| Exactly one station | Owned by that station |
+| `hide` only | Not drawn, and ignored in PRs |
+| More than one station, or a station and `hide` | Error: `double-claimed-file` |
+| Nothing | Warning: `unowned-file` |
+
+A changed file that matches nothing shows on the map as **Unowned**. It is a warning, not an error, because a PR can add a folder before the station file catches up. Put noise such as CI config or docs in `hide`.
+
+## Comments
+
+YAML `#` comments are allowed. A guess in an LLM draft is marked `# TODO(confirm): <question>` on the line above. `diffora check` reports how many `TODO(confirm)` marks remain.
+
+## Problems `check` reports
+
+| Code | Level | Meaning |
+| --- | --- | --- |
+| `bad-yaml` | error | Not valid in the supported YAML subset (tabs, anchors, unclosed brackets, bad indentation) |
+| `duplicate-key` | error | A key appears twice in one mapping |
+| `bad-shape` | error | A value has the wrong type, or `files` is an empty list |
+| `missing-field` | error | A required key is missing |
+| `unknown-key` | error | A key that is not in this reference |
+| `bad-name` | error | A station name longer than 28 characters |
+| `bad-group` | error | A `group` that is empty or longer than 28 characters |
+| `similar-group` | warning | Two group names that differ only by case or spacing |
+| `bad-packages` | error | A `packages` entry that is empty or has spaces |
+| `bad-glob` | error | A glob that is empty, starts or ends with `/`, or uses `**` inside a segment |
+| `bad-slug` | error | A station id not in the allowed format |
+| `duplicate-id` | error | Two stations share an id |
+| `unresolved-ref` | error | An edge names a station that does not exist |
+| `self-loop` | error | An edge from a station to itself |
+| `bad-edge` | error | An edge missing `from` or `to`, or with an empty or too-long label |
+| `bad-prov` | error | A `prov` that is not `code`, `asserted` or `inferred` |
+| `double-claimed-file` | error | A file matches more than one station, or a station and `hide` |
+| `empty-station` | error | A station's globs match no files |
+| `unowned-file` | warning | A file matches no station and no `hide` |
+| `duplicate-edge` | warning | The same `from`/`to` pair appears twice with the same label |
+| `conflicting-edge` | error | The same pair appears twice with different labels |
+| `orphan-station` | warning | A station appears in no edge |
+
+Run `diffora check` after every edit. It reports every problem in one run rather than stopping at the first.
