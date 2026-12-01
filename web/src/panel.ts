@@ -2,8 +2,9 @@
 // click on the map, the details of one place. Text is set with textContent only.
 
 import { UNOWNED_ID, breakdown, changeKind, connections, plural, statusText, whyText, type Analysis, type Stop } from "./model.ts";
+import { openPR } from "./openpr.ts";
 import { avatarColor, initials } from "./comments.ts";
-import type { Change, Decision, Recommendation, Report, Risk, Why } from "./types.ts";
+import type { Change, Decision, Recommendation, Report, Risk, StackPR, Why } from "./types.ts";
 
 export type PanelTab = "route" | "files" | "summary";
 
@@ -50,6 +51,57 @@ function commentsBar(c: NonNullable<PanelCtx["comments"]>): HTMLElement {
   b.append(stack, h("span", "cbar-t", text));
   if (c.pending) b.append(h("span", "cbar-p", `${c.pending} pending`));
   return b;
+}
+
+let stackOpen = true;
+
+/** "STACK PR 2 of 3": the PRs this one is stacked with, each with where it stands. Folds to its header. */
+function stackCard(r: Report): HTMLElement | null {
+  const stack: StackPR[] = r.pr?.stack ?? [];
+  const at = stack.findIndex((s) => s.current);
+  if (stack.length < 2 || at < 0) return null;
+  const card = h("div", "stack");
+  const headBtn = button("stack-head", "", () => { stackOpen = !stackOpen; draw(); });
+  headBtn.setAttribute("aria-expanded", String(stackOpen));
+  const dots = h("span", "stack-dots");
+  stack.forEach((s) => dots.append(h("span", `sd ${s.current ? "cur" : s.state}`)));
+  headBtn.append(h("span", "stack-eyebrow", "STACK"), h("span", "stack-pr", "PR"), h("span", "stack-pos", `${at + 1} of ${stack.length}`), h("span", "stack-gap"), dots, h("span", "stack-caret", stackOpen ? "\u25be" : "\u25b8"));
+  card.append(headBtn);
+  function draw(): void { card.replaceWith(stackCard(r)!); }
+  if (!stackOpen) return card;
+  const list = h("div", "stack-list");
+  stack.forEach((s, i) => {
+    if (i) list.append(h("span", "stack-link"));
+    const waiting = i > at;
+    const row = h("div", `stack-row ${s.current ? "cur" : waiting ? "wait" : s.state}`);
+    const badge = s.current ? "YOU ARE HERE" : s.state === "merged" ? "MERGED" : waiting ? `WAITING ON #${stack[i - 1].number}` : s.state === "closed" ? "CLOSED" : "OPEN";
+    row.append(h("span", "stack-dot"), h("span", "stack-num", `#${s.number}`), h("span", "stack-title", s.title), h("span", "stack-badge", badge));
+    if (!s.current) {
+      // Served by diffora: the PR opens in this screen, at its own address. A saved page has no server, so GitHub.
+      const here = /^\/([^/]+\/[^/]+)\/pull\/\d+/.exec(location.pathname);
+      const a = h("a", "stack-a");
+      if (here) {
+        a.href = `/${here[1]}/pull/${s.number}`;
+        a.title = `Review #${s.number}`;
+        const to = a.href;
+        a.addEventListener("click", (e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // let "open in a new tab" work
+          e.preventDefault();
+          void openPR(new URL(to).pathname, `#${s.number}`);
+        });
+      } else if (r.pr?.url) {
+        a.href = r.pr.url.replace(/\/pull\/\d+.*$/, `/pull/${s.number}`);
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.title = `Open #${s.number} on GitHub`;
+      }
+      if (a.href) row.append(a);
+    }
+    list.append(row);
+  });
+  list.append(h("div", "stack-foot", `Read from the GitHub stack \u00b7 base ${r.pr?.stackBase ?? r.pr?.base ?? ""}`));
+  card.append(list);
+  return card;
 }
 
 /** "Give an owner…" for unowned files, and a line on dragging them, when the page can save. */
@@ -148,6 +200,8 @@ export function drawPanel(root: HTMLElement, c: PanelCtx): void {
   for (const d of Object.values(r.diffs ?? {})) { add += d.add; del += d.del; }
   head.append(h("div", "p-meta", [plural(r.total, "file"), r.diffs ? `+${add} \u2212${del}` : "", `${a.touched.length} of ${r.stations.length} stations touched`, r.hidden ? `${r.hidden} hidden` : ""].filter(Boolean).join(" \u00b7 ")));
 
+  const sc = stackCard(r);
+  if (sc) head.append(sc);
   if (c.comments) head.append(commentsBar(c.comments));
   const body = h("div", "p-body");
   const foot = h("footer", "p-foot");

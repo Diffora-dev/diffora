@@ -19,6 +19,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Diffora-dev/diffora/docs"
+	"github.com/Diffora-dev/diffora/internal/ask"
+	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/filegraph"
 	"github.com/Diffora-dev/diffora/internal/home"
 	"github.com/Diffora-dev/diffora/internal/scan"
@@ -59,6 +62,11 @@ type server struct {
 	// graph reads a pull request's whole repo and returns its file-level graph.
 	// A variable so tests can stand in for the parser.
 	graph func(ref prurl.Ref) (*filegraph.Whole, error)
+
+	// ask answers a reviewer's question about a PR from the page's report. Nil
+	// when no LLM is reachable: the page then shows no chat. A variable so tests
+	// can stand in for the LLM.
+	ask func(ctx context.Context, in ask.Input) (string, error)
 
 	mu     sync.Mutex
 	jobs   map[string]*job
@@ -149,6 +157,10 @@ func (s *server) route() http.Handler {
 			s.edit(w, r)
 			return
 		}
+		if r.Method == http.MethodPost && strings.HasPrefix(p, "/api/ask/") {
+			s.askPR(w, r)
+			return
+		}
 		if strings.HasPrefix(p, commentsPath) {
 			handleComments(w, r, nil)
 			return
@@ -160,9 +172,14 @@ func (s *server) route() http.Handler {
 		switch {
 		case p == "/":
 			s.writeHome(w, http.StatusOK, home.State{Mode: home.ModeHome})
+		case p == "/docs" || p == "/llms.txt" || p == "/llms-full.txt" || strings.HasPrefix(p, "/docs/"):
+			if s.serveDocs(w, r) {
+				return
+			}
+			s.writeHome(w, http.StatusNotFound, home.State{Mode: home.ModeFailed, Message: "that page is not in the docs"})
 		case p == page.CapabilitiesPath:
 			// edits land in this server's clone; there is no undo across page builds here
-			page.ServeCapabilities(w, page.Capabilities{Edit: true, Assign: true, Files: true, Graph: true, Comments: true})
+			page.ServeCapabilities(w, page.Capabilities{Edit: true, Assign: true, Files: true, Graph: true, Comments: true, Extra: map[string]bool{"ask": s.ask != nil}})
 		case strings.HasPrefix(p, "/api/status/"):
 			s.status(w, r)
 		case strings.HasPrefix(p, "/api/file/"):
@@ -177,6 +194,48 @@ func (s *server) route() http.Handler {
 			s.view(w, r)
 		}
 	})
+}
+
+// serveDocs answers the documentation addresses: /docs, /docs/<page>,
+// /docs/<page>.md, /llms.txt and /llms-full.txt. It reports false for an
+// address that is not a published page.
+func (s *server) serveDocs(w http.ResponseWriter, r *http.Request) bool {
+	p := r.URL.Path
+	base := "http://" + r.Host
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		base = "https://" + r.Host
+	}
+	text := func(b []byte) bool {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write(b)
+		return true
+	}
+	switch {
+	case p == "/docs" || p == "/docs/":
+		http.Redirect(w, r, "/docs/"+docs.Pages[0].Slug, http.StatusFound)
+		return true
+	case p == "/llms.txt":
+		return text(docs.LLMS(base))
+	case p == "/llms-full.txt":
+		return text(docs.LLMSFull(base))
+	}
+	slug := strings.TrimPrefix(p, "/docs/")
+	if name, ok := strings.CutSuffix(slug, ".md"); ok {
+		md, ok := docs.Markdown(name)
+		if !ok {
+			return false
+		}
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		w.Write(md)
+		return true
+	}
+	b, ok := docs.Render(slug)
+	if !ok {
+		return false
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(b)
+	return true
 }
 
 func (s *server) writeHome(w http.ResponseWriter, code int, st home.State) {
@@ -256,6 +315,71 @@ func sameOrigin(r *http.Request) bool {
 	}
 	u, err := url.Parse(o)
 	return err == nil && u.Host == r.Host
+}
+
+// askPR answers a reviewer's question about a PR that has been opened.
+//
+//	POST /api/ask/<owner>/<repo>/<number>   {"messages": [{"role": "user", "content": "..."}]}  ->  {"reply": "..."}
+func (s *server) askPR(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/ask/"), "/")
+	if len(parts) != 3 || !sameOrigin(r) {
+		http.Error(w, "bad ask address", http.StatusBadRequest)
+		return
+	}
+	ref, err := prurl.Parse(fmt.Sprintf("github.com/%s/%s/pull/%s", parts[0], parts[1], parts[2]))
+	if err != nil {
+		http.Error(w, "bad ask address", http.StatusBadRequest)
+		return
+	}
+	if s.ask == nil {
+		http.Error(w, "no LLM is available to answer", http.StatusNotImplemented)
+		return
+	}
+	rep, err := pageReport(s.pagePath(ref))
+	if err != nil {
+		http.Error(w, "this pull request has not been opened", http.StatusNotFound)
+		return
+	}
+	var body struct {
+		Messages []ask.Message `json:"messages"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		http.Error(w, "bad request body", http.StatusBadRequest)
+		return
+	}
+	if _, err := ask.Clean(body.Messages); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	began := time.Now()
+	reply, err := s.ask(ctx, ask.Input{Report: rep, Stations: s.stationMap(ref), Messages: body.Messages})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if err != nil {
+		s.log.Warn("ask failed", "pr", ref.Key(), "err", err.Error())
+		w.WriteHeader(http.StatusBadGateway)
+		json.NewEncoder(w).Encode(map[string]string{"error": "the agent could not answer: " + err.Error()})
+		return
+	}
+	s.log.Info("ask", "pr", ref.Key(), "seconds", int(time.Since(began).Seconds()))
+	json.NewEncoder(w).Encode(map[string]string{"reply": reply})
+}
+
+// stationMap reads the repo's station file at the PR's head from the clone, so
+// the agent knows which globs each station claims. Nil when it cannot be read.
+func (s *server) stationMap(ref prurl.Ref) *stations.Result {
+	dir := repoDir(s.cache, ref)
+	src, err := repo.Show(dir, fmt.Sprintf("refs/diffora/pr/%d/head", ref.Number), defaultFile)
+	if err != nil {
+		return nil
+	}
+	res := stations.Check(string(src), nil)
+	if len(res.Stations) == 0 {
+		return nil
+	}
+	return &res
 }
 
 // edit saves what the author changed in the page, back into the repo's
@@ -520,7 +644,7 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	if j == nil {
 		out = map[string]string{"state": "failed", "step": "This pull request is not being prepared. Reload to try again."}
 	} else {
-		out = map[string]string{"state": j.state, "step": j.step}
+		out = map[string]string{"state": j.state, "step": j.step, "message": j.msg}
 	}
 	s.mu.Unlock()
 	json.NewEncoder(w).Encode(out)
@@ -746,6 +870,11 @@ func runServe(args []string, out, errw io.Writer) int {
 	s.log = lg
 	s.check = githubCheck
 	s.build = serveBuild(dir, pass, s.repoLock, lg)
+	if b, err := pickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin); err != nil {
+		lg.Warn("the PR chat is off", "reason", err.Error())
+	} else if c, ok := b.(draft.Completer); ok {
+		s.ask = func(ctx context.Context, in ask.Input) (string, error) { return ask.Answer(ctx, c, in, nil) }
+	}
 	srv := &http.Server{Addr: *addr, Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
 	lg.Info("serving", "url", "http://"+*addr, "public_only", true, "cache", dir, "log", logPath)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

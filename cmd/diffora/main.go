@@ -134,6 +134,9 @@ const perStationLimit = 10
 type matchFlags struct {
 	dir, file, base, head, stationsRev *string
 	noTrace, rescan                    *bool
+	// repair, when set, tries to fix a station file that has errors. It returns
+	// the fixed text and where a copy was saved, or ok=false.
+	repair func(src string, files []string, errw io.Writer) (fixed, savedAs string, ok bool)
 }
 
 func addMatchFlags(fs *flag.FlagSet) matchFlags {
@@ -182,8 +185,16 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 		return rep, 2, false
 	}
 	res := stations.Check(string(src), files)
+	if res.Errors() > 0 && f.repair != nil {
+		fmt.Fprintf(errw, "diffora: %s has %s; trying to fix it automatically\n", file, plural(res.Errors(), "problem"))
+		if fixed, saved, ok := f.repair(string(src), files, errw); ok {
+			fmt.Fprintf(errw, "diffora: fixed. Using the corrected station file for this review (a copy is saved as %s; commit it to make the fix permanent)\n", saved)
+			src = []byte(fixed)
+			res = stations.Check(fixed, files)
+		}
+	}
 	if res.Errors() > 0 {
-		fmt.Fprintf(errw, "diffora: %s has %d errors, so the PR cannot be matched. Run `diffora check` to see them.\n", file, res.Errors())
+		fmt.Fprint(errw, explainProblems(file, res))
 		return rep, 2, false
 	}
 	changes, err := repo.Changes(dir, *f.base, *f.head)
@@ -806,6 +817,22 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	f.repair = func(src string, files []string, w io.Writer) (string, string, bool) {
+		b, err := pickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
+		if err != nil {
+			fmt.Fprintf(w, "diffora: cannot fix it automatically: %v\n", err)
+			return "", "", false
+		}
+		o, err := draft.Repair(context.Background(), b, *f.dir, src, files, 2, w, nil)
+		if err != nil || o.Result.Errors() > 0 {
+			return "", "", false
+		}
+		saved := strings.TrimSuffix(*f.file, filepath.Ext(*f.file)) + ".fixed" + filepath.Ext(*f.file)
+		if os.WriteFile(filepath.Join(*f.dir, saved), []byte(o.YAML), 0o644) != nil {
+			saved = "(could not be saved)"
+		}
+		return o.YAML, saved, true
+	}
 	rep, code, ok := loadReport(f, "map", errw)
 	if !ok {
 		return code
@@ -963,4 +990,50 @@ func runStats(args []string, out, errw io.Writer) int {
 	}
 	fmt.Fprint(out, st.Text())
 	return 0
+}
+
+// explainProblems says, in plain words, what is wrong with a station file and
+// what to do, for the errors only.
+func explainProblems(file string, r stations.Result) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "diffora: this PR cannot be shown because %s (the file that describes the repo's map) has %s that diffora could not fix on its own:\n", file, plural(r.Errors(), "problem"))
+	n := 0
+	for _, p := range r.Problems {
+		if p.Level != stations.Error {
+			continue
+		}
+		if n++; n > 5 {
+			fmt.Fprintf(&b, "  ...and %d more\n", r.Errors()-5)
+			break
+		}
+		at := ""
+		if p.Line > 0 {
+			at = fmt.Sprintf(" (line %d)", p.Line)
+		}
+		fmt.Fprintf(&b, "  - %s%s\n", friendlyProblem(p), at)
+	}
+	fmt.Fprintf(&b, "To fix it: edit %s, or delete it and run `diffora init` to draft a new one. `diffora check` shows the technical details.\n", file)
+	return b.String()
+}
+
+func friendlyProblem(p stations.Problem) string {
+	switch p.Code {
+	case "bad-yaml":
+		return "the file is not valid YAML, so it could not be read (" + p.Msg + "). A value with a comma or colon in it usually needs double quotes"
+	case "unresolved-ref":
+		return "a line on the map points at a station that does not exist: " + p.Msg
+	case "duplicate-id":
+		return "two stations share the same id: " + p.Msg
+	case "double-claimed-file":
+		return "a file is claimed by two stations, and each file may belong to only one: " + p.Msg
+	case "empty-station":
+		return "a station owns no files because its file patterns match nothing in the repo: " + p.Msg
+	case "missing-field":
+		return "something required is missing: " + p.Msg
+	case "conflicting-edge":
+		return "the same connection is described twice with different labels: " + p.Msg
+	case "self-loop":
+		return "a station is connected to itself: " + p.Msg
+	}
+	return p.Msg
 }

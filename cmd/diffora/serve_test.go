@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"github.com/Diffora-dev/diffora/internal/ask"
 	"io"
 	"log/slog"
 	"net/http"
@@ -389,4 +391,77 @@ func wholeOf(t *testing.T) *filegraph.Whole {
 	ix := symbols.NewIndex(files, symbols.Workspace{}, nil)
 	ix.SetFiles([]string{"src/a.ts", "src/b.ts"})
 	return filegraph.BuildWhole(ix)
+}
+
+func TestAskAnswersFromThePageReport(t *testing.T) {
+	s, ts := newTestServer(t)
+	post := func(path, body string) (int, string) {
+		req, _ := http.NewRequest(http.MethodPost, ts.URL+path, strings.NewReader(body))
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		b, _ := io.ReadAll(r.Body)
+		return r.StatusCode, string(b)
+	}
+	const path, q = "/api/ask/o/r/7", `{"messages":[{"role":"user","content":"why?"}]}`
+	if code, _ := post(path, q); code != http.StatusNotImplemented {
+		t.Fatalf("no LLM: %d", code)
+	}
+	var asked string
+	s.ask = func(_ context.Context, in ask.Input) (string, error) {
+		asked = in.Report.PR.Title + "|" + in.Messages[len(in.Messages)-1].Content
+		return "because", nil
+	}
+	if _, body := get(t, ts.URL+"/api/capabilities"); !strings.Contains(body, `"ask":true`) {
+		t.Fatalf("capabilities: %s", body)
+	}
+	if code, _ := post(path, q); code != http.StatusNotFound {
+		t.Fatalf("unopened PR: %d", code)
+	}
+	ref, _ := prurl.Parse("github.com/o/r/pull/7")
+	os.MkdirAll(filepath.Dir(s.pagePath(ref)), 0o755)
+	os.WriteFile(s.pagePath(ref), []byte(`<script id="diffora-data" type="application/json">{"pr":{"number":7,"title":"T"}}</script>`), 0o644)
+	if code, body := post(path, q); code != 200 || !strings.Contains(body, `"reply":"because"`) || asked != "T|why?" {
+		t.Fatalf("answer: %d %s %q", code, body, asked)
+	}
+	if code, _ := post(path, `{"messages":[]}`); code != http.StatusBadRequest {
+		t.Fatalf("empty chat: %d", code)
+	}
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+path, strings.NewReader(q))
+	req.Header.Set("Origin", "http://evil.example")
+	if r, _ := http.DefaultClient.Do(req); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("cross-site: %d", r.StatusCode)
+	}
+}
+
+func TestDocsAreServed(t *testing.T) {
+	_, ts := newTestServer(t)
+
+	if code, _ := get(t, ts.URL+"/docs"); code != http.StatusFound {
+		t.Errorf("/docs: %d, want a redirect", code)
+	}
+	code, body := get(t, ts.URL+"/docs/quickstart")
+	if code != 200 || !strings.Contains(body, "<h1 id=\"quickstart\">Quickstart</h1>") {
+		t.Errorf("html page: %d %.200s", code, body)
+	}
+	code, body = get(t, ts.URL+"/docs/quickstart.md")
+	if code != 200 || !strings.HasPrefix(body, "# Quickstart") {
+		t.Errorf("markdown page: %d %.100s", code, body)
+	}
+	code, body = get(t, ts.URL+"/llms.txt")
+	if code != 200 || !strings.Contains(body, "/docs/agent-guide.md") {
+		t.Errorf("llms.txt: %d %.200s", code, body)
+	}
+	if code, body = get(t, ts.URL+"/llms-full.txt"); code != 200 || !strings.Contains(body, "# CLI reference") {
+		t.Errorf("llms-full.txt: %d", code)
+	}
+	// only listed pages are published, and a docs path never reaches the PR route
+	for _, p := range []string{"/docs/station-file-spec", "/docs/nope.md", "/docs/a/b"} {
+		if code, _ := get(t, ts.URL+p); code != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", p, code)
+		}
+	}
 }

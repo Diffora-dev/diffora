@@ -64,10 +64,6 @@ button{flex:none;font:600 14px var(--font);height:40px;padding:0 18px;border-rad
 .recent .t{font-size:13px;font-weight:600}
 .recent .p{font:11px/16px var(--mono);color:var(--g500);margin-top:3px}
 .recent .w{font-size:12px;color:var(--g500);white-space:nowrap}
-.features{width:min(720px,100%);display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
-.card{background:var(--white);border:1px solid var(--g200);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
-.card .n{width:28px;height:28px;border-radius:8px;background:var(--purple-light);color:var(--purple);font-size:13px;font-weight:600;display:grid;place-items:center}
-.card b{font-size:13px}.card span{font-size:12px;line-height:18px;color:var(--g500)}
 footer{margin-top:auto;border-top:1px solid var(--g200);height:56px;padding:0 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:12px;color:var(--g500)}
 footer .fl{display:flex;gap:22px;font-weight:500;color:var(--g600)}
 .hidden{display:none!important}
@@ -75,7 +71,7 @@ footer .fl{display:flex;gap:22px;font-weight:500;color:var(--g600)}
   nav{padding:0 16px}.links{display:none}
   .hero{padding:48px 16px 40px}h1{font-size:32px;line-height:40px}
   .field{height:auto;flex-wrap:wrap;padding:12px;gap:10px}input{flex-basis:calc(100% - 50px)}.field button{width:100%}
-  .features{grid-template-columns:1fr}footer{flex-direction:column;height:auto;padding:16px;gap:8px}
+  footer{flex-direction:column;height:auto;padding:16px;gap:8px}
 }
 </style>
 </head>
@@ -83,7 +79,7 @@ footer .fl{display:flex;gap:22px;font-weight:500;color:var(--g600)}
 <nav>
   <div class="left">
     <a class="brand" href="/"><span class="logo" aria-hidden="true"><svg viewBox="0 0 28 28" width="28" height="28"><path d="M7 20 L12 20 L17 9 L21 9" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="20" r="2.5" fill="#fff"/><circle cx="21" cy="9" r="2.5" fill="#fff"/></svg></span>Diffora</a>
-    <div class="links"><a href="#how">How it works</a></div>
+    <div class="links"><a href="#how">How it works</a><a href="/docs">Docs</a></div>
   </div>
 </nav>
 
@@ -118,6 +114,7 @@ footer .fl{display:flex;gap:22px;font-weight:500;color:var(--g600)}
     <div class="sect"><span>RECENTLY OPENED</span><button type="button" id="clear">Clear</button></div>
     <div class="recent" id="recent"></div>
   </div>
+  <div id="how-wrap" style="display:contents">
   <div class="sect" id="how"><span>HOW THE LINK CHANGES</span></div>
   <div class="rewrite">
     <div class="lbl">ON GITHUB</div>
@@ -126,16 +123,12 @@ footer .fl{display:flex;gap:22px;font-weight:500;color:var(--g600)}
     <div class="lbl">ON DIFFORA</div>
     <div class="bar"><span class="scheme">https://</span><span class="dom df-dom">diffora.dev</span><span class="path" id="path-df">/stripe-labs/payments/pull/438</span></div>
   </div>
-  <div class="features">
-    <div class="card"><span class="n">1</span><b>Same URL, new view</b><span>Swap github.com for diffora.dev in any pull request link.</span></div>
-    <div class="card"><span class="n">2</span><b>Zoom from repo to line</b><span>Start with the whole repo, then zoom into the exact lines that changed.</span></div>
-    <div class="card"><span class="n">3</span><b>Built for stacks</b><span>Stacked PRs show their place in the chain, with CI status in sync.</span></div>
   </div>
 </main>
 
 <footer>
   <span>Diffora reads pull requests with read-only access. Your code is never stored.</span>
-  <span class="fl"><a href="#how">Docs</a><a href="#how">Privacy</a></span>
+  <span class="fl"><a href="/docs">Docs</a><a href="#how">Privacy</a></span>
 </footer>
 
 <script>
@@ -192,9 +185,11 @@ footer .fl{display:flex;gap:22px;font-weight:500;color:var(--g600)}
   function ago(t){var m=Math.round((Date.now()-t)/60000);if(m<1)return 'just now';if(m<60)return m+'m ago';var h=Math.round(m/60);if(h<24)return h+'h ago';return Math.round(h/24)+'d ago'}
   function drawRecent(){
     var list=recent(), wrap=document.getElementById('recent-wrap'), box=document.getElementById('recent');
+    var how=document.getElementById('how-wrap');
     box.textContent='';
-    if(!list.length){wrap.classList.add('hidden');return}
-    wrap.classList.remove('hidden');
+    // Returning visitors already know how the link works.
+    if(!list.length){wrap.classList.add('hidden');how.classList.remove('hidden');return}
+    wrap.classList.remove('hidden');how.classList.add('hidden');
     list.forEach(function(r){
       var a=document.createElement('a');a.href=r.path;
       var l=document.createElement('div'),t=document.createElement('div'),pp=document.createElement('div'),w=document.createElement('span');
