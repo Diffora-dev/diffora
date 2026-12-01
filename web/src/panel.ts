@@ -2,6 +2,7 @@
 // click on the map, the details of one place. Text is set with textContent only.
 
 import { UNOWNED_ID, breakdown, changeKind, connections, plural, statusText, whyText, type Analysis, type Stop } from "./model.ts";
+import { avatarColor, initials } from "./comments.ts";
 import type { Change, Decision, Recommendation, Report, Risk, Why } from "./types.ts";
 
 export type PanelTab = "route" | "files" | "summary";
@@ -24,6 +25,31 @@ export interface PanelCtx {
   colorOf?(stationId: string): string | undefined;
   /** Set when the page can save the station file: give unowned files an owner. */
   onAssign?(paths: string[]): void;
+  /** Set when a server can read and write the PR's GitHub comments. */
+  comments?: { count: number; authors: string[]; onOpen(): void; pending: number };
+  /** Set with `comments`: the last stop of the route offers "Submit review". */
+  onSubmitReview?(): void;
+}
+
+/** How many decisions the reviewer has answered, for the verdict summary. */
+export function decisionStats(r: Report): { total: number; answered: number } {
+  const ds = r.review?.decisions ?? [];
+  return { total: ds.length, answered: ds.filter((d) => picks.get(`${d.at}|${d.question}`)?.pick).length };
+}
+
+/** "3 PR-level comments from GitHub": two avatars and a line that opens the conversation. */
+function commentsBar(c: NonNullable<PanelCtx["comments"]>): HTMLElement {
+  const b = button("cbar", "", c.onOpen);
+  const stack = h("span", "cbar-av");
+  for (const name of c.authors.slice(0, 2)) {
+    const a = h("span", "cm-av s", initials(name));
+    a.style.background = avatarColor(name);
+    stack.append(a);
+  }
+  const text = c.count === 0 ? "No PR-level comments yet, tap to add one" : `${c.count} PR-level ${c.count === 1 ? "comment" : "comments"} from GitHub`;
+  b.append(stack, h("span", "cbar-t", text));
+  if (c.pending) b.append(h("span", "cbar-p", `${c.pending} pending`));
+  return b;
 }
 
 /** "Give an owner…" for unowned files, and a line on dragging them, when the page can save. */
@@ -122,6 +148,7 @@ export function drawPanel(root: HTMLElement, c: PanelCtx): void {
   for (const d of Object.values(r.diffs ?? {})) { add += d.add; del += d.del; }
   head.append(h("div", "p-meta", [plural(r.total, "file"), r.diffs ? `+${add} \u2212${del}` : "", `${a.touched.length} of ${r.stations.length} stations touched`, r.hidden ? `${r.hidden} hidden` : ""].filter(Boolean).join(" \u00b7 ")));
 
+  if (c.comments) head.append(commentsBar(c.comments));
   const body = h("div", "p-body");
   const foot = h("footer", "p-foot");
   const tabs = h("div", "ptabs");
@@ -330,8 +357,9 @@ function routeView(body: HTMLElement, foot: HTMLElement, c: PanelCtx): void {
 
   const prev = button("btn", "\u2190 Back", () => c.onStep(c.step - 1));
   prev.disabled = c.step === 0;
-  const next = button("btn primary", "Next \u2192", () => c.onStep(c.step + 1));
-  next.disabled = c.step >= c.stops.length - 1;
+  const last = c.step >= c.stops.length - 1;
+  const next = c.onSubmitReview && last ? button("btn primary", "Submit review", c.onSubmitReview) : button("btn primary", "Next \u2192", () => c.onStep(c.step + 1));
+  next.disabled = last && !c.onSubmitReview;
   foot.hidden = false;
   foot.append(prev, h("span", "spacer"), h("span", "foot-count", `Stop ${c.step + 1} of ${c.stops.length}`), h("span", "spacer"), next);
 }
