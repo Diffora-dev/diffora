@@ -5,6 +5,7 @@
 // machine; nothing is committed or pushed) and builds the page again; the page
 // then reloads and says what happened, with Undo. Text is set with textContent only.
 
+import { reloadAfterSave } from "./viewstate.ts";
 import type { StationData } from "./types.ts";
 import type { AssignTarget } from "./zones.ts";
 
@@ -312,7 +313,7 @@ export function openAssign(c: AssignCtx): void {
     const kept = r.tracked ? "in your working tree (commit it to share)" : "on this machine only";
     rememberNote({ text: `${what} → ${targetName()}. Saved to .diffora/stations.yaml ${kept}.`, undo: !!r.undo });
     close();
-    location.assign(location.pathname);
+    reloadAfterSave();
   }
 
   draw();
@@ -341,7 +342,7 @@ export function showSavedNote(where: { owner: string; repo: string; number: stri
         const res = await fetch(`/api/edit/undo/${where.owner}/${where.repo}/${where.number}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
         if (!res.ok) throw new Error();
         rememberNote({ text: "Undone: the station file is back as it was.", undo: false });
-        location.assign(location.pathname);
+        reloadAfterSave();
       } catch {
         t.querySelector(".asg-tt")!.textContent = "Could not undo: is `diffora view -edit` still running?";
       }

@@ -15,11 +15,13 @@ export interface Capabilities {
   files: boolean;
   /** /api/graph: callers and callees of any file. */
   graph: boolean;
+  /** /api/comments: read the PR's GitHub comments, write comments and reviews back. */
+  comments: boolean;
   /** Features a server adds beyond these. */
   extra: Record<string, boolean>;
 }
 
-export const NONE: Capabilities = Object.freeze({ edit: false, assign: false, undo: false, files: false, graph: false, extra: {} });
+export const NONE: Capabilities = Object.freeze({ edit: false, assign: false, undo: false, files: false, graph: false, comments: false, extra: {} });
 
 /** Reads an answer from the server; anything missing or of the wrong type is off. */
 export function parseCapabilities(raw: unknown): Capabilities {
@@ -28,7 +30,7 @@ export function parseCapabilities(raw: unknown): Capabilities {
   const on = (k: string) => o[k] === true;
   const extra: Record<string, boolean> = {};
   if (o.extra && typeof o.extra === "object") for (const [k, v] of Object.entries(o.extra as Record<string, unknown>)) if (v === true) extra[k] = true;
-  return { edit: on("edit"), assign: on("assign"), undo: on("undo"), files: on("files"), graph: on("graph"), extra };
+  return { edit: on("edit"), assign: on("assign"), undo: on("undo"), files: on("files"), graph: on("graph"), comments: on("comments"), extra };
 }
 
 let asked: Promise<Capabilities> | null = null;

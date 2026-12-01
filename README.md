@@ -8,6 +8,7 @@ Built so far:
 - `diffora check` validates a station file against the repo's files (see [docs/station-file-spec.md](docs/station-file-spec.md)).
 
 ```bash
+brew install Diffora-dev/tap/diffora   # builds from source; needs Homebrew
 go install github.com/Diffora-dev/diffora/cmd/diffora@latest   # or, in a clone: go build -o diffora ./cmd/diffora
 
 diffora init  -C /path/to/repo             # draft the station file
@@ -68,6 +69,18 @@ diffora view 123 -edit          # the same page, served on 127.0.0.1 so you can 
 Fetches the PR's two ends into refs of its own, then builds the same page as `diffora map` for it. You do not have to run `init` or `map` first: if the repo has no station file, `view` runs `diffora init` on the latest commit (using `-backend`, `-model` and `-claude-bin`) and stops with a message if that fails. It then builds the map and call graph for the PR's head, reusing a saved result when the commits and station file have not changed (`-rescan` forces a fresh scan).
 
 **Giving unowned files an owner (`-edit`).** The Unowned zone is a system zone: always red, with a dashed edge, at every zoom and on the minimap; no other zone is drawn red. With `-edit`, `view` serves the page on a free port of 127.0.0.1 (it prints the address and opens it) until you press Ctrl-C. Drag an unowned file, or the whole Unowned tile, onto a station or onto a zone's empty ground; or right-click it; or use **Give an owner…** in the panel. The dialog picks what (the files, their folders, or a pattern; folders are the default only when no station already has files in them) and where (a station, or a new station in a zone or a new zone), and shows the exact change to `.diffora/stations.yaml` before you save. Saving edits that file in place (comments and columns stay, and nothing is written unless it passes `diffora check`), builds the page again without calling an LLM, and reloads it, with **Undo**. Nothing is committed or pushed: if git does not track the station file, the change stays on your machine; if it does, it is left in your working tree for you to commit. A PR that ships its own station file is not edited here. The page's **Edit** button (description and diagram) works in this mode too. Writes are accepted only from the page this process served.
+
+## Comments synced with GitHub
+
+When the page is served by `diffora view -edit` or `diffora serve`, it reads and writes the PR's GitHub comments as your `gh` login (no extra setup; `gh auth login` is enough). A saved page has no server behind it and shows none of this.
+
+- **Comment on PR** (toolbar) or the blue bar in the sidebar opens the PR-level conversation, with a box that posts a conversation comment at once.
+- **Classic Diff** shows GitHub's inline comments under their lines. Hover a line and press **+** to add one. Under a line, **Comment now** posts that one comment to GitHub at once (**Reply now** inside a thread GitHub already has). **Add to review** keeps it as a draft (kept in the browser, so a reload does not lose them) that goes to GitHub together with the verdict, like a pending review.
+- **Submit review** (the Classic footer, or the last stop of the route) asks for Approve, Request changes or Comment only, plus a note, and sends the review with your drafts in one call.
+
+Comments are shown as GitHub-flavoured markdown (`web/src/markdown.ts`), including the HTML bots put in them. Text is never inserted as HTML: it is rebuilt node by node from an allowlist of tags and attributes, so scripts, event handlers, styles, forms, iframes and `javascript:` links are dropped. Images are shown only over `https`, with no referrer sent, which means a comment that carries an image makes your browser fetch it (as GitHub's own page does).
+
+The server side is `cmd/diffora/comments.go` (`GET/POST /api/comments/<owner>/<repo>/<number>[/pr|/review]`); writes are accepted only from the page the server itself served.
 
 ## The home page and GitHub-style addresses (`diffora serve`)
 
@@ -176,7 +189,8 @@ diffora scan -C path/to/repo -from apps/x/route.ts -name sendEmail
 - `pkg/`: the packages other programs can build on, kept stable: `stations` (the station file format and checker), `stationedit` (editing it in place), `match` (the PR report), `page` (the map page, and `page.Capabilities`, which tells a page what the server behind it can do), `prurl` (pull request links) and `repo` (git).
 - `internal/`: everything else (language parsers, call tracing, the LLM backends and prompts). It can change at any time.
 - `web/`: the map page's source; `npm run build` there writes `pkg/page/template.html`.
-- `docs/`: the [station file spec](docs/station-file-spec.md) and the [drafting prompt](docs/draft-station-file-prompt.md).
+- `docs/`: the documentation as Markdown (published by `diffora serve` at `/docs`, with `/llms.txt` and `/llms-full.txt` for agents), plus `docs.go`, which embeds and renders it. Also the [station file spec](docs/station-file-spec.md) and the [drafting prompt](docs/draft-station-file-prompt.md).
+- `internal/mdhtml`: the small Markdown-to-HTML renderer the docs use.
 
 ## License
 

@@ -4,10 +4,13 @@
 
 import { NONE, type Capabilities } from "./caps.ts";
 import { labels, neighbours, rowsDiff, rowsFull, splitRows, type Neighbour, type Row } from "./filerows.ts";
+import { sideOf, type Store } from "./comments.ts";
+import { createCommenter, type Commenter } from "./linecomments.ts";
 import type { Cover, Report } from "./types.ts";
 import { untested } from "./zones.ts";
 
 export interface Overlay {
+  destroy(): void;
   open(path: string): void;
   close(): void;
   isOpen(): boolean;
@@ -30,6 +33,13 @@ function spinner(): HTMLElement {
   return e;
 }
 
+function btn(cls: string, text: string, on: () => void): HTMLButtonElement {
+  const b = h("button", cls, text);
+  b.type = "button";
+  b.addEventListener("click", on);
+  return b;
+}
+
 function s<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text?: string): SVGElementTagNameMap[K] {
   const e = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
@@ -43,7 +53,8 @@ const SIGN = { add: "+", del: "−", ctx: " ", hh: "" } as const;
 
 type Focus = "file" | "graph" | null;
 
-export function createOverlay(host: HTMLElement, report: Report, stationOf: (path: string) => string, caps: Capabilities = NONE): Overlay {
+/** `store` and `onSubmit` are set when a server can sync comments with GitHub: lines then take comments and the card gets a review bar. */
+export function createOverlay(host: HTMLElement, report: Report, stationOf: (path: string) => string, caps: Capabilities = NONE, store?: Store, onSubmit?: () => void): Overlay {
   const state = { mode: "diff" as "diff" | "full", layout: "unified" as "unified" | "split", focus: null as Focus, cover: true };
   const history: string[] = [];
   let cur: string | null = null;
@@ -62,6 +73,7 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
   const where = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
   const canFetch = !!where && caps.files;
   const canGraph = !!where && caps.graph;
+  const canComment = !!store;
   function textOf(p: string): { text?: string; note?: string; loading?: boolean } {
     const own = report.files?.[p];
     if (own !== undefined) return { text: own };
@@ -130,7 +142,7 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
   /** What the coverage gutter says about a line: its colour class and what it means when hovered. */
   type Shade = (n: number | undefined) => { cls: string; title: string } | null;
 
-  function codeTable(rows: Row[], split: boolean, shade: Shade | null): HTMLElement {
+  function codeTable(rows: Row[], split: boolean, shade: Shade | null, comments?: (host: HTMLElement, cols: number) => Commenter): HTMLElement {
     const tbl = h("table", "cd" + (split ? " sp" : "") + (shade ? " wcov" : ""));
     const body = h("tbody");
     const td = (cls: string, text: string) => { const c = h("td", cls); c.textContent = text; return c; };
@@ -142,6 +154,8 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
       return c;
     };
     const span = shade ? 1 : 0;
+    // Comments sit in a row of their own under the line; the "+" goes in the line-number cell.
+    const cm = comments?.(tbl, (split ? 4 : 3) + span) ?? null;
     if (!split) {
       for (const r of rows) {
         const s = r.k === "hh" ? null : shade?.(r.n) ?? null;
@@ -152,9 +166,13 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
           tr.append(c);
         } else {
           const code = td("cc", SIGN[r.k] + " " + r.s);
-          tr.append(td("ln", r.o ? String(r.o) : ""), td("ln", r.n ? String(r.n) : ""));
+          const lo = td("ln", r.o ? String(r.o) : ""), ln = td("ln", r.n ? String(r.n) : "");
+          tr.append(lo, ln);
           if (shade) tr.append(gutter(r.n));
           tr.append(code);
+          body.append(tr);
+          cm?.line(tr, sideOf(r.k), r.k === "del" ? r.o : r.n, r.k === "del" ? lo : ln);
+          continue;
         }
         body.append(tr);
       }
@@ -173,14 +191,21 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
           tr.className = ((ctx ? "ctx " : "") + (s?.cls ?? "")).trim();
           const lc = td("cc " + (l ? (ctx ? "" : "del") : "void"), l?.s ?? "");
           const rc = td("cc " + (n ? (ctx ? "" : "add") : "void"), n?.s ?? "");
-          tr.append(td("ln " + (l ? (ctx ? "" : "del") : "void"), l?.o ? String(l.o) : ""), lc, td("ln " + (n ? (ctx ? "" : "add") : "void"), n?.n ? String(n.n) : ""));
+          const lln = td("ln " + (l ? (ctx ? "" : "del") : "void"), l?.o ? String(l.o) : ""), rln = td("ln " + (n ? (ctx ? "" : "add") : "void"), n?.n ? String(n.n) : "");
+          tr.append(lln, lc, rln);
           if (shade) tr.append(gutter(n?.n));
           tr.append(rc);
+          body.append(tr);
+          // a removed line with nothing opposite takes its comments on the left; any other on the right
+          if (l && !n) cm?.line(tr, "LEFT", l.o, lln);
+          else cm?.line(tr, "RIGHT", n?.n, rln);
+          continue;
         }
         body.append(tr);
       }
     }
     tbl.append(body);
+    cm?.finish();
     return tbl;
   }
 
@@ -238,7 +263,26 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
               : { cls: "cov-ok", title: best.def + " is reached by: " + [...new Set(names)].join(", ") };
           }
         : null;
-      body.append(codeTable(rows, state.layout === "split", shade));
+      // GitHub takes comments only on lines inside the diff: in the full file, the unchanged lines outside it have no "+".
+      const inDiff = new Set<number>();
+      for (const hk of d?.hunks ?? []) for (const l of hk.lines) if (l.n) inDiff.add(l.n);
+      const comments = store && canComment && d
+        ? (tbl: HTMLElement, cols: number): Commenter => {
+            const c = createCommenter({
+              path: p, store, host: tbl,
+              mount: (t) => {
+                const tr = h("tr", "cm-trow");
+                const cell = h("td");
+                cell.colSpan = cols;
+                cell.append(t);
+                tr.append(cell);
+                return tr;
+              },
+            });
+            return { line: (row, side, n, plus) => { if (side === "LEFT" || mode === "diff" || (n && inDiff.has(n))) c.line(row, side, n, plus); }, finish: c.finish };
+          }
+        : undefined;
+      body.append(codeTable(rows, state.layout === "split", shade, comments));
       if (d?.truncated && mode === "diff") body.append(h("p", "onote", "Only the first part of this file's diff is shown; it is very long."));
     }
     sec.append(body);
@@ -317,8 +361,9 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
     return b;
   }
 
-  function render(): void {
+  function render(keepScroll = false): void {
     const p = cur!;
+    const scrolled = keepScroll ? card.querySelector<HTMLElement>(".pf .obody")?.scrollTop : undefined;
     card.replaceChildren();
     const head = h("div", "ovl-head");
     if (history.length) {
@@ -338,9 +383,19 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
     const fp = filePane(p);
     grid.append(fp, graphPane(p));
     card.append(head, grid);
+    if (store) {
+      const n = store.state.pending.length;
+      const foot = h("div", "cl-foot");
+      foot.append(h("span", "grow"));
+      if (n) foot.append(h("span", "cl-pend", `${n} pending ${n === 1 ? "comment" : "comments"} · syncs to GitHub`));
+      foot.append(btn("sbtn", "Close", close));
+      if (onSubmit) foot.append(btn("sbtn primary", "Submit review", onSubmit));
+      card.append(foot);
+    }
     const first = fp.querySelector<HTMLElement>("tr.add, tr.del, td.add, td.del");
     const body = fp.querySelector<HTMLElement>(".obody");
-    if (first && body && fp.dataset.scrollTo === "change") body.scrollTop = Math.max(0, first.closest("tr")!.offsetTop - 90);
+    if (scrolled !== undefined && body) body.scrollTop = scrolled;
+    else if (first && body && fp.dataset.scrollTo === "change") body.scrollTop = Math.max(0, first.closest("tr")!.offsetTop - 90);
   }
 
   function open(p: string): void {
@@ -369,8 +424,10 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
     const n = (e.target as Element).closest<SVGElement>(".nd");
     if (n && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(n.dataset.p!); }
   });
+  // Comments arriving or leaving redraw the open file where it was; a box being typed in is left alone.
+  store?.subscribe(() => { if (!root.hidden && cur && !store.state.busy && !card.querySelector(".cm-ta:focus")) render(true); });
   const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape" && !root.hidden) close(); };
   window.addEventListener("keydown", onKey);
 
-  return { open, close, isOpen: () => !root.hidden };
+  return { open, close, isOpen: () => !root.hidden, destroy: () => window.removeEventListener("keydown", onKey) };
 }

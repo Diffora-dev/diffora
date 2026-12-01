@@ -436,3 +436,32 @@ func TestAskAnswersFromThePageReport(t *testing.T) {
 		t.Fatalf("cross-site: %d", r.StatusCode)
 	}
 }
+
+func TestDocsAreServed(t *testing.T) {
+	_, ts := newTestServer(t)
+
+	if code, _ := get(t, ts.URL+"/docs"); code != http.StatusFound {
+		t.Errorf("/docs: %d, want a redirect", code)
+	}
+	code, body := get(t, ts.URL+"/docs/quickstart")
+	if code != 200 || !strings.Contains(body, "<h1 id=\"quickstart\">Quickstart</h1>") {
+		t.Errorf("html page: %d %.200s", code, body)
+	}
+	code, body = get(t, ts.URL+"/docs/quickstart.md")
+	if code != 200 || !strings.HasPrefix(body, "# Quickstart") {
+		t.Errorf("markdown page: %d %.100s", code, body)
+	}
+	code, body = get(t, ts.URL+"/llms.txt")
+	if code != 200 || !strings.Contains(body, "/docs/agent-guide.md") {
+		t.Errorf("llms.txt: %d %.200s", code, body)
+	}
+	if code, body = get(t, ts.URL+"/llms-full.txt"); code != 200 || !strings.Contains(body, "# CLI reference") {
+		t.Errorf("llms-full.txt: %d", code)
+	}
+	// only listed pages are published, and a docs path never reaches the PR route
+	for _, p := range []string{"/docs/station-file-spec", "/docs/nope.md", "/docs/a/b"} {
+		if code, _ := get(t, ts.URL+p); code != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", p, code)
+		}
+	}
+}
