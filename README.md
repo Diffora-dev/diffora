@@ -8,6 +8,7 @@ Built so far:
 - `diffora check` validates a station file against the repo's files (see [docs/station-file-spec.md](docs/station-file-spec.md)).
 
 ```bash
+brew install Diffora-dev/tap/diffora   # builds from source; needs Homebrew
 go install github.com/Diffora-dev/diffora/cmd/diffora@latest   # or, in a clone: go build -o diffora ./cmd/diffora
 
 diffora init  -C /path/to/repo             # draft the station file
