@@ -568,7 +568,7 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	if j == nil {
 		out = map[string]string{"state": "failed", "step": "This pull request is not being prepared. Reload to try again."}
 	} else {
-		out = map[string]string{"state": j.state, "step": j.step}
+		out = map[string]string{"state": j.state, "step": j.step, "message": j.msg}
 	}
 	s.mu.Unlock()
 	json.NewEncoder(w).Encode(out)

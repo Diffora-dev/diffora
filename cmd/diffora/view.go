@@ -163,6 +163,7 @@ func runView(args []string, out, errw io.Writer) int {
 		}
 	}
 	pr := &match.PR{Number: info.Number, Title: info.Title, URL: info.URL, Base: info.BaseRefName, Head: info.HeadRefName}
+	pr.Stack, pr.StackBase = readStack(*dir, info.Number, info.Title, info.BaseRefName, info.HeadRefName)
 	if !*edit {
 		if *open {
 			mapArgs = append(mapArgs, "-open")
@@ -195,4 +196,68 @@ func runView(args []string, out, errw io.Writer) int {
 		return nil
 	}}
 	return serveLocal(l, true, errw)
+}
+
+// readStack finds the PRs stacked around one PR: each PR whose head branch is the
+// base of the one below it. It walks down from the PR to the PR that targets the
+// trunk, and up through the PRs that target its head. It returns nil when the PR
+// stands alone or when gh cannot list the PRs (the stack is a nicety).
+func readStack(dir string, number int, title, base, head string) (stack []match.StackPR, trunk string) {
+	raw, err := ghRun(dir, "pr", "list", "--state", "all", "--limit", "200", "--json", "number,title,state,baseRefName,headRefName")
+	if err != nil {
+		return nil, ""
+	}
+	var all []struct {
+		Number      int    `json:"number"`
+		Title       string `json:"title"`
+		State       string `json:"state"`
+		BaseRefName string `json:"baseRefName"`
+		HeadRefName string `json:"headRefName"`
+	}
+	if json.Unmarshal(raw, &all) != nil {
+		return nil, ""
+	}
+	entry := func(i int) match.StackPR {
+		return match.StackPR{Number: all[i].Number, Title: all[i].Title, State: strings.ToLower(all[i].State)}
+	}
+	// find returns the newest PR (highest number) matching, other than the ones already in the stack.
+	seen := map[int]bool{number: true}
+	find := func(ok func(i int) bool) int {
+		best := -1
+		for i := range all {
+			if !seen[all[i].Number] && ok(i) && (best < 0 || all[i].Number > all[best].Number) {
+				best = i
+			}
+		}
+		return best
+	}
+	var below []match.StackPR
+	trunk = base
+	for b := base; ; {
+		i := find(func(i int) bool { return all[i].HeadRefName == b })
+		if i < 0 {
+			break
+		}
+		trunk = all[i].BaseRefName
+		seen[all[i].Number] = true
+		below = append([]match.StackPR{entry(i)}, below...)
+		b = all[i].BaseRefName
+	}
+	var above []match.StackPR
+	for h := head; ; {
+		i := find(func(i int) bool { return all[i].BaseRefName == h && all[i].State != "CLOSED" })
+		if i < 0 {
+			break
+		}
+		seen[all[i].Number] = true
+		above = append(above, entry(i))
+		h = all[i].HeadRefName
+	}
+	if len(below)+len(above) == 0 {
+		return nil, ""
+	}
+	cur := match.StackPR{Number: number, Title: title, State: "open", Current: true}
+	stack = append(below, cur)
+	stack = append(stack, above...)
+	return stack, trunk
 }

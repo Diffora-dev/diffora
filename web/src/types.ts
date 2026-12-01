@@ -169,6 +169,9 @@ export interface Ambiguous {
   stations: string[];
 }
 
+/** One pull request of a stack, bottom first. */
+export interface StackPR { number: number; title: string; state: "merged" | "open" | "closed"; current?: boolean }
+
 export interface Report {
   base: string;
   head: string;
@@ -195,7 +198,7 @@ export interface Report {
   /** The review route an LLM wrote. Only `diffora map` fills it. */
   stories?: Story[];
   /** The pull request this page is for. Only `diffora view` fills it. */
-  pr?: { number: number; title: string; url?: string; base: string; head: string };
+  pr?: { number: number; title: string; url?: string; base: string; head: string; stack?: StackPR[]; stackBase?: string };
   /** The base commit was scanned too, so `before` on lines says how connections changed. */
   beforeKnown?: boolean;
   /** The review file behind the route: where it lives. */

@@ -175,6 +175,18 @@ type PR struct {
 	URL    string `json:"url,omitempty"`
 	Base   string `json:"base"`
 	Head   string `json:"head"`
+	// Stack is set when this PR is one of a stack (PRs whose branches build on
+	// each other), bottom first. Empty for a PR on its own.
+	Stack     []StackPR `json:"stack,omitempty"`
+	StackBase string    `json:"stackBase,omitempty"` // the branch the bottom PR targets
+}
+
+// StackPR is one pull request of a stack.
+type StackPR struct {
+	Number  int    `json:"number"`
+	Title   string `json:"title"`
+	State   string `json:"state"` // "merged", "open" or "closed"
+	Current bool   `json:"current,omitempty"`
 }
 
 // Tour is the review file behind the route.

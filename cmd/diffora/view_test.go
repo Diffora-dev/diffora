@@ -32,6 +32,9 @@ func TestViewFetchesThePRAndBuildsItsPage(t *testing.T) {
 	old := ghRun
 	var asked []string
 	ghRun = func(d string, args ...string) ([]byte, error) {
+		if args[1] == "list" {
+			return []byte(`[]`), nil
+		}
 		asked = args
 		return []byte(`{"number":7,"title":"Add refunds","url":"https://github.com/o/r/pull/7","baseRefName":"main","headRefName":"refund-flow"}`), nil
 	}
@@ -133,4 +136,23 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 		t.Fatalf("git %v: %v", args, err)
 	}
 	return string(out)
+}
+
+func TestReadStackWalksTheBranchChain(t *testing.T) {
+	old := ghRun
+	defer func() { ghRun = old }()
+	ghRun = func(string, ...string) ([]byte, error) {
+		return []byte(`[
+{"number":437,"title":"Data model","state":"MERGED","baseRefName":"main","headRefName":"refund-model"},
+{"number":438,"title":"Flow","state":"OPEN","baseRefName":"refund-model","headRefName":"refund-flow"},
+{"number":439,"title":"Admin UI","state":"OPEN","baseRefName":"refund-flow","headRefName":"refund-ui"},
+{"number":12,"title":"Unrelated","state":"OPEN","baseRefName":"main","headRefName":"other"}]`), nil
+	}
+	got, trunk := readStack(".", 438, "Flow", "refund-model", "refund-flow")
+	if trunk != "main" || len(got) != 3 || got[0].Number != 437 || got[0].State != "merged" || !got[1].Current || got[1].Title != "Flow" || got[2].Number != 439 {
+		t.Errorf("stack = %+v, trunk %q", got, trunk)
+	}
+	if s, _ := readStack(".", 12, "Unrelated", "main", "other"); s != nil {
+		t.Errorf("a PR on its own has no stack, got %+v", s)
+	}
 }

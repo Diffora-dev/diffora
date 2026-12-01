@@ -154,3 +154,30 @@ func repairPrompt(prev string, issues []string) string {
 	}
 	return b.String()
 }
+
+// Repair asks the backend to fix a station file the checker found errors in, up
+// to maxRounds times, and returns the best file it reached (the input if the
+// backend never answered usably). Outcome.Result is that file's check.
+func Repair(ctx context.Context, b Backend, dir, yaml string, files []string, maxRounds int, progress io.Writer, lg *Log) (Outcome, error) {
+	res := stations.Check(yaml, files)
+	out := Outcome{YAML: yaml, Result: res}
+	for round := 0; round < maxRounds && res.Errors() > 0; round++ {
+		if progress != nil {
+			fmt.Fprintf(progress, "Fixing the station file with %s (attempt %d)...\n", b.Name(), round+1)
+		}
+		reply, err := b.Draft(ctx, Request{Prompt: repairPrompt(out.YAML, repairIssues(res)), Dir: dir, Log: lg})
+		if err != nil {
+			return out, err
+		}
+		y, err := ExtractYAML(reply)
+		if err != nil {
+			continue
+		}
+		y = Normalize(y)
+		next := stations.Check(y, files)
+		if next.Errors() <= res.Errors() { // never keep a fix that made things worse
+			out, res = Outcome{YAML: y, Result: next, Rounds: round + 1}, next
+		}
+	}
+	return out, nil
+}
