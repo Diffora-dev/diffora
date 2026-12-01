@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"github.com/Diffora-dev/diffora/pkg/match"
 	"github.com/Diffora-dev/diffora/pkg/repo"
 	"testing"
+
+	"github.com/Diffora-dev/diffora/internal/draft"
 )
 
 const stationFile = `stations:
@@ -602,5 +605,26 @@ func TestAddTourSavedEditedAndStale(t *testing.T) {
 	addTour(&r, dir, "HEAD", true, false, nil, &errw)
 	if len(r.Stories) != 0 || !strings.Contains(errw.String(), "out of date") {
 		t.Fatalf("stale: stories=%d out=%s", len(r.Stories), errw.String())
+	}
+}
+
+func TestPickReviewer(t *testing.T) {
+	drafter := draft.CLI{}
+	ok := func(string) error { return nil }
+	bad := func(string) error { return errors.New("Codex is not logged in; run `codex login`") }
+	if r, note, err := pickReviewer("auto", drafter, "", "codex", ok); err != nil || note != "" || r.Name() != "Codex CLI" {
+		t.Errorf("auto ready: %v %q %v", r, note, err)
+	}
+	if r, note, err := pickReviewer("auto", drafter, "", "codex", bad); err != nil || r.Name() != drafter.Name() || !strings.Contains(note, "not logged in") {
+		t.Errorf("auto not ready should fall back with a note: %v %q %v", r, note, err)
+	}
+	if _, _, err := pickReviewer("codex", drafter, "", "codex", bad); err == nil || !strings.Contains(err.Error(), "codex login") {
+		t.Errorf("codex not ready should fail: %v", err)
+	}
+	if r, _, err := pickReviewer("none", drafter, "", "codex", bad); err != nil || r != nil {
+		t.Errorf("none: %v %v", r, err)
+	}
+	if _, _, err := pickReviewer("bogus", drafter, "", "codex", ok); err == nil {
+		t.Error("unknown name should fail")
 	}
 }

@@ -6,6 +6,9 @@
 //	                         # root, "~/" means the home folder
 //	metrics:
 //	  enabled: true          # default true; local only, see package metrics
+//	review:
+//	  backend: auto          # auto (codex if ready), codex, same or none
+//	  model: ""              # reviewer model; empty means the reviewer's default
 //	telemetry:
 //	  enabled: false         # default false; usage analytics are opt-in
 //
@@ -35,10 +38,15 @@ type Config struct {
 
 	MetricsEnabled   bool // local fix-time records; default true
 	TelemetryEnabled bool // opt-in; default false
+
+	ReviewBackend string // who reviews the init draft: auto, codex, same or none
+	ReviewModel   string // reviewer model; "" means the reviewer's default
 }
 
 // Default returns the settings used when there is no config file.
-func Default() Config { return Config{LogEnabled: true, LogDir: DefaultLogDir, MetricsEnabled: true} }
+func Default() Config {
+	return Config{LogEnabled: true, LogDir: DefaultLogDir, MetricsEnabled: true, ReviewBackend: "auto"}
+}
 
 // Load reads the config of the repo at dir. A missing file gives the defaults.
 // Unknown keys and bad values are errors, as in the station file.
@@ -74,8 +82,14 @@ func Load(dir string) (Config, error) {
 			}
 			continue
 		}
+		if p.Key == "review" {
+			if err := loadReview(p, &c); err != nil {
+				return Default(), err
+			}
+			continue
+		}
 		if p.Key != "logging" {
-			return Default(), fmt.Errorf("%s: line %d: unknown key %q (known: logging, metrics, telemetry)", File, p.Line, p.Key)
+			return Default(), fmt.Errorf("%s: line %d: unknown key %q (known: logging, metrics, review, telemetry)", File, p.Line, p.Key)
 		}
 		if p.Val.Kind != yamlsubset.Map {
 			return Default(), fmt.Errorf("%s: line %d: logging must contain enabled and/or dir", File, p.Line)
@@ -142,6 +156,32 @@ func loadEnabled(p yamlsubset.Pair, dst *bool) error {
 			*dst = false
 		default:
 			return fmt.Errorf("%s: line %d: enabled must be true or false, got %q", File, q.Line, q.Val.Value)
+		}
+	}
+	return nil
+}
+
+// loadReview reads the review section: backend and model.
+func loadReview(p yamlsubset.Pair, c *Config) error {
+	if p.Val.Kind != yamlsubset.Map {
+		return fmt.Errorf("%s: line %d: review must contain backend and/or model", File, p.Line)
+	}
+	for _, q := range p.Val.Pairs {
+		if q.Val.Kind != yamlsubset.Scalar {
+			return fmt.Errorf("%s: line %d: %s must be a single value", File, q.Line, q.Key)
+		}
+		switch q.Key {
+		case "backend":
+			switch v := strings.ToLower(q.Val.Value); v {
+			case "auto", "codex", "same", "none":
+				c.ReviewBackend = v
+			default:
+				return fmt.Errorf("%s: line %d: backend must be auto, codex, same or none, got %q", File, q.Line, q.Val.Value)
+			}
+		case "model":
+			c.ReviewModel = q.Val.Value
+		default:
+			return fmt.Errorf("%s: line %d: unknown key %q under review (known: backend, model)", File, q.Line, q.Key)
 		}
 	}
 	return nil

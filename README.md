@@ -114,6 +114,14 @@ logging:
   dir: .diffora/logs     # default. Relative paths are from the repo root; "~/" and absolute paths work
 ```
 
+```yaml
+review:
+  backend: auto          # who reviews the first draft: auto, codex, same or none
+  model: ""              # reviewer model; empty means the reviewer's own default
+```
+
+`diffora init` has a second agent review the draft's stations, edges and coverage, then the drafter applies the fixes. The reviewer should be a different provider from the drafter (Claude), so `auto` uses Codex when `codex login status` says you are logged in, and otherwise falls back to the drafter with a note. `codex` requires Codex and stops before drafting if it is missing or logged out. `same` and `none` use the drafter or skip the review. Flags `-review-backend`, `-review-model` and `-codex-bin` override the file.
+
 Command-line flags override the file: `-no-log` turns logging off for one run, `-log-dir <path>` picks a folder (and turns logging on).
 
 ### Measuring the fix time

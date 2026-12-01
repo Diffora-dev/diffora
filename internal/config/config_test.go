@@ -106,3 +106,31 @@ func TestMetricsConfig(t *testing.T) {
 		t.Error("unknown key under metrics should fail")
 	}
 }
+
+func TestReviewSection(t *testing.T) {
+	dir := t.TempDir()
+	write := func(body string) {
+		if err := os.MkdirAll(filepath.Join(dir, ".diffora"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, File), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c, _ := Load(dir); c.ReviewBackend != "auto" {
+		t.Errorf("default backend = %q", c.ReviewBackend)
+	}
+	write("review:\n  backend: codex\n  model: gpt-x\n")
+	c, err := Load(dir)
+	if err != nil || c.ReviewBackend != "codex" || c.ReviewModel != "gpt-x" {
+		t.Errorf("got %+v, %v", c, err)
+	}
+	write("review:\n  backend: gemini\n")
+	if _, err := Load(dir); err == nil {
+		t.Error("bad backend should be an error")
+	}
+	write("review:\n  nope: 1\n")
+	if _, err := Load(dir); err == nil {
+		t.Error("unknown key should be an error")
+	}
+}

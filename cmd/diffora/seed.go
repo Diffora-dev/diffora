@@ -42,3 +42,20 @@ func seedFromCode(dir string, files []string, o *draft.Outcome, errw io.Writer, 
 	lg.Printf("seeded from the code: %d edges added, %d lines marked inferred", st.Added, st.Inferred)
 	fmt.Fprintf(errw, "Added %d connections the code shows (prov: code); marked %d lines the code does not back as prov: inferred.\n", st.Added, st.Inferred)
 }
+
+// scanEvidence returns a function that scans a draft against the code and
+// describes how well the code backs each edge, for the reviewer agent. It
+// returns nil when this build has no source readers.
+func scanEvidence(dir string, files []string) func(draft.Outcome) string {
+	if newParser == nil {
+		return nil
+	}
+	return func(o draft.Outcome) string {
+		read := func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }
+		sc, err := scan.Build(files, read, o.Result, newParser())
+		if err != nil {
+			return ""
+		}
+		return draft.Evidence(verifyScan(o.Result, sc))
+	}
+}

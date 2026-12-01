@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Diffora-dev/diffora/internal/symbols"
+	"github.com/Diffora-dev/diffora/internal/verify"
 )
 
 const goodYAML = `stations:
@@ -260,5 +263,94 @@ func TestLogRedactsSecretsAndNilIsSafe(t *testing.T) {
 	got := buf.String()
 	if strings.Contains(got, "sk-secret-123") || strings.Count(got, "[redacted]") != 2 {
 		t.Errorf("not redacted:\n%s", got)
+	}
+}
+
+type scripted struct {
+	replies []string
+	prompts []string
+}
+
+func (s *scripted) Name() string { return "scripted" }
+func (s *scripted) Draft(_ context.Context, r Request) (string, error) {
+	s.prompts = append(s.prompts, r.Prompt)
+	if len(s.replies) == 0 {
+		return "", fmt.Errorf("no reply")
+	}
+	out := s.replies[0]
+	s.replies = s.replies[1:]
+	return out, nil
+}
+
+func TestRefineAppliesBetterRevision(t *testing.T) {
+	dir := newRepo(t)
+	files := []string{"README.md", "src/payments/client.py", "src/payments/refund.py", "build.gradle", "logo.png"}
+	first := Run2(t, files)
+	rv := &scripted{replies: []string{"1. hide README.md, build.gradle, logo.png"}}
+	b := &scripted{replies: []string{fenced(strings.Replace(goodYAML, `hide: [".diffora/**"]`, `hide: [".diffora/**", "README.md", "build.gradle", "logo.png"]`, 1))}}
+	got := Refine(context.Background(), b, rv, dir, files, first, nil, nil, nil)
+	if unowned(got.Result) != 0 || !strings.Contains(got.YAML, "logo.png") {
+		t.Fatalf("revision not applied: %+v\n%s", got.Result.Problems, got.YAML)
+	}
+	if !strings.Contains(rv.prompts[0], "src/payments") && !strings.Contains(rv.prompts[0], "./ (") {
+		t.Errorf("review prompt lacks the coverage report:\n%s", rv.prompts[0])
+	}
+}
+
+func TestRefineKeepsDraftWhenNoChangesOrWorse(t *testing.T) {
+	dir := newRepo(t)
+	files := []string{"README.md", "src/payments/client.py", "src/payments/refund.py", "build.gradle", "logo.png"}
+	first := Run2(t, files)
+	if got := Refine(context.Background(), &scripted{}, &scripted{replies: []string{"NO CHANGES"}}, dir, files, first, nil, nil, nil); got.YAML != first.YAML {
+		t.Error("NO CHANGES should keep the draft")
+	}
+	bad := "stations:\n  - {id: x, name: X, files: [\"nothing/**\"]}\nedges: []\nhide: []\n"
+	if got := Refine(context.Background(), &scripted{replies: []string{fenced(bad)}}, &scripted{replies: []string{"1. change"}}, dir, files, first, nil, nil, nil); got.YAML != first.YAML {
+		t.Error("a worse revision should be dropped")
+	}
+	if got := Refine(context.Background(), &scripted{}, &scripted{}, dir, files, first, nil, nil, nil); got.YAML != first.YAML {
+		t.Error("a failed review should keep the draft")
+	}
+}
+
+func Run2(t *testing.T, files []string) Outcome {
+	t.Helper()
+	o, err := Run(context.Background(), &scripted{replies: []string{fenced(goodYAML)}}, "", files, 0, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+func TestCoverageReportGroupsByFolder(t *testing.T) {
+	o := Run2(t, []string{"src/payments/client.py", "docs/a.png", "docs/b.png", "app/x.go"})
+	r := CoverageReport(o.Result)
+	if !strings.Contains(r, "docs/ (2 files") || !strings.Contains(r, "looks like noise") || !strings.Contains(r, "app/ (1 files") {
+		t.Errorf("report:\n%s", r)
+	}
+}
+
+func TestEvidenceNamesStatusAndSites(t *testing.T) {
+	rep := verify.Report{
+		Edges: []verify.Edge{
+			{From: "a", To: "b", Label: "calls", Status: verify.Reversed, Reverse: []symbols.Site{{File: "b/x.go", Line: 7}}},
+			{From: "a", To: "c", Label: "uses", Status: verify.Unproven},
+		},
+		Missing: []verify.Missing{{From: "b", To: "c", Calls: []symbols.Site{{File: "b/y.go", Line: 3}}}},
+	}
+	got := Evidence(rep)
+	for _, want := range []string{"a -> b", "reversed", "b/x.go:7", "a -> c", "unproven", "b -> c [b/y.go:3]"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+func TestCodexArgs(t *testing.T) {
+	got := strings.Join(Codex{Model: "m"}.Args("/r", "/o"), " ")
+	for _, want := range []string{"exec", "-s read-only", "-C /r", "-o /o", "-m m"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
 	}
 }

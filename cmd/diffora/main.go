@@ -527,6 +527,9 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	backend := fs.String("backend", "auto", "auto, claude or api")
 	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+draft.DefaultModel+")")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
+	reviewBackend := fs.String("review-backend", "", "who reviews the draft: auto, codex, same or none (default: review.backend in .diffora/config.yaml, else auto)")
+	reviewModel := fs.String("review-model", "", "model for the reviewer (default: review.model in the config)")
+	codexBin := fs.String("codex-bin", "codex", "the codex command")
 	noLog := fs.Bool("no-log", false, "do not write a run log (overrides "+config.File+")")
 	logDir := fs.String("log-dir", "", "where to write the run log (overrides "+config.File+")")
 	if err := fs.Parse(args); err != nil {
@@ -558,6 +561,23 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 		cfg.LogDir = *logDir
 		cfg.LogEnabled = true
 	}
+	// Pick and check the reviewer now, before any drafting time is spent.
+	// A flag beats the config file, which beats the default.
+	rvName, rvModel := cfg.ReviewBackend, cfg.ReviewModel
+	if *reviewBackend != "" {
+		rvName = *reviewBackend
+	}
+	if *reviewModel != "" {
+		rvModel = *reviewModel
+	}
+	reviewer, rnote, rerr := pickReviewer(rvName, b, rvModel, *codexBin, codexReady)
+	if rerr != nil {
+		fmt.Fprintf(errw, "diffora: %v\n", rerr)
+		return 2
+	}
+	if rnote != "" {
+		fmt.Fprintf(errw, "Note: %s\n", rnote)
+	}
 	var lg *draft.Log
 	logPath := ""
 	if cfg.LogEnabled && !*noLog {
@@ -580,6 +600,13 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 
 	started := time.Now()
 	outcome, err := draft.Run(ctx, b, *dir, files, repairs, errw, lg)
+	if err == nil {
+		if reviewer == nil {
+			fmt.Fprintln(errw, "Skipping the review.")
+		} else {
+			outcome = draft.Refine(ctx, b, reviewer, *dir, files, outcome, scanEvidence(*dir, files), errw, lg)
+		}
+	}
 	took := time.Since(started)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: drafting failed: %v\n", err)
@@ -650,6 +677,43 @@ func openLog(ld string) (*os.File, string, error) {
 	p := filepath.Join(ld, "init-"+time.Now().Format("20060102-150405")+".log")
 	f, err := os.Create(p)
 	return f, p, err
+}
+
+// codexReady reports why Codex cannot be used, or nil when it is installed
+// and logged in.
+func codexReady(bin string) error {
+	if _, err := exec.LookPath(bin); err != nil {
+		return fmt.Errorf("cannot find %q; install Codex", bin)
+	}
+	if err := exec.Command(bin, "login", "status").Run(); err != nil {
+		return fmt.Errorf("Codex is not logged in; run `%s login`", bin)
+	}
+	return nil
+}
+
+// pickReviewer chooses the agent that reviews the draft, and checks it is
+// usable before any drafting starts. It should be a different provider from
+// the drafter: auto uses Codex when it is ready and otherwise falls back to
+// the drafter's backend, with a note saying so. codex insists on Codex and
+// fails if it is not ready. It returns a nil reviewer to skip the review.
+func pickReviewer(name string, drafter draft.Backend, model, codexBin string, ready func(string) error) (draft.Backend, string, error) {
+	switch name {
+	case "none":
+		return nil, "", nil
+	case "same":
+		return drafter, "the reviewer is the same provider as the drafter, so it may share its blind spots.", nil
+	case "codex":
+		if err := ready(codexBin); err != nil {
+			return nil, "", fmt.Errorf("%v (or use -review-backend same)", err)
+		}
+		return draft.Codex{Bin: codexBin, Model: model}, "", nil
+	case "auto", "":
+		if err := ready(codexBin); err != nil {
+			return drafter, fmt.Sprintf("%v. %s will review its own draft, so it may share its blind spots.", err, drafter.Name()), nil
+		}
+		return draft.Codex{Bin: codexBin, Model: model}, "", nil
+	}
+	return nil, "", fmt.Errorf("unknown review backend %q (use auto, codex, same or none)", name)
 }
 
 // pickBackend chooses how to reach an LLM. In auto mode an API key wins when
