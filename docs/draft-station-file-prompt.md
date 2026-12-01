@@ -2,7 +2,7 @@
 
 Draft v0 · 2026-11-22 · Format: [station-file-spec.md](station-file-spec.md)
 
-`diffora init` runs this same prompt for you (the copy it uses is `diffora/internal/draft/prompt.md`). To run it by hand instead: open Claude Code in the repo you want to map, paste everything below the line, and run it. The result is `.diffora/stations.yaml`, ready to use as it is. A developer can edit it afterwards, but doesn't have to.
+`diffora init` runs this same prompt for you (the copy it uses is `diffora/internal/prompts/station-draft.md`). To run it by hand instead: open Claude Code in the repo you want to map, paste everything below the line, and run it. The result is `.diffora/stations.yaml`, ready to use as it is. A developer can edit it afterwards, but doesn't have to.
 
 ---
 
