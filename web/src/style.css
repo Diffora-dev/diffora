@@ -772,6 +772,39 @@ select.edadd { height: 28px; padding: 0 28px 0 10px; background-position: calc(1
 .refreshing .rtitle { font-size: 17px; font-weight: 600; color: var(--ink); }
 .refreshing .rsub { font-size: 13px; color: var(--ink-3); }
 
+/* stack of PRs (sidebar) */
+.stack { margin: 8px 0 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.stack-head { appearance: none; width: 100%; border: 0; background: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; text-align: left; color: inherit; }
+.stack-eyebrow { font: 700 10px/12px var(--f-cond); letter-spacing: .5px; color: var(--ink-3); }
+.stack-pr { font: 12px/18px var(--f-sans); color: var(--ink-2); }
+.stack-pos { font: 600 12px/16px var(--f-sans); color: var(--ink); }
+.stack-gap { flex: 1; }
+.stack-dots { display: inline-flex; gap: 3px; }
+.sd { width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
+.sd.merged { background: var(--added); } .sd.cur { background: var(--route); }
+.stack-caret { font: 11px/16px var(--f-sans); color: var(--ink-3); }
+.stack-list { padding: 0 12px 8px; display: flex; flex-direction: column; }
+.stack-row { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; }
+.stack-row.cur { background: var(--route-soft); }
+.stack-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--line-2); }
+.stack-row.merged .stack-dot { background: var(--added); } .stack-row.cur .stack-dot { background: var(--route); }
+.stack-num { font: 11px/16px var(--f-mono); color: var(--ink-3); }
+.stack-title { flex: 1; min-width: 0; font: 500 12px/16px var(--f-sans); color: var(--ink); }
+.stack-row.cur .stack-title { font-weight: 600; }
+.stack-badge { font: 600 10px/12px var(--f-sans); color: var(--ink-3); white-space: nowrap; }
+.stack-row.merged .stack-badge { color: var(--added-ink); } .stack-row.cur .stack-badge { color: var(--route); }
+.stack-link { width: 2px; height: 6px; margin-left: 10px; background: var(--line-2); }
+.stack-a { position: absolute; inset: 0; border-radius: 6px; }
+.stack-a:focus-visible { outline: 2px solid var(--route); }
+.stack-foot { padding: 4px 6px 0; font: 600 10px/12px var(--f-sans); color: var(--ink-3); }
+
+/* loading screen while another PR is built */
+.openpr { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: color-mix(in srgb, var(--ground) 88%, transparent); backdrop-filter: blur(3px); text-align: center; padding: 24px; }
+.openpr .ospin { width: 34px; height: 34px; margin: 0 0 10px; }
+.openpr .rtitle { font-size: 17px; font-weight: 600; color: var(--ink); }
+.openpr .rsub { font-size: 13px; color: var(--ink-3); max-width: 420px; }
+.openpr .btn { margin-top: 14px; }
+
 /* AI chat: a round button at the map's corner opens a 380px panel down the right edge */
 :root { --purple: #5b5bd6; --purple-soft: #eeeefc; --purple-ink: #4a4ac0; }
 @media (prefers-color-scheme: dark) { :root { --purple: #8b8bf0; --purple-soft: #23233f; --purple-ink: #a9a9f7; } }

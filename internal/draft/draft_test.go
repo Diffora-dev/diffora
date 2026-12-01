@@ -262,3 +262,27 @@ func TestLogRedactsSecretsAndNilIsSafe(t *testing.T) {
 		t.Errorf("not redacted:\n%s", got)
 	}
 }
+
+type replyBackend struct{ replies []string }
+
+func (r *replyBackend) Name() string { return "fake" }
+func (r *replyBackend) Draft(context.Context, Request) (string, error) {
+	x := r.replies[0]
+	r.replies = r.replies[1:]
+	return x, nil
+}
+
+func TestRepairFixesAStationFile(t *testing.T) {
+	files := []string{"a.go"}
+	bad := "stations:\n  - id: app\n    name: App\n    files: [\"a.go\"]\nedges:\n  - {from: app, to: ghost, label: x}\n"
+	good := "stations:\n  - id: app\n    name: App\n    files: [\"a.go\"]\nedges: []\n"
+	o, err := Repair(context.Background(), &replyBackend{[]string{"```yaml\n" + good + "```"}}, ".", bad, files, 2, nil, nil)
+	if err != nil || o.Result.Errors() != 0 || o.YAML != good {
+		t.Fatalf("err %v, errors %d, yaml %q", err, o.Result.Errors(), o.YAML)
+	}
+	// A reply that is no better is not kept.
+	o, _ = Repair(context.Background(), &replyBackend{[]string{"no yaml here", "no yaml here"}}, ".", bad, files, 2, nil, nil)
+	if o.Result.Errors() == 0 || o.YAML != bad {
+		t.Errorf("kept a non-fix: %q", o.YAML)
+	}
+}
