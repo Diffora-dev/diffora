@@ -302,7 +302,8 @@ body { padding: 0; background: var(--page); font-size: 13px; }
 
 /* toolbar and tabs */
 .tb { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--panel-2); border-bottom: 1px solid var(--line); flex: none; }
-.tb-name { font-weight: 600; font-size: 14px; line-height: 20px; }
+.tb-name { font-weight: 600; font-size: 14px; line-height: 20px; display: inline-flex; align-items: center; gap: 8px; }
+.tb-logo { width: 22px; height: 22px; border-radius: 6px; background: #5B5BD6; display: inline-flex; flex: none; }
 .tb-range { font: 12px/18px var(--f-mono); color: var(--ink-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .schip { padding: 3px 8px; border-radius: 5px; font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; }
 .schip.gray { background: var(--gray-100); color: var(--ink-2); }
@@ -766,3 +767,7 @@ select.edadd { height: 28px; padding: 0 28px 0 10px; background-position: calc(1
 .pbanner[hidden] { display: none; }
 .pbanner-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--modified); }
 .pbanner-t { min-width: 0; }
+.refreshing { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: color-mix(in srgb, var(--ground) 82%, transparent); backdrop-filter: blur(3px); text-align: center; }
+.refreshing .ospin { width: 34px; height: 34px; margin: 0 0 10px; }
+.refreshing .rtitle { font-size: 17px; font-weight: 600; color: var(--ink); }
+.refreshing .rsub { font-size: 13px; color: var(--ink-3); }
