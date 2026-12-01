@@ -6,7 +6,6 @@ package story
 import (
 	"context"
 	"crypto/sha256"
-	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -18,14 +17,13 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/draft"
+	"github.com/Diffora-dev/diffora/internal/prompts"
 	"github.com/Diffora-dev/diffora/pkg/match"
 	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 // Prompt is the instruction part of the request.
-//
-//go:embed prompt.md
-var Prompt string
+var Prompt = prompts.ReviewRoute
 
 const (
 	maxDiffTotal  = 60_000 // bytes of diff text sent in all
@@ -39,9 +37,14 @@ const (
 // BuildPrompt writes the request: the instructions, the changed files by
 // station, and as much of each diff as fits. Code files come before tests and
 // small diffs before big ones, so the budget goes where it says most.
-func BuildPrompt(rep match.Report) string {
+func BuildPrompt(rep match.Report) string { return Prompt + Context(rep) }
+
+// Context is the facts about a PR that BuildPrompt appends to its instructions:
+// the changed files by station, the connections the change crosses, the changed
+// functions and as much of each diff as fits. Other prompts about the same PR
+// (the reviewer chat) reuse it.
+func Context(rep match.Report) string {
 	var b strings.Builder
-	b.WriteString(Prompt)
 	files := changed(rep)
 	b.WriteString("Changed files (path, status, station, lines added/removed):\n")
 	for _, f := range files {

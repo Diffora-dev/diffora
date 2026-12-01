@@ -5,7 +5,6 @@ package draft
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -13,13 +12,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Diffora-dev/diffora/internal/prompts"
 	"github.com/Diffora-dev/diffora/pkg/stations"
 )
 
 // Prompt is the drafting prompt.
-//
-//go:embed prompt.md
-var Prompt string
+var Prompt = prompts.StationDraft
 
 // Request is one drafting call.
 type Request struct {
