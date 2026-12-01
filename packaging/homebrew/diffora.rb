@@ -5,7 +5,7 @@ class Diffora < Formula
   homepage "https://github.com/Diffora-dev/diffora"
   url "https://github.com/Diffora-dev/diffora/archive/refs/tags/v0.0.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
-  license :cannot_represent
+  license "Apache-2.0"
   head "https://github.com/Diffora-dev/diffora.git", branch: "main"
 
   depends_on "go" => :build
