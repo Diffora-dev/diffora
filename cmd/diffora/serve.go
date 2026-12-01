@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Diffora-dev/diffora/docs"
 	"github.com/Diffora-dev/diffora/internal/filegraph"
 	"github.com/Diffora-dev/diffora/internal/home"
 	"github.com/Diffora-dev/diffora/internal/scan"
@@ -160,6 +161,11 @@ func (s *server) route() http.Handler {
 		switch {
 		case p == "/":
 			s.writeHome(w, http.StatusOK, home.State{Mode: home.ModeHome})
+		case p == "/docs" || p == "/llms.txt" || p == "/llms-full.txt" || strings.HasPrefix(p, "/docs/"):
+			if s.serveDocs(w, r) {
+				return
+			}
+			s.writeHome(w, http.StatusNotFound, home.State{Mode: home.ModeFailed, Message: "that page is not in the docs"})
 		case p == page.CapabilitiesPath:
 			// edits land in this server's clone; there is no undo across page builds here
 			page.ServeCapabilities(w, page.Capabilities{Edit: true, Assign: true, Files: true, Graph: true, Comments: true})
@@ -177,6 +183,48 @@ func (s *server) route() http.Handler {
 			s.view(w, r)
 		}
 	})
+}
+
+// serveDocs answers the documentation addresses: /docs, /docs/<page>,
+// /docs/<page>.md, /llms.txt and /llms-full.txt. It reports false for an
+// address that is not a published page.
+func (s *server) serveDocs(w http.ResponseWriter, r *http.Request) bool {
+	p := r.URL.Path
+	base := "http://" + r.Host
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		base = "https://" + r.Host
+	}
+	text := func(b []byte) bool {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write(b)
+		return true
+	}
+	switch {
+	case p == "/docs" || p == "/docs/":
+		http.Redirect(w, r, "/docs/"+docs.Pages[0].Slug, http.StatusFound)
+		return true
+	case p == "/llms.txt":
+		return text(docs.LLMS(base))
+	case p == "/llms-full.txt":
+		return text(docs.LLMSFull(base))
+	}
+	slug := strings.TrimPrefix(p, "/docs/")
+	if name, ok := strings.CutSuffix(slug, ".md"); ok {
+		md, ok := docs.Markdown(name)
+		if !ok {
+			return false
+		}
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		w.Write(md)
+		return true
+	}
+	b, ok := docs.Render(slug)
+	if !ok {
+		return false
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(b)
+	return true
 }
 
 func (s *server) writeHome(w http.ResponseWriter, code int, st home.State) {
