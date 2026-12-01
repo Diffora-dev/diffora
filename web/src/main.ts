@@ -6,6 +6,7 @@ import { createMinimap, type MiniSource } from "./minimap.ts";
 import { openEditor } from "./editor.ts";
 import { openAssign, showSavedNote } from "./assign.ts";
 import { capabilities } from "./caps.ts";
+import { createChat } from "./chat.ts";
 import { reloadAfterSave, setReloader, setViewStateProvider, takeView } from "./viewstate.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
 import { decisionStats, drawPanel, type PanelTab } from "./panel.ts";
@@ -260,6 +261,12 @@ async function show(full: Report): Promise<void> {
   const classic = createClassic(full, () => setTab("map"), comments ?? undefined, comments ? () => void submitReview() : undefined);
   classic.el.hidden = true;
   stage.append(mapEl, classic.el);
+  // The PR chat: only when the server behind the page has an LLM to answer with.
+  const chatAt = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
+  if (chatAt && caps.extra.ask) {
+    const chat = createChat({ report: full, where: { owner: chatAt[1]!, repo: chatAt[2]!, number: chatAt[3]! } });
+    stage.append(chat.fab, chat.panel);
+  }
   function setTab(id: "map" | "classic"): void {
     mapEl.hidden = id !== "map";
     classic.el.hidden = id !== "classic";
