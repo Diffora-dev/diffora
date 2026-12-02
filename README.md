@@ -1,5 +1,7 @@
 # Diffora
 
+[![CI](https://github.com/Diffora-dev/diffora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Diffora-dev/diffora/actions/workflows/ci.yml?query=branch%3Amain)
+
 **Diffora turns a pull request into a map of your system with the changed parts lit up, plus a written review that tells you what to read first.**
 
 ![A Diffora review of a pull request: the summary and risks beside a map of the repository, then a step-by-step route through the changes](docs/images/map.gif)
