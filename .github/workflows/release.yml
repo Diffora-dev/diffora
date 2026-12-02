@@ -3,20 +3,65 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # Builds and smoke-tests the binaries without publishing anything.
+  pull_request:
+    paths: [".github/workflows/release.yml", "packaging/**", "go.mod", "go.sum"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      matrix:
+        include:
+          - {platform: darwin-arm64, runner: macos-15}
+          - {platform: darwin-amd64, runner: macos-15-intel}
+          # The older Ubuntu images; the binaries are static either way.
+          - {platform: linux-amd64, runner: ubuntu-22.04}
+          - {platform: linux-arm64, runner: ubuntu-22.04-arm}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Build
+        run: packaging/build.sh
+
+      - name: Smoke test
+        run: packaging/smoke.sh dist/diffora-${{ matrix.platform }}.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diffora-${{ matrix.platform }}
+          path: dist/diffora-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum diffora-*.tar.gz > checksums.txt)
+          gh release create "$GITHUB_REF_NAME" --generate-notes dist/diffora-*.tar.gz dist/checksums.txt
 
       - name: Update Homebrew tap
         env:
@@ -27,13 +72,9 @@ jobs:
           if [ -z "$TAP_TOKEN" ]; then
             echo "HOMEBREW_TAP_TOKEN not set; skipping tap update"; exit 0
           fi
-          url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz"
-          sha=$(curl -fsSL "$url" | sha256sum | cut -d' ' -f1)
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/Diffora-dev/homebrew-tap.git" tap
           mkdir -p tap/Formula
-          sed -e "s|^  url .*|  url \"${url}\"|" \
-              -e "s|^  sha256 .*|  sha256 \"${sha}\"|" \
-              packaging/homebrew/diffora.rb > tap/Formula/diffora.rb
+          packaging/homebrew/render.sh "$GITHUB_REF_NAME" dist > tap/Formula/diffora.rb
           cd tap
           git config user.name "github-actions"
           git config user.email "actions@github.com"
