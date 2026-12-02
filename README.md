@@ -44,6 +44,7 @@ Agents put more code into a pull request than a person can read line by line, an
 - [CLI reference](docs/cli-reference.md): every command, flag and config key
 - [Agent guide](docs/agent-guide.md)
 - [Development](docs/development.md): tests and code layout
+- [Roadmap](ROADMAP.md): ideas that are not built
 
 ## License
 

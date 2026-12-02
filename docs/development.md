@@ -25,7 +25,7 @@ The map page's source is in `web/`. After changing it, run `npm run build` there
 
 ## Notes
 
-- The only Go dependency is the tree-sitter binding. The station file is read by a small strict YAML parser in `internal/yamlsubset`, which supports only the subset the format needs. Replacing it with `gopkg.in/yaml.v3` would touch that package and the imports of `pkg/stations/check.go`.
+- The one third-party dependency is [go-tree-sitter](https://github.com/smacker/go-tree-sitter). The station file is read by a small strict YAML parser in `internal/yamlsubset`, which supports only the subset the format needs.
 - The drafting prompt used by `init` is `internal/prompts/station-draft.md`. `docs/draft-station-file-prompt.md` is the same prompt for running by hand in Claude Code.
 - PR links are read by `pkg/prurl`. The home page repeats the same rules in its script for live feedback, and the server checks again.
 - GitHub comments are handled in `cmd/diffora/comments.go` and rendered by `web/src/markdown.ts`.

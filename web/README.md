@@ -1,17 +1,15 @@
 # diffora-web: the PR map page
 
-Reads the output of `diffora match -json` and draws it in the Review Metro style: a route panel on the left, the network map on the right.
+Reads the output of `diffora match -json` and draws it as a transit-style map: a route panel on the left, the network map on the right.
 
 - **Route panel:** an overview, then one stop per touched station (top to bottom, left to right on the map), then "Files no station owns" if there are any. Next / Back (or clicking a stop) flies the camera to that station and shows its changed files. Clicking a station on the map opens its details: files, status, and connections.
 - **Map:** zones, stations, then files, zooming in. Each station's `group` is a coloured zone; zones sit in an aligned grid (4 zones: 2 and 2) and stations are tiles inside them. File boxes have one fixed size and a tile grows to hold its files (at least 300×200; tiles in a zone row share a height, in a column a width). Zoom in and a tile shows its files: changed files as labelled boxes (green new, purple test, red outline when a changed method has no test), the rest as equal grey boxes (size says nothing about importance, so there is no line count). Roads between tiles: the lines this PR crosses in orange, all others grey under the tiles; hovering a station raises its roads. Files no station owns get a tile in an "Unowned" zone. Code: `zones-layout.ts` (pure layout), `zones.ts` (the SVG view and camera).
 - **File overlay:** click a file box. The file pane shows the diff only or the whole file with the diff merged in, unified or split, with a "changed methods" strip that jumps to a method and says whether a test reaches it. Beside it, the files that use it and that it uses (`graph` in the report); click one to open it, Back to return. Either pane can Expand to fill the overlay. Code: `filerows.ts` (pure rows), `overlay.ts`. Full text and the graph come from `diffora map` (`files`, `graph`); a report without them shows a note instead.
 - **Controls:** drag to move, scroll or pinch to zoom, double-click to zoom in, +/- and arrow keys, a target button that frames the changes, and a fit button.
 
-What the prototype has that this page does not (Scope 0 has no data for it): coloured flow lines, zooming down to files, methods and code, the "Your call" decisions, and the failure simulation.
-
 Fonts: the page uses IBM Plex when it is installed and falls back to the system font. It never loads fonts from a CDN, so opening a report makes no network request.
 
-## Lines (Scope 1, step 8)
+## Lines
 
 When the report comes from a scan (`diffora match -json` with tracing and checking, the default), the page draws more than stations:
 
@@ -37,7 +35,7 @@ npm test            # model logic, plain node:test
 
 Open `dist/demo-acme-sample.html` to see a map. Open `dist/template.html` to get a drop zone: drop a `diffora match -json` file onto it.
 
-## Go side (item 7, done)
+## Embedding a report
 
 `dist/template.html` is self-contained (CSS and JS inline). Replace the text `__DIFFORA_DATA__` inside `<script id="diffora-data" type="application/json">` with the report JSON, escaping every `</` as `<\/` so file paths cannot end the script tag. `build.mjs` does exactly this for the demo pages.
 

@@ -41,7 +41,7 @@ The home page has a box for a GitHub pull request link. A PR also has an address
 
 - **Public repositories only.** The server asks GitHub, through your `gh` login, whether the repository is public and the PR exists. A private repository gets the same "could not find" page as a missing one, so it never confirms that a private repository exists.
 - **The first visit** shows an opening state while the server clones the repository into its cache (once), builds the page, and reloads into the review. The page is kept in the cache. Add `?refresh=1` to the address to build it again.
-- **Local only by default.** The server listens on `127.0.0.1`, because opening a PR uses your `gh` login and your LLM backend. Hosting it for others would need its own credentials, quotas and a queue for the LLM work.
+- **Local only by default.** The server listens on `127.0.0.1`, because opening a PR uses your `gh` login and your LLM backend. It is not set up to be hosted for other people.
 - **Other GitHub tabs.** `/files` and `/commits/<sha>` open the same page. Other tabs, such as `/checks`, redirect to the PR.
 - **Logs.** The server writes one line per request and per step of a build to the terminal and to `<cache>/logs/serve-YYYY-MM-DD.log` (mode 0600, a new file each day, never deleted for you). Use `-v` to see every line a build prints, `-log-dir` to move the folder and `-no-log` to keep logs on the terminal only. The log names the repositories and PRs people opened, so treat it like the cache. The `init` log for a repository stays in that repository's clone (`.diffora/logs/`).
 - **Progress.** The opening page polls `/api/status/<owner>/<repo>/<number>`.
