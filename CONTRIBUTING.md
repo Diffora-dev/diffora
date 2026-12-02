@@ -1,0 +1,173 @@
+# Contributing to Diffora
+
+Thanks for helping. Bug reports, docs fixes and code are all welcome.
+
+**Looking for a place to start? Write a language parser.** Parsers are the
+easiest part of Diffora to contribute to from outside: each one is a small,
+self-contained package with a clear interface, there are four working ones to
+copy, and you need to know the language more than you need to know Diffora. See
+[Adding a language parser](#adding-a-language-parser) and the
+[good first issues](https://github.com/Diffora-dev/diffora/contribute).
+
+By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report
+security problems privately, as [SECURITY.md](SECURITY.md) describes, never in a
+public issue or pull request.
+
+## Building
+
+You need:
+
+- Go 1.22 or newer.
+- A C compiler, because the parsers use tree-sitter through cgo: Xcode command
+  line tools on macOS (`xcode-select --install`), `build-essential` on
+  Debian/Ubuntu.
+- git.
+- For `view` and `serve`: the [GitHub CLI](https://cli.github.com), logged in.
+- For `init` and the other LLM features: the `claude` CLI or `ANTHROPIC_API_KEY`.
+  The tests need neither.
+
+```sh
+go build -o diffora ./cmd/diffora
+go test ./...
+go vet ./...
+```
+
+cgo must be on (`CGO_ENABLED=1`, the default for native builds). If you see
+undefined tree-sitter symbols, or cross-compile, check that first. To build
+without a C compiler:
+
+```sh
+go build -tags notreesitter -o diffora ./cmd/diffora
+```
+
+That build has no parsers, so `scan` is unavailable. Keep it compiling: any file
+that imports tree-sitter starts with `//go:build !notreesitter`.
+
+### The web page
+
+The map page is TypeScript in `web/`. You only need Node (22.18 or newer) if you
+change it.
+
+```sh
+cd web
+npm install
+npm run typecheck
+npm test
+node build.mjs      # or: npm run build
+```
+
+`build.mjs` bundles the page into `web/dist/template.html`, copies it to
+`pkg/page/template.html` (the copy the Go binary embeds), and rebuilds the demo
+pages in `web/dist/`. **Commit those generated files with your change**, so that
+`go install` works without Node. Never edit them by hand.
+
+Text from a repository or from GitHub must not reach the page as HTML. Use
+`textContent`. Comment markdown goes through `render` in `web/src/markdown.ts`,
+which rebuilds it from an allowlist; a change that widens the allowlist needs a
+test and a reason.
+
+There is no CI that runs the tests yet (the only workflow publishes releases), so
+please run them before opening a pull request.
+
+## `pkg/` and `internal/`
+
+| Folder | Who may import it | What we promise |
+| --- | --- | --- |
+| `pkg/` | Other programs | Kept stable |
+| `internal/` | Only this module (Go enforces it) | Nothing: it can change at any time |
+
+`pkg/` holds `stations` (the station file format and checker), `stationedit`,
+`match` (the PR report), `page` (the map page and its capabilities), `prurl` and
+`repo`.
+
+What "stable" means when you change `pkg/`:
+
+- Adding things is fine: new functions, new fields, new optional station file
+  keys, new JSON fields.
+- Removing or renaming an exported name, changing a signature or the meaning of
+  a value, changing JSON field names in the `match` report, or rejecting a
+  station file that used to pass is a breaking change. Open an issue before
+  writing it, and add it to [CHANGELOG.md](CHANGELOG.md).
+- Diffora is still before 1.0, so breaking changes can happen, but never
+  silently.
+- Don't put an `internal/` type in an exported `pkg/` signature or field: other
+  programs could not name it.
+
+If you are unsure where new code belongs, put it in `internal/`. Moving it to
+`pkg/` later is easy; moving it back breaks people.
+
+The one third-party Go dependency is `go-tree-sitter`; everything else is the
+standard library. Please open an issue before adding another.
+
+## Adding a language parser
+
+A parser turns one source file into a `lang.File`: its imports, exports,
+definitions, calls and mentions of imported names. A resolver then maps each
+import to a file in the repo. The types are in
+[`internal/lang/lang.go`](internal/lang/lang.go).
+
+```go
+type Parser interface {
+	Handles(path string) bool
+	Parse(path string, src []byte) (File, error)
+}
+```
+
+Diffora only traces calls that go through an import. It has no type checker, so
+`repo.save(x)` on a local variable is out of scope for every language.
+
+The grammars come from `github.com/smacker/go-tree-sitter`, which already
+includes many languages, so you usually need no new dependency.
+
+Steps, using a language `foo`:
+
+1. **Parser.** Create `internal/foosrc/foosrc.go`, starting with
+   `//go:build !notreesitter`. `internal/javasrc` and `internal/gosrc` are good
+   models, and `internal/treeutil` has the shared helpers. Write at the top of
+   the package how the language maps onto `lang.File`.
+2. **Register it** in `newParser` in `cmd/diffora/parser_ts.go`.
+3. **Resolve imports.** Add a case for the extension in `ResolveModule`
+   (`internal/symbols/symbols.go`), with the resolver and its lookup tables in
+   `internal/symbols/langs.go`. Return `Internal` (a file in this repo),
+   `Unresolved` (looks like this repo, but nothing matches) or `External`.
+   Don't skip this: an extension with no case falls through to the TypeScript
+   rules. If the language lets code use names without importing them, see
+   `javaImplicit`, `lookupLang` and `addLangLocals`.
+4. **Test files.** Teach `IsTest` (`internal/symbols/symbols.go`) the language's
+   naming habits.
+5. **Manifest files.** If resolving needs one (as Go needs `go.mod`), add it to
+   the files `RunAt` reads in `internal/scan/scan.go` and load it in
+   `LoadWorkspace` (`internal/symbols/workspace.go`).
+6. **Comments.** `internal/trace/trivial.go` skips changed lines that carry no
+   code. Check that it reads your language's comments correctly.
+7. **Cache.** Bump `prCacheVersion` in `cmd/diffora/prcache.go`, so saved results
+   without your language are rebuilt.
+8. **Tests.** Parser tests beside the parser (see
+   `internal/javasrc/javasrc_test.go`), resolver tests in
+   `internal/symbols/langs_test.go`, and an end-to-end case in
+   `cmd/diffora/langs_test.go`.
+9. **Docs.** Update the language table in `README.md` and
+   `docs/cli-reference.md`, the language lists in `docs/overview.md` and
+   `docs/agent-guide.md`, and the message in `cmd/diffora/scan.go` that names the
+   supported languages.
+
+A first pull request does not need to resolve every corner of a language. Say in
+the pull request what it does not handle.
+
+## Pull requests
+
+- For anything large, open an issue first so we can agree on the approach.
+  [ROADMAP.md](ROADMAP.md) lists ideas that are not built yet.
+- Keep each pull request to one change, with tests.
+- Run `gofmt`, `go vet ./...` and `go test ./...`; for `web/` changes also the
+  commands above.
+- Write the title for a user reading release notes: it is used there as is (see
+  [CHANGELOG.md](CHANGELOG.md)).
+- Contributions are accepted under the [Apache License 2.0](LICENSE), as section
+  5 of the license describes.
+
+## Releases (maintainers)
+
+Pushing a `v*` tag creates a GitHub release with generated notes and updates the
+Homebrew tap. Before tagging, move the `Unreleased` entries in
+[CHANGELOG.md](CHANGELOG.md) under the new version.

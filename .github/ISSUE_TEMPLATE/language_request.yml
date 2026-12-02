@@ -1,0 +1,34 @@
+name: Language request
+description: Ask for call tracing in another language, or offer to add it
+title: "Language: "
+labels: [language request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A parser is the easiest thing to contribute. The steps are in [CONTRIBUTING.md](https://github.com/Diffora-dev/diffora/blob/main/CONTRIBUTING.md#adding-a-language-parser).
+        Search the open issues first: add a reaction to an existing request instead of opening another.
+  - type: input
+    id: language
+    attributes:
+      label: Language and file extensions
+      placeholder: Kotlin (.kt, .kts)
+    validations:
+      required: true
+  - type: textarea
+    id: imports
+    attributes:
+      label: How an import finds its file
+      description: Imports, modules or namespaces, any manifest file involved, and names usable without an import.
+    validations:
+      required: true
+  - type: textarea
+    id: repos
+    attributes:
+      label: Public repositories to test against
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to write this parser
