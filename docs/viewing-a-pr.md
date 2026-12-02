@@ -41,9 +41,32 @@ The home page has a box for a GitHub pull request link. A PR also has an address
 
 - **Public repositories only.** The server asks GitHub, through your `gh` login, whether the repository is public and the PR exists. A private repository gets the same "could not find" page as a missing one, so it never confirms that a private repository exists.
 - **The first visit** shows an opening state while the server clones the repository into its cache (once), builds the page, and reloads into the review. The page is kept in the cache. Add `?refresh=1` to the address to build it again.
-- **Local only by default.** The server listens on `127.0.0.1`, because opening a PR uses your `gh` login and your LLM backend.
+- **Local only by default.** The server listens on `127.0.0.1`, because opening a PR uses your `gh` login and your LLM backend. Hosting it for others would need its own credentials, quotas and a queue for the LLM work.
 - **Other GitHub tabs.** `/files` and `/commits/<sha>` open the same page. Other tabs, such as `/checks`, redirect to the PR.
-- **Logs.** The server writes one line per request and per step of a build to the terminal and to `<cache>/logs/serve-YYYY-MM-DD.log` (mode 0600, a new file each day, never deleted for you). Use `-v` to see every line a build prints, `-log-dir` to move the folder and `-no-log` to keep logs on the terminal only. The log names the repositories and PRs people opened, so treat it like the cache.
+- **Logs.** The server writes one line per request and per step of a build to the terminal and to `<cache>/logs/serve-YYYY-MM-DD.log` (mode 0600, a new file each day, never deleted for you). Use `-v` to see every line a build prints, `-log-dir` to move the folder and `-no-log` to keep logs on the terminal only. The log names the repositories and PRs people opened, so treat it like the cache. The `init` log for a repository stays in that repository's clone (`.diffora/logs/`).
+- **Progress.** The opening page polls `/api/status/<owner>/<repo>/<number>`.
+
+### Any file, its callers and its callees
+
+A saved page holds only the changed files and the ones around them. Through `serve`, the code view opens every file of the PR's head commit: the server reads it from its clone (`/api/file/<owner>/<repo>/<number>?path=<path>`). This works for public repositories the server has already opened; binary files and files over 1 MB are refused.
+
+The first time you open a file the PR did not change, the server reads the whole repository at the PR's head once (about 5 seconds for a 4,000-file Python repository), keeps the file graph in memory, and answers every later file at once (`/api/graph/<owner>/<repo>/<number>?path=<path>`). The graph covers imports, re-exports and calls through an import, tests included. A file with more than 24 of either shows the first 24 and says so. Changed files keep using the graph in the page, which has the traced calls.
+
+### Ask the agent about the PR
+
+When `serve` can reach an LLM, a round ✦ button at the map's corner opens a chat panel. Type a question, or tap **Explain test gaps**, **Breaking changes?** or **Suggest reviewers**. The model answers from the PR's own facts: the AI summary, changed files, connections, changed functions and diffs. The page posts the conversation to `/api/ask/<owner>/<repo>/<number>`, and the server keeps no chat state. The button is not shown without an LLM, in `view -edit` or in saved pages.
+
+## GitHub comments
+
+A page served by `view -edit` or `serve` reads and writes the PR's GitHub comments as your `gh` login. A saved page has no server behind it and shows none of this.
+
+- **Comment on PR** (in the toolbar), or the blue bar in the sidebar, opens the PR-level conversation, with a box that posts a comment at once.
+- **Classic Diff** shows GitHub's inline comments under their lines. Hover a line and press **+** to add one. **Comment now** posts that comment at once (**Reply now** inside an existing thread). **Add to review** keeps it as a draft in your browser, which survives a reload and goes to GitHub with your verdict.
+- **Submit review** (the Classic Diff footer, or the last stop of the route) asks for Approve, Request changes or Comment only, plus a note, and sends the review with your drafts in one call.
+
+Comments are shown as GitHub-flavoured Markdown, including the HTML that bots put in them. Text is never inserted as HTML: it is rebuilt from an allowlist of tags and attributes, so scripts, event handlers, styles, forms, iframes and `javascript:` links are dropped. Images load only over `https`, with no referrer, so a comment with an image makes your browser fetch it, as GitHub's own page does.
+
+The API is `GET` and `POST` on `/api/comments/<owner>/<repo>/<number>`, with `/pr` and `/review` beneath it. Writes are accepted only from the page the server itself served.
 
 ## Giving unowned files an owner
 
@@ -59,7 +82,7 @@ Nothing is committed or pushed. If git does not track the station file, the chan
 
 ## Editing the review and the diagram
 
-When the page comes from `serve`, the panel has an **Edit** button:
+When the page is served (`serve`, or `view -edit`), the panel has an **Edit** button:
 
 - **Description** edits the summary, key changes, risks, decisions, recommendation and the route. Saving writes `.diffora/reviews/<sha>.yaml` in the clone and rebuilds the page from it.
 - **Diagram** renames stations, moves them to another zone, adds, removes or relabels lines, and moves a file's claim to another station. Saving changes `.diffora/stations.yaml` in place. The first version is kept as `stations.yaml.orig`.

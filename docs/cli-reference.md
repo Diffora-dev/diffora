@@ -36,6 +36,11 @@ diffora init -C /path/to/repo
 | `-claude-bin` | `claude` | The Claude Code command |
 | `-no-log` | off | Do not write a run log |
 | `-log-dir path` | `.diffora/logs` | Where to write the run log |
+| `-review-backend` | `auto` | Who reviews the first draft: `auto`, `codex`, `same` or `none` |
+| `-review-model` | the reviewer's default | Model for the reviewer |
+| `-codex-bin` | `codex` | The Codex command |
+
+**Review.** A second agent reviews the draft's stations, edges and coverage, and the drafter applies the fixes. The reviewer should come from a different provider than the drafter, so `auto` uses Codex when `codex login status` says you are logged in, and otherwise falls back to the drafter with a note. `codex` requires Codex and stops before drafting if it is missing or logged out. `same` uses the drafter, and `none` skips the review.
 
 **Backends.** `api` is used when `ANTHROPIC_API_KEY` is set. It cannot explore the repository, so it sends the file tree and key files (README, build files, protos, entry points). `claude` is used when no key is set and `claude` is installed. It runs `claude -p` inside the repository with read-only tools, can read whatever it needs, and usually drafts better. With `auto`, the key decides.
 
@@ -154,7 +159,7 @@ Checks each line in the station file against the code, and reports whether the c
 
 ## `diffora stats`
 
-Compares the current station file with the draft `init` wrote, and reports how many edits you made, split into stations added or removed, renames, group changes, changed globs, edges added, removed or relabelled, and `hide` changes. It also reports the wall-clock time from the end of the draft to the last save, which includes any time you were away. Each `init` starts a new measurement.
+Compares the current station file with the draft `init` wrote, and reports how many edits you made, split into stations added or removed, renames, group changes, changed globs, edges added, removed or relabelled, and `hide` changes. It also reports the wall-clock time from the end of the draft to the last save, which includes any time you were away. Each `init` starts a new measurement. It reports "none" when you accepted the draft unchanged, and "comments or spacing only" when nothing that changes the map moved.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -168,6 +173,9 @@ Settings live in `.diffora/config.yaml`. The file is optional, and unknown keys 
 logging:
   enabled: true          # false turns the run log off
   dir: .diffora/logs     # relative paths are from the repo root; "~/" and absolute paths work
+review:
+  backend: auto          # auto, codex, same or none
+  model: ""              # reviewer model; empty means the reviewer's own default
 metrics:
   enabled: true          # false stops init from recording the draft and run summary
 telemetry:
@@ -178,7 +186,7 @@ Command-line flags override the file.
 
 - **Run logs.** `init` writes `.diffora/logs/init-<timestamp>.log` with each prompt, each raw reply, timings and every problem the checker found. Logs can contain repository source, so the folder gets a `.gitignore` containing `*`. The API key is replaced with `[redacted]`.
 - **Metrics.** `init` saves its draft and one line about the run in `.diffora/metrics/`, a git-ignored folder on your machine. Nothing is sent anywhere.
-- **Telemetry.** Off unless you turn it on. It is limited to counts and timings, and never includes source code, file names, prompts, replies or log contents.
+- **Telemetry.** Off unless you turn it on. It is limited to counts and timings, and never includes source code, file names, prompts, replies or log contents. Nothing is sent in this version; the key records your choice.
 
 ## Environment variables
 

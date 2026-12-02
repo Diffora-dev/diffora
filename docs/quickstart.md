@@ -1,8 +1,14 @@
 # Quickstart
 
-This takes about five minutes. You need Go 1.22 or later, `git`, and a C compiler (see [Installation notes](#installation-notes)).
+This takes about five minutes. You need `git`, a C compiler, and Homebrew or Go 1.22 or later (see [Installation notes](#installation-notes)).
 
 ## 1. Install
+
+```sh
+brew install Diffora-dev/tap/diffora
+```
+
+Or with Go:
 
 ```sh
 go install github.com/Diffora-dev/diffora/cmd/diffora@latest

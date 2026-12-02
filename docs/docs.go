@@ -32,6 +32,7 @@ var Pages = []Page{
 	{"viewing-a-pr", "Viewing a pull request", "Open a branch or GitHub PR as a map with map, view or serve, and fix unowned files from the page.", "Guides"},
 	{"cli-reference", "CLI reference", "Every command, flag, exit code, config key and environment variable.", "Reference"},
 	{"agent-guide", "Agent guide", "How AI agents and automation should run Diffora, read its output and edit its files.", "For agents"},
+	{"development", "Development", "Build and test Diffora, and find your way around the code.", "Contributing"},
 }
 
 // Find returns the page for a slug.
