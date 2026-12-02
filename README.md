@@ -199,6 +199,10 @@ diffora scan -C path/to/repo -from apps/x/route.ts -name sendEmail
 - `docs/`: the documentation as Markdown (published by `diffora serve` at `/docs`, with `/llms.txt` and `/llms-full.txt` for agents), plus `docs.go`, which embeds and renders it. Also the [station file spec](docs/station-file-spec.md) and the [drafting prompt](docs/draft-station-file-prompt.md).
 - `internal/mdhtml`: the small Markdown-to-HTML renderer the docs use.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). A new language parser is the easiest place to start. Report security problems privately: [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

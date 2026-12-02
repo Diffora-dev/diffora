@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problem?** Do not file it here. [Report it privately](https://github.com/Diffora-dev/diffora/security/advisories/new).
+
+        Logs can contain source code and repository names. Check anything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran. A link to a public pull request helps a lot.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: v0.1.0, or a commit hash
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS and install method
+      placeholder: macOS 15 arm64, Homebrew
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: LLM backend
+      options: [claude CLI, Anthropic API, Not involved, Not sure]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or logs
+      description: "From the terminal, `.diffora/logs/`, or `serve -v`."
+      render: text
