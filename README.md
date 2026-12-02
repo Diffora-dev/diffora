@@ -23,9 +23,8 @@ You need:
 
 - the [GitHub CLI](https://cli.github.com), signed in (`gh auth login`)
 - [Claude Code](https://claude.com/claude-code), signed in, or `ANTHROPIC_API_KEY` set
-- a C compiler, because Homebrew builds from source (on macOS, the Xcode command line tools)
 
-The first run on a repository takes a minute or two, most of it the LLM. Without Homebrew: `go install github.com/Diffora-dev/diffora/cmd/diffora@latest`.
+The first run on a repository takes a minute or two, most of it the LLM. Homebrew installs a prebuilt binary on macOS and Linux. Without Homebrew, [download one](docs/quickstart.md#1-install).
 
 ## Why
 

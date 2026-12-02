@@ -19,10 +19,12 @@ things.
 - The sidebar shows the pull request stack, and stacked pull requests open in
   place.
 - Contributing guide, security policy, code of conduct and issue templates.
+- Prebuilt binaries for macOS and Linux (arm64 and amd64) on each release.
 
 ### Changed
 
 - The home page is simpler, and hides the link explainer for returning users.
+- Homebrew installs a prebuilt binary, so it no longer needs Go or a C compiler.
 
 ### Fixed
 

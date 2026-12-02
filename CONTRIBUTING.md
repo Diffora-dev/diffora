@@ -168,6 +168,8 @@ the pull request what it does not handle.
 
 ## Releases (maintainers)
 
-Pushing a `v*` tag creates a GitHub release with generated notes and updates the
-Homebrew tap. Before tagging, move the `Unreleased` entries in
+Pushing a `v*` tag builds a binary for each platform on its own runner, creates
+a GitHub release with those binaries and generated notes, and updates the
+Homebrew tap. Pull requests that change `packaging/`, the release workflow or the
+Go dependencies run the same builds without publishing. Before tagging, move the `Unreleased` entries in
 [CHANGELOG.md](CHANGELOG.md) under the new version.
