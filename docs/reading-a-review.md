@@ -33,7 +33,7 @@ For a file, the panel also lists **callers** (files that call it) and **callees*
 The map draws the repository as a transit map, and marks where the PR's changes sit in it.
 
 - **Stations** are the parts of the system. A station that owns changed files is highlighted.
-- **Lines** join stations. They run at right angles with rounded corners, and a line's label (at most 14 characters, in capitals) shows when you zoom in.
+- **Lines** join stations. They turn at right angles with rounded corners, lines sharing a gutter run at least 12px apart, and a line's label (at most 14 characters, in capitals, set just off its line) shows when you zoom in.
 - **Zones** are coloured regions that group related stations, from the `group` field in the [station file](/docs/station-file).
 - The **legend** is a strip below the map, and the **minimap** shows where you are when you zoom in.
 
