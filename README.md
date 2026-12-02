@@ -1,8 +1,8 @@
 # Diffora
 
-Draws a repo as a metro-style map and lights up what a PR changed. This is Scope 0.
+Draws a repo as a metro-style map and lights up what a PR changed. Planned work is in [ROADMAP.md](ROADMAP.md).
 
-Built so far:
+Start with a station file, which describes the parts of the repo:
 
 - `diffora init` drafts `.diffora/stations.yaml` for a repo with an LLM.
 - `diffora check` validates a station file against the repo's files (see [docs/station-file-spec.md](docs/station-file-spec.md)).
@@ -37,7 +37,7 @@ With the API backend diffora cannot explore the repo itself, so it sends the fil
 go test ./...
 ```
 
-Uses only the Go standard library. The station file is read by a small strict YAML parser in `internal/yamlsubset`, which supports only the subset the spec needs. Replacing it with `gopkg.in/yaml.v3` later only touches that package and the first lines of `pkg/stations/check.go`.
+The one third-party dependency is [go-tree-sitter](https://github.com/smacker/go-tree-sitter), used to scan source code. It needs cgo, so a C compiler is required (see [Scanning code for calls](#scanning-code-for-calls-diffora-scan)). The station file is read by a small strict YAML parser in `internal/yamlsubset`, which supports only the subset the spec needs.
 
 The drafting prompt used by `init` is `internal/prompts/station-draft.md`. [docs/draft-station-file-prompt.md](docs/draft-station-file-prompt.md) is the same prompt for running by hand in Claude Code.
 
@@ -93,13 +93,13 @@ Serves the home page, where you paste a GitHub pull request link, and a map page
 
 - **Public repositories only.** The server asks GitHub (through your `gh` login) whether the repo is public and the PR exists. A private repo gets the same "could not find" page as a missing one, so it never confirms that a private repo exists.
 - **First visit** shows the opening state while it clones the repo into the cache (once, `--filter=blob:none`), runs `diffora view` (including `init` if the repo has no station file, which calls an LLM), and then reloads into the map. The page is kept in the cache; add `?refresh=1` to build it again.
-- **Local only by default.** It listens on `127.0.0.1` because opening a PR uses your `gh` login and your LLM backend. Hosting it for others is a separate step (own credentials, quotas, a queue for the LLM work).
+- **Local only by default.** It listens on `127.0.0.1` because opening a PR uses your `gh` login and your LLM backend. It is not set up to be hosted for other people.
 - **Logs.** One line per request and per step of a job (started, each step, done / not found / failed with the reason and the seconds it took), to the terminal and to `<cache>/logs/serve-YYYY-MM-DD.log` (a new file each day, mode 0600, never deleted for you). `-v` adds the status polls and every line the build prints, which is what to read when a build fails; `-log-dir` moves the folder and `-no-log` keeps the log on the terminal only. The log names the repositories and PRs people opened, so treat it like the cache. The `init` log for a repo stays in that repo's clone (`.diffora/logs/`).
 - **Any file can be read.** The code view opens every file of the pull request's head commit, not only the ones the page embeds: the page asks `/api/file/<owner>/<repo>/<number>?path=<path>` and the server reads the file from its clone (public repositories it has already opened only; binary files and files over 1 MB are refused). A page saved by `diffora map` or `view -out` has no server, so it only has the files it embeds, which are the changed files and the ones around them.
 - **Callers and callees for any file.** A saved page only has the graph around the changed code. Through `serve`, a file the PR did not change is looked up the first time it is opened: the server reads the whole repo at the PR's head once (about 5 seconds for a 4,000-file Python repo; the page says it is working and checks again), keeps the file graph in memory, and every later file answers at once (`/api/graph/<owner>/<repo>/<number>?path=<path>`). The graph covers imports, re-exports and calls through an import, tests included; a file with more than 24 of either shows the first 24 and says so. Changed files keep using the graph in the page, which has the traced calls.
 - **The author can edit the review and the map in the page.** The panel has an **Edit** button when the page comes from `serve`. *Description* edits the summary, key changes, risks, decisions, recommendation and the route; saving writes `.diffora/reviews/<sha>.yaml` in the clone and the page is built again from it. *Diagram* renames stations, moves them to another zone, adds, removes or relabels lines, and moves a file's claim to another station; saving changes `.diffora/stations.yaml` in place (comments and columns stay; the first version is kept as `stations.yaml.orig`) and nothing is written unless the result passes `diffora check`. A file claimed through a folder pattern (`src/**`) cannot be moved, because the station file has no way to leave one file out of a pattern. A PR that ships its own station file is not edited here. The edits are in the server's clone, not pushed anywhere: copy the files into your branch to share them. Writes are accepted only from the page this server served.
 - **How the map is drawn.** Rules taken from the diagram-design style guide, and tested: roads turn at right angles with rounded corners, roads sharing a gutter run at least 12px apart, a line's label is at most 14 characters in capitals (mono, on a mask 8px off its line, drawn when zoomed in), and a change is marked without colour (`+` new with a second outline, `~` edited with a bar down the edge, `-` deleted and dashed). The legend is a strip below the map. A repo with more than 12 stations and two or more zones opens *Full architecture* as one node per zone (about 9 nodes and 12 lines, the size a diagram reads well at); click a zone, or *Open all zones*, to see its stations.
-- **Moving dots (Scope 3).** Dots run along the lines the PR touches, from the line's start to its end: lines crossed by changed code, and lines the PR added (green dots) or removed (red dots, in Before). The **Flow** button in the toolbar turns them off, and they stay off when your system asks for reduced motion. With Before and After, the dots show the path as it was and as it is now. They are drawn with SVG animation, so they cost the page nothing per frame, and at most 60 lines get dots. Flows (a `flow` name on an edge, one colour per flow) are not built yet, so each line has its own dots.
+- **Moving dots.** Dots run along the lines the PR touches, from the line's start to its end: lines crossed by changed code, and lines the PR added (green dots) or removed (red dots, in Before). The **Flow** button in the toolbar turns them off, and they stay off when your system asks for reduced motion. With Before and After, the dots show the path as it was and as it is now. They are drawn with SVG animation, so they cost the page nothing per frame, and at most 60 lines get dots. Each line has its own dots.
 - **Ask the agent about the PR.** When `serve` can reach an LLM (same `-backend`/`-model` as the rest), a round ✦ button appears at the map's corner and opens a chat panel. The reviewer types a question, or taps *Explain test gaps*, *Breaking changes?* or *Suggest reviewers*, and the model answers from the PR's own facts (the AI summary, changed files, connections, changed functions and the diffs). The page posts the conversation to `/api/ask/<owner>/<repo>/<number>`; the server keeps no chat state. Without an LLM the button is not shown. It is off in `view -edit` and in saved pages.
 - Progress for the opening page is at `/api/status/<owner>/<repo>/<number>`.
 - Links are read by `pkg/prurl`; the page repeats the same rules in its script for live feedback, and the server checks again.
@@ -185,7 +185,6 @@ use `go build -tags notreesitter ./cmd/diffora`; every command except `scan`
 still works.
 
 ```
-go get github.com/smacker/go-tree-sitter@latest && go mod tidy
 go install ./cmd/diffora
 diffora scan -C path/to/repo
 diffora scan -C path/to/repo -from apps/x/route.ts -name sendEmail

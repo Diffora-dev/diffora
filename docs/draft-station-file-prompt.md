@@ -1,4 +1,4 @@
-# Draft Station File Prompt (Scope 0)
+# Draft Station File Prompt
 
 Draft v0 · 2026-11-22 · Format: [station-file-spec.md](station-file-spec.md)
 

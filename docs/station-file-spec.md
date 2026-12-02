@@ -1,17 +1,15 @@
-# Station File Spec (Scope 0)
+# Station File Spec
 
 Draft v0 · 2026-11-22
 
 The station file describes a system in the smallest form that can draw a map: the **stations** (parts of the system, each owning some files) and the **edges** (who hands work to whom). A developer owns it. An LLM may draft the first version (`diffora init`). Diffora changes it only when you ask it to, from the map page (`diffora view -edit`), editing it in place so comments and columns stay.
 
-A richer format (flows, `does`, `~>` edges, callers, evidence) comes in later scopes.
-
 ## Design rules
 
 1. **Plain YAML.** Any editor, linter and diff tool works.
 2. **Strict.** Unknown keys, duplicate ids and unresolved names are errors. A typo never silently becomes a new station.
-3. **Language-neutral.** Nothing in the file names a language. Scope 0 never reads code.
-4. **The file claims; Scope 0 doesn't prove.** Edges are drawn because the file says so. Scope 1 checks them against code.
+3. **Language-neutral.** Nothing in the file names a language. `diffora check` never reads code.
+4. **The file claims; `check` doesn't prove.** Edges are drawn because the file says so. `diffora verify` checks them against code.
 5. **One owner per file.** No precedence order, because order is a hidden rule people forget.
 
 ## Location
@@ -53,7 +51,7 @@ hide: [".github/**", "docs/**"]             # not part of the system
 | `packages` | no | npm package names. On an outside station (no `files`) they stand for that service, for example `[pg, drizzle-orm/node-postgres]`: `diffora verify` matches them against the code's imports to confirm a line to that station. A name matches itself and anything under it (`pg` matches `pg/lib/x`). Without `packages`, an outside station is matched by name: its id must appear as a whole word in the package name (`sqs` in `@aws-sdk/client-sqs`), and the result says so. On a station with `files` they are libraries the station is built on (`winston` for logging, `react-email` for notifications): no line is drawn, and the packages stop appearing in the list of outside packages nobody claims |
 | `files` | no | A list of globs. A station with `files` is inside the repo. A station without `files` is outside it (an external service, a database) |
 
-Nothing else. More fields are added only when a later scope needs them.
+Nothing else.
 
 ## Globs
 
@@ -77,7 +75,7 @@ Each edge is a YAML object, written in the same one-line style as stations.
 
 - The arrow points the way work moves: a call, a send, a write. A caller points at the station it calls.
 - `from` and `to` must both exist, and must differ. An edge from a station to itself is an error.
-- No other fields. More are added only when a later scope needs them (for example `flow` in Scope 3).
+- No other fields.
 - One edge per `from`/`to` pair. The same pair written twice with the same label is a warning (it is merged). With different labels it is an error: combine them into one label.
 - The map draws the label on the line. The LLM draft writes a label for every edge it proposes.
 
@@ -139,17 +137,12 @@ Each step adds to one problem list and keeps going, so a run shows everything th
 
 ## Not in this spec
 
-- Flows and colors (Scope 3)
+- Flows and their colors
 - Descriptions such as `does`, and the `tech` tag
 - Several edges between the same two stations
-- Asserted edges (`~>`) and edge proof (Scope 1)
 - Layout. It is generated each time
 
 ## Decisions
 
 1. **One edge per pair of stations, with one combined label** (decided 2026-11-22). If `payments` both charges and refunds Stripe, the label says so ("charges and refunds"). Several labeled edges between the same pair can be reconsidered if the combined labels turn out too crowded.
 2. **No exclude list on stations** (decided 2026-11-22). A list of files a station does not own would grow too large. Ownership is set by the globs alone, plus `hide`.
-
-## Open questions
-
-None yet.
