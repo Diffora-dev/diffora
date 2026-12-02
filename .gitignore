@@ -21,3 +21,6 @@ web/node_modules/
 .DS_Store
 .idea/
 .vscode/
+
+# Local Conductor workspace settings
+.conductor/

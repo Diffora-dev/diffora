@@ -1,4 +1,4 @@
-/* Look and feel follow the Review Metro prototype: route panel left, map right.
+/* Transit-map look: route panel left, map right.
    Fonts: IBM Plex is used when installed; the page never loads fonts from a CDN. */
 :root {
   --dark: 0;
