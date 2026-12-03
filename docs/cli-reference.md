@@ -145,7 +145,7 @@ diffora scan -C path/to/repo -from apps/x/route.ts -name sendEmail
 
 | Language | Files | How an import is resolved |
 | --- | --- | --- |
-| TypeScript | `.ts`, `.tsx` | Relative paths, `tsconfig` paths and workspace `package.json` packages |
+| TypeScript, JavaScript | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs` | Relative paths, `tsconfig` paths and workspace `package.json` packages; a `./x` import finds `x.ts`, `x.tsx` or `x.js`, and a folder import finds its `index.*` |
 | Python | `.py` | Relative imports; absolute names from the repo root, `src/` and each top-level package's folder; `from pkg import module`; names a package's `__init__.py` re-exports |
 | Java | `.java` | The full class name against each file's `package` line; static and wildcard imports; classes in the same package |
 | Go | `.go` | The import path against the module path in `go.mod`; a package is a folder, so a name can come from any file in it |

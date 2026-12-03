@@ -33,7 +33,7 @@ Agents put more code into a pull request than a person can read line by line, an
 - **A written review:** summary, key changes, risks, decisions and a recommendation.
 - **A route:** the order to read the changes in, one stop at a time.
 - **A map:** which parts of the system the PR touches, and what connects to them. Zoom from the whole repository down to the changed lines.
-- **Callers and callees:** traced for TypeScript, Python, Java and Go.
+- **Callers and callees:** traced for TypeScript, JavaScript, Python, Java and Go.
 - **One HTML file:** open it, attach it to the PR or send it to a reviewer. It needs no server.
 
 ## Docs

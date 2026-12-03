@@ -1,8 +1,8 @@
 //go:build !notreesitter
 
-// Package ts reads TypeScript and TSX files with tree-sitter. It needs cgo, so
-// building diffora needs a C compiler. The rest of diffora only sees the
-// lang.File values this package returns.
+// Package ts reads TypeScript, TSX and JavaScript files with tree-sitter. It
+// needs cgo, so building diffora needs a C compiler. The rest of diffora only
+// sees the lang.File values this package returns.
 package ts
 
 import (
@@ -11,31 +11,48 @@ import (
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
+	"github.com/smacker/go-tree-sitter/javascript"
 	"github.com/smacker/go-tree-sitter/typescript/tsx"
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
 
 	"github.com/Diffora-dev/diffora/internal/lang"
 )
 
-// Parser implements lang.Parser for .ts and .tsx files.
+// Parser implements lang.Parser for TypeScript and JavaScript files.
 type Parser struct{}
 
 // New returns a TypeScript parser.
 func New() Parser { return Parser{} }
 
-// Handles reports whether path is a TypeScript source file (declaration files excluded).
+// Handles reports whether path is a TypeScript or JavaScript source file.
+// Declaration files (.d.ts) carry no calls and minified files are noise, so
+// neither is parsed.
 func (Parser) Handles(path string) bool {
-	return (strings.HasSuffix(path, ".ts") || strings.HasSuffix(path, ".tsx")) && !strings.HasSuffix(path, ".d.ts")
+	if strings.HasSuffix(path, ".d.ts") || strings.HasSuffix(path, ".min.js") {
+		return false
+	}
+	switch {
+	case strings.HasSuffix(path, ".ts"), strings.HasSuffix(path, ".tsx"):
+		return true
+	case strings.HasSuffix(path, ".js"), strings.HasSuffix(path, ".jsx"),
+		strings.HasSuffix(path, ".mjs"), strings.HasSuffix(path, ".cjs"):
+		return true
+	}
+	return false
 }
 
-// Parse reads one TypeScript or TSX file.
+// Parse reads one TypeScript, TSX or JavaScript file.
 func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 	fi := lang.File{Path: rel}
 	p := sitter.NewParser()
 	defer p.Close()
-	if strings.HasSuffix(rel, ".tsx") {
+	switch {
+	case strings.HasSuffix(rel, ".tsx"), strings.HasSuffix(rel, ".jsx"):
+		// TSX is the superset that also reads JSX in plain .jsx files.
 		p.SetLanguage(tsx.GetLanguage())
-	} else {
+	case strings.HasSuffix(rel, ".js"), strings.HasSuffix(rel, ".mjs"), strings.HasSuffix(rel, ".cjs"):
+		p.SetLanguage(javascript.GetLanguage())
+	default:
 		p.SetLanguage(typescript.GetLanguage())
 	}
 	tree, err := p.ParseCtx(context.Background(), nil, src)

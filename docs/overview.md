@@ -21,7 +21,7 @@ Opening a pull request in Diffora gives you:
 - **A route.** A suggested order to read the changes in, one stop at a time, instead of alphabetical files.
 - **A map.** The repository drawn as parts (stations) and the connections between them, with the parts the PR touched marked. It shows where the change sits in the system, and what it could affect.
 - **Zoom from the system to the line.** Start from the whole repository, narrow to a part, then to a file and the exact lines that changed.
-- **Callers and callees.** For any file, what calls it and what it calls, traced across the repository for TypeScript, Python, Java and Go, so you can judge impact without searching.
+- **Callers and callees.** For any file, what calls it and what it calls, traced across the repository for TypeScript, JavaScript, Python, Java and Go, so you can judge impact without searching.
 
 ## How it works
 

@@ -82,9 +82,14 @@ func (ix *Index) resolveFile(p string) (string, bool) {
 	case ".js", ".jsx", ".mjs", ".cjs":
 		tries = append(tries, base+".ts", base+".tsx")
 	default:
-		tries = append(tries, p+".ts", p+".tsx", p+".js")
+		// Extensionless specifiers: a TypeScript file first, then plain JavaScript.
+		tries = append(tries, p+".ts", p+".tsx", p+".js", p+".jsx", p+".mjs", p+".cjs")
 	}
-	tries = append(tries, p+"/index.ts", p+"/index.tsx", base+"/index.ts")
+	for _, dir := range []string{p, base} {
+		for _, name := range []string{"index.ts", "index.tsx", "index.js", "index.jsx"} {
+			tries = append(tries, dir+"/"+name)
+		}
+	}
 	for _, t := range tries {
 		if _, ok := ix.files[t]; ok {
 			return t, true

@@ -111,7 +111,7 @@ func runScan(args []string, out, errw io.Writer) int {
 
 func traceFile(out, errw io.Writer, r scan.Result, from, name string) int {
 	if _, ok := r.Index.File(from); !ok {
-		fmt.Fprintf(errw, "diffora: %s was not read (not a tracked TypeScript, Python, Java or Go file?)\n", from)
+		fmt.Fprintf(errw, "diffora: %s was not read (not a tracked TypeScript, JavaScript, Python, Java or Go file?)\n", from)
 		return 2
 	}
 	n := 0
