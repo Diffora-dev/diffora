@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -125,7 +126,7 @@ func (s *server) repoLock(ref prurl.Ref) *sync.Mutex {
 
 // handler routes by hand: the PR addresses are GitHub's own, and ServeMux would
 // reject them next to the status address as overlapping patterns.
-func (s *server) handler() http.Handler { return s.logged(s.route()) }
+func (s *server) handler() http.Handler { return s.logged(localOnly(s.route())) }
 
 // statusWriter remembers the status code a handler sent.
 type statusWriter struct {
@@ -162,7 +163,11 @@ func (s *server) route() http.Handler {
 			return
 		}
 		if strings.HasPrefix(p, commentsPath) {
-			handleComments(w, r, nil)
+			// Only a PR this server opened: the API runs as the user's gh login.
+			handleComments(w, r, func(ref prurl.Ref) bool {
+				_, err := os.Stat(s.pagePath(ref))
+				return err == nil
+			})
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -306,8 +311,46 @@ func pageReport(page string) (match.Report, error) {
 	return rep, json.Unmarshal(m[1], &rep)
 }
 
+// localOnly answers only requests addressed to this server: Host must be the
+// address the connection came in on, or a loopback name, with that port. A site
+// that points its own name at 127.0.0.1 (DNS rebinding) sends that name as Host
+// and is refused, which is what lets sameOrigin trust Host.
+func localOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !addressedHere(r) {
+			http.Error(w, "diffora answers only at its own address, such as 127.0.0.1 or localhost", http.StatusMisdirectedRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func addressedHere(r *http.Request) bool {
+	la, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return false
+	}
+	lhost, lport, err := net.SplitHostPort(la.String())
+	if err != nil {
+		return false
+	}
+	host, port, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		host, port = r.Host, "80"
+	}
+	if port != lport {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.IsLoopback() || ip.Equal(net.ParseIP(lhost)))
+}
+
 // sameOrigin lets a write through only when the page that sent it was served by
 // this server, so another site cannot make your browser edit a review here.
+// It trusts Host because localOnly has checked it.
 func sameOrigin(r *http.Request) bool {
 	o := r.Header.Get("Origin")
 	if o == "" {

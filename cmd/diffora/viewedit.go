@@ -33,7 +33,7 @@ type localEdit struct {
 }
 
 func (l *localEdit) handler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return localOnly(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
 		switch {
 		case r.Method == http.MethodPost && strings.HasPrefix(p, "/api/edit/"):
@@ -55,7 +55,7 @@ func (l *localEdit) handler() http.Handler {
 		default:
 			http.NotFound(w, r)
 		}
-	})
+	}))
 }
 
 // edit takes POST /api/edit/<stations|review|undo>/<owner>/<repo>/<number>[?dry=1].
