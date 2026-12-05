@@ -378,3 +378,100 @@ func TestRepairFixesAStationFile(t *testing.T) {
 		t.Errorf("kept a non-fix: %q", o.YAML)
 	}
 }
+
+func TestOpenAIBackend(t *testing.T) {
+	dir := newRepo(t)
+	var gotReq map[string]any
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		if r.URL.Path != "/v1/chat/completions" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		_ = json.NewDecoder(r.Body).Decode(&gotReq)
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{
+			{"message": map[string]string{"role": "assistant", "content": fenced(goodYAML)}},
+		}})
+	}))
+	defer srv.Close()
+
+	b := OpenAI{Key: "sk-test", Model: "gpt-x", BaseURL: srv.URL + "/v1/"}
+	reply, err := b.Draft(context.Background(), Request{Prompt: "PROMPT", Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotAuth != "Bearer sk-test" || gotReq["model"] != "gpt-x" {
+		t.Errorf("auth=%q req=%v", gotAuth, gotReq)
+	}
+	content := gotReq["messages"].([]any)[0].(map[string]any)["content"].(string)
+	if !strings.HasPrefix(content, "PROMPT") || !strings.Contains(content, "src/payments/client.py") {
+		t.Errorf("message should carry the prompt and the repo tree:\n%s", content)
+	}
+	if _, err := ExtractYAML(reply); err != nil {
+		t.Error(err)
+	}
+
+	// Complete sends the prompt as it is, so the review route and PR chat work.
+	var c Completer = b
+	if _, err := c.Complete(context.Background(), "JUST THIS", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := gotReq["messages"].([]any)[0].(map[string]any)["content"]; got != "JUST THIS" {
+		t.Errorf("Complete changed the prompt: %v", got)
+	}
+	if c.ModelName() != "gpt-x" {
+		t.Errorf("ModelName = %q", c.ModelName())
+	}
+}
+
+func TestOpenAIBackendNoKeyForLocalServer(t *testing.T) {
+	var hadAuth bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, hadAuth = r.Header["Authorization"]
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"hello"}}]}`)
+	}))
+	defer srv.Close()
+	got, err := OpenAI{Model: "local", BaseURL: srv.URL}.Complete(context.Background(), "p", nil)
+	if err != nil || got != "hello" || hadAuth {
+		t.Fatalf("got=%q err=%v authHeaderSent=%v", got, err, hadAuth)
+	}
+}
+
+func TestOpenAIBackendErrors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprint(w, `{"error":{"message":"Incorrect API key provided"}}`)
+	}))
+	defer srv.Close()
+	_, err := OpenAI{Key: "sk-secret", Model: "m", BaseURL: srv.URL}.Complete(context.Background(), "p", nil)
+	if err == nil || !strings.Contains(err.Error(), "Incorrect API key provided") {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), "sk-secret") {
+		t.Error("the key must never appear in errors")
+	}
+	if _, err := (OpenAI{Key: "k", BaseURL: srv.URL}).Complete(context.Background(), "p", nil); err == nil || !strings.Contains(err.Error(), "model") {
+		t.Errorf("a missing model should be reported: %v", err)
+	}
+	empty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"choices":[]}`)
+	}))
+	defer empty.Close()
+	if _, err := (OpenAI{Model: "m", BaseURL: empty.URL}).Complete(context.Background(), "p", nil); err == nil {
+		t.Error("a reply with no text should be an error")
+	}
+}
+
+func TestOpenAIKeyIsRedactedInTheRunLog(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":{"message":"bad key sk-live-999"}}`)
+	}))
+	defer srv.Close()
+	var buf bytes.Buffer
+	lg := NewLog(&buf, "sk-live-999")
+	_, _ = OpenAI{Key: "sk-live-999", Model: "m", BaseURL: srv.URL}.Complete(context.Background(), "p", lg)
+	if strings.Contains(buf.String(), "sk-live-999") || !strings.Contains(buf.String(), "[redacted]") {
+		t.Errorf("log should hide the key:\n%s", buf.String())
+	}
+}

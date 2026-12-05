@@ -62,7 +62,7 @@ diffora verify -C <repo> -json
 
 ## What the scan can and cannot prove
 
-The scan follows calls through imports, for TypeScript, Python, Java and Go. It cannot follow a call on a variable or field (`repo.save(x)`), because that needs a type checker. A missing line therefore does not prove there is no call. Standard library and third-party imports count as outside the repository.
+The scan follows calls through imports, for TypeScript, JavaScript, Python, Java and Go. It cannot follow a call on a variable or field (`repo.save(x)`), because that needs a type checker. A missing line therefore does not prove there is no call. Standard library and third-party imports count as outside the repository.
 
 An edge in the station file with `prov: asserted` is a claim a person made that the code cannot show, such as plain HTTP between two apps. Do not remove it because the scan does not find it.
 

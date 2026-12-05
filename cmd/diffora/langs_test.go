@@ -15,9 +15,9 @@ import (
 	"github.com/Diffora-dev/diffora/pkg/stations"
 )
 
-// A repo with a Python, a Java and a Go part, each calling into a library
+// A repo with a JavaScript, Python, Java and Go part, each calling into a library
 // station. The real readers and the real resolvers run; nothing is stubbed.
-func TestScanTracesCallsInPythonJavaAndGo(t *testing.T) {
+func TestScanTracesCallsAcrossLanguages(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
 		"go.mod": "module github.com/acme/mono\n\ngo 1.22\n",
@@ -28,6 +28,9 @@ func TestScanTracesCallsInPythonJavaAndGo(t *testing.T) {
 
 		"java/lib/src/main/java/com/acme/lib/Util.java": "package com.acme.lib;\n\npublic class Util {\n    public static int helper() { return 1; }\n}\n",
 		"java/app/src/main/java/com/acme/app/Main.java": "package com.acme.app;\n\nimport com.acme.lib.Util;\n\npublic class Main {\n    int run() { return Util.helper(); }\n}\n",
+
+		"web/lib/mail.js": "export function send(id) {\n  return id;\n}\n",
+		"web/app/main.js": "import { send } from \"../lib/mail.js\";\n\nexport function order(id) {\n  return send(id);\n}\n",
 
 		"golang/lib/util/util.go": "package util\n\nfunc Helper() int { return 1 }\n",
 		"golang/lib/util/more.go": "package util\n\nfunc Other() int { return 2 }\n",
@@ -70,6 +73,12 @@ func TestScanTracesCallsInPythonJavaAndGo(t *testing.T) {
   - id: go-app
     name: Go app
     files: ["golang/app/**", "go.mod"]
+  - id: web-lib
+    name: Web lib
+    files: ["web/lib/**"]
+  - id: web-app
+    name: Web app
+    files: ["web/app/**"]
 edges: []
 `
 	sres := stations.Check(stationFile, all)
@@ -80,7 +89,7 @@ edges: []
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Files != 8 || res.WithErrors != 0 {
+	if res.Files != 10 || res.WithErrors != 0 {
 		t.Fatalf("parsed %d files, %d with errors (%v)", res.Files, res.WithErrors, res.ErrorFiles)
 	}
 	var got []string
@@ -94,6 +103,7 @@ edges: []
 		"go-app->go-lib golang/app/main.go util.Other => golang/lib/util/more.go (Other)",
 		"java-app->java-lib java/app/src/main/java/com/acme/app/Main.java Util.helper => java/lib/src/main/java/com/acme/lib/Util.java (Util)",
 		"py-app->py-lib py/app/main.py run => py/lib/pkg/core.py (run)",
+		"web-app->web-lib web/app/main.js send => web/lib/mail.js (send)",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("cross-station calls:\n got:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))

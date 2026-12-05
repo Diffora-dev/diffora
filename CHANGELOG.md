@@ -13,6 +13,8 @@ things.
 
 ### Added
 
+- `-backend openai` for OpenAI-compatible chat completion APIs, including local model servers
+  (`OPENAI_API_KEY`, `OPENAI_BASE_URL`, and a required `-model`). It is never picked by `auto`.
 - A chat panel in `serve` for asking an agent about the pull request.
 - `init` has a second agent review its draft before saving it (`-review-backend`,
   `-review-model`, `-codex-bin`, and `review` in `.diffora/config.yaml`).
