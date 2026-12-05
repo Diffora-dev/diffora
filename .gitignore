@@ -24,3 +24,31 @@ web/node_modules/
 
 # Local Conductor workspace settings
 .conductor/
+
+# foreman (super-board on Kanzo): installed per machine with foreman's install.sh, plus run state
+.agents/
+.claude/bin/
+.claude/hooks/
+.claude/workflows/
+.claude/skills/git-sync
+.claude/skills/pr-security-review
+.claude/skills/super-board
+.claude/skills/super-build
+.claude/skills/super-collect
+.claude/skills/super-qa
+.claude/skills/super-review
+.claude/skills/testing-strategy
+.claude/skills/ui-refine-loop
+.claude/skills/visual
+.claude/worktrees/
+.claude/settings.local.json
+.claude/super-board/active
+.claude/super-board/onboard-answers.json
+.claude/super-board/onboard-staged/
+.claude/super-board/backup/
+.claude/super-board/inflight/
+.claude/super-board/migrations/
+.claude/super-board/upgrade.json
+.claude/super-board/github-halt.json
+.claude/settings.json.bak-*
+docs/super-board/runs/

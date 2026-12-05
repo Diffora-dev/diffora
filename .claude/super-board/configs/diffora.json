@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "description": "diffora on Kanzo (foreman)",
+  "board": {"backend": "kanzo", "url": "http://localhost:4242", "project": "diffora", "agent": "foreman"},
+  "worker_backend": "claude-p",
+  "host": "claude",
+  "target": {"type": "repo"},
+  "repo": {"path": ".", "remote": "https://github.com/Diffora-dev/diffora"},
+  "base_branch": "main",
+  "labels": ["qa", "bug", "feature"],
+  "human_approves_merge": true,
+  "max_workers": 2,
+  "usage_pause_pct": 95,
+  "tick_seconds": 120,
+  "rebuild_cap": 2,
+  "no_progress_cycles": 6,
+  "max_dispatches": 0,
+  "model_tier": "medium",
+  "verify_commands": ["bash scripts/verify.sh"],
+  "notifications": {"channel": "session"}
+}
