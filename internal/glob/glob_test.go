@@ -31,6 +31,10 @@ func TestMatch(t *testing.T) {
 		{"src/app/*", "src/app/main.kt", true},
 		{"src/app/*", "src/app/search/x.kt", false},
 		{"Src/**", "src/a", false},
+		// [ ] are literal, so bracket folders (Next.js, SvelteKit) stay claimable.
+		{"app/[id]/page.tsx", "app/[id]/page.tsx", true},
+		{"app/[id]/**", "app/[id]/x/page.tsx", true},
+		{"app/[id]/page.tsx", "app/i/page.tsx", false},
 	}
 	for _, c := range cases {
 		p, err := Compile(c.pat)
@@ -55,7 +59,6 @@ func TestCompileRejectsUnmatchable(t *testing.T) {
 	for bad, want := range map[string]string{
 		"./src/**":     `"."`,
 		"src/../x":     `".."`,
-		"src/[ab]/x":   `"["`,
 		"src/?.go":     `"?"`,
 		"src/{a,b}.go": `"{"`,
 	} {

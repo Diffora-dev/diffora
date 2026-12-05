@@ -35,8 +35,9 @@ func Compile(p string) (*Pattern, error) {
 		if s == "." || s == ".." {
 			return nil, fmt.Errorf("glob has a %q path segment; write the path from the repo root without it", s)
 		}
-		// Only * and ** are wildcards; these would be matched literally and match nothing.
-		if i := strings.IndexAny(s, "?[]{}"); i >= 0 {
+		// Only * and ** are wildcards; these look like wildcards but would match only themselves.
+		// [ ] stay allowed: bracket folders like app/[id] are real paths.
+		if i := strings.IndexAny(s, "?{}"); i >= 0 {
 			return nil, fmt.Errorf("glob has %q, which is not supported; only * and ** are wildcards", s[i:i+1])
 		}
 	}
