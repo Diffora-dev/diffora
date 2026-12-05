@@ -1,6 +1,9 @@
 package glob
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMatch(t *testing.T) {
 	cases := []struct {
@@ -44,6 +47,21 @@ func TestCompileErrors(t *testing.T) {
 	for _, bad := range []string{"", "/src/**", "src/", "src//a", "a**b", "src/**x"} {
 		if _, err := Compile(bad); err == nil {
 			t.Errorf("Compile(%q) should fail", bad)
+		}
+	}
+}
+
+func TestCompileRejectsUnmatchable(t *testing.T) {
+	for bad, want := range map[string]string{
+		"./src/**":     `"."`,
+		"src/../x":     `".."`,
+		"src/[ab]/x":   `"["`,
+		"src/?.go":     `"?"`,
+		"src/{a,b}.go": `"{"`,
+	} {
+		_, err := Compile(bad)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Compile(%q) = %v, want error naming %s", bad, err, want)
 		}
 	}
 }
