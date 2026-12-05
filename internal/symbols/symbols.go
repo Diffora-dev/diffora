@@ -402,7 +402,8 @@ func IsTest(p string) bool {
 		}
 	case ".java":
 		name := strings.TrimSuffix(base, ".java")
-		if strings.HasSuffix(name, "Test") || strings.HasSuffix(name, "Tests") || strings.HasSuffix(name, "IT") || strings.HasPrefix(name, "Test") {
+		if strings.HasSuffix(name, "Test") || strings.HasSuffix(name, "Tests") || strings.HasSuffix(name, "IT") ||
+			(strings.HasPrefix(name, "Test") && len(name) > 4 && name[4] >= 'A' && name[4] <= 'Z') { // TestClock, not Testimonial
 			return true
 		}
 	}

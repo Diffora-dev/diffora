@@ -215,6 +215,7 @@ func TestIsTestAcrossLanguages(t *testing.T) {
 		"app/test_core.py": true, "app/core_test.py": true, "conftest.py": true, "app/core.py": false, "tests/helpers.py": true,
 		"src/main/java/com/foo/FooTest.java": true, "src/main/java/com/foo/FooTests.java": true, "src/main/java/com/foo/FooIT.java": true,
 		"src/test/java/com/foo/Helper.java": true, "src/main/java/com/foo/Foo.java": false, "src/main/java/com/foo/Item.java": false,
+		"src/main/java/com/foo/TestClock.java": true, "src/main/java/com/foo/Testimonial.java": false, "src/main/java/com/foo/TestableClock.java": false,
 	} {
 		if got := IsTest(p); got != want {
 			t.Errorf("IsTest(%q) = %v, want %v", p, got, want)
