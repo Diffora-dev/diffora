@@ -114,6 +114,7 @@ func TestErrors(t *testing.T) {
 		{"conflicting edge", valid[:strings.Index(valid, "hide:")-1] + "  - {from: checkout, to: emails, label: other}\n", "conflicting-edge", Error},
 		{"bad glob", strings.Replace(valid, "src/checkout/**", "/src/checkout/**", 1), "bad-glob", Error},
 		{"folder glob", strings.Replace(valid, "src/checkout/**", "src/checkout/", 1), "bad-glob", Error},
+		{"unmatchable glob", strings.Replace(valid, "src/checkout/**", "./src/checkout/**", 1), "bad-glob", Error},
 		{"empty files", strings.Replace(valid, `files: ["src/emails/**"]`, "files: []", 1), "bad-shape", Error},
 		{"empty group", strings.Replace(valid, "name: Stripe}", `name: Stripe, group: ""}`, 1), "bad-group", Error},
 		{"long group", strings.Replace(valid, "name: Stripe}", "name: Stripe, group: "+strings.Repeat("g", 29)+"}", 1), "bad-group", Error},

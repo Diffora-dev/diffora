@@ -1,6 +1,9 @@
 package glob
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMatch(t *testing.T) {
 	cases := []struct {
@@ -28,6 +31,10 @@ func TestMatch(t *testing.T) {
 		{"src/app/*", "src/app/main.kt", true},
 		{"src/app/*", "src/app/search/x.kt", false},
 		{"Src/**", "src/a", false},
+		// [ ] are literal, so bracket folders (Next.js, SvelteKit) stay claimable.
+		{"app/[id]/page.tsx", "app/[id]/page.tsx", true},
+		{"app/[id]/**", "app/[id]/x/page.tsx", true},
+		{"app/[id]/page.tsx", "app/i/page.tsx", false},
 	}
 	for _, c := range cases {
 		p, err := Compile(c.pat)
@@ -44,6 +51,20 @@ func TestCompileErrors(t *testing.T) {
 	for _, bad := range []string{"", "/src/**", "src/", "src//a", "a**b", "src/**x"} {
 		if _, err := Compile(bad); err == nil {
 			t.Errorf("Compile(%q) should fail", bad)
+		}
+	}
+}
+
+func TestCompileRejectsUnmatchable(t *testing.T) {
+	for bad, want := range map[string]string{
+		"./src/**":     `"."`,
+		"src/../x":     `".."`,
+		"src/?.go":     `"?"`,
+		"src/{a,b}.go": `"{"`,
+	} {
+		_, err := Compile(bad)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Compile(%q) = %v, want error naming %s", bad, err, want)
 		}
 	}
 }
