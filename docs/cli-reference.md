@@ -31,8 +31,8 @@ diffora init -C /path/to/repo
 | --- | --- | --- |
 | `-out path` | `.diffora/stations.yaml` | Where to write the file, relative to `-C` |
 | `-force` | off | Overwrite an existing station file |
-| `-backend` | `auto` | `auto`, `claude` or `api` |
-| `-model name` | `$DIFFORA_MODEL`, else `claude-sonnet-5-5` | Model for the `api` backend |
+| `-backend` | `auto` | `auto`, `claude`, `api` or `openai` |
+| `-model name` | `$DIFFORA_MODEL`, else `claude-sonnet-5-5` for `api` | Model for the `api` and `openai` backends. `openai` has no default, so it needs this or `$DIFFORA_MODEL` |
 | `-claude-bin` | `claude` | The Claude Code command |
 | `-no-log` | off | Do not write a run log |
 | `-log-dir path` | `.diffora/logs` | Where to write the run log |
@@ -43,6 +43,8 @@ diffora init -C /path/to/repo
 **Review.** A second agent reviews the draft's stations, edges and coverage, and the drafter applies the fixes. The reviewer should come from a different provider than the drafter, so `auto` uses Codex when `codex login status` says you are logged in, and otherwise falls back to the drafter with a note. `codex` requires Codex and stops before drafting if it is missing or logged out. `same` uses the drafter, and `none` skips the review.
 
 **Backends.** `api` is used when `ANTHROPIC_API_KEY` is set. It cannot explore the repository, so it sends the file tree and key files (README, build files, protos, entry points). `claude` is used when no key is set and `claude` is installed. It runs `claude -p` inside the repository with read-only tools, can read whatever it needs, and usually drafts better. With `auto`, the key decides.
+
+`openai` talks to an OpenAI-compatible chat completions API (OpenAI, or a local model server that speaks the same protocol). It is never picked by `auto`, because sending a repository to another provider has to be your choice: pass `-backend openai`. Set `OPENAI_API_KEY` for the key, and `OPENAI_BASE_URL` to use another server (default `https://api.openai.com/v1`; Diffora adds `/chat/completions`). A local server that needs no key works with only `OPENAI_BASE_URL` set. Like `api`, it cannot explore the repository, and the key is redacted from run logs.
 
 ## `diffora check`
 
@@ -193,4 +195,6 @@ Command-line flags override the file.
 | Variable | Used by | Meaning |
 | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | `init`, `map`, `view`, `serve` | Selects the `api` backend under `-backend auto` |
+| `OPENAI_API_KEY` | `init`, `map`, `view`, `serve` | Key for `-backend openai`. Never selects a backend on its own |
+| `OPENAI_BASE_URL` | `init`, `map`, `view`, `serve` | Server for `-backend openai`, default `https://api.openai.com/v1` |
 | `DIFFORA_MODEL` | `init`, `map` | Default for `-model` |

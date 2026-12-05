@@ -185,6 +185,39 @@ func TestPickBackend(t *testing.T) {
 	}
 }
 
+func TestPickBackendOpenAI(t *testing.T) {
+	bin := fakeClaude(t, "x")
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_BASE_URL", "")
+	if _, err := pickBackend("openai", "", "m", bin); err == nil || !strings.Contains(err.Error(), "OPENAI_API_KEY") {
+		t.Errorf("openai without a key or base URL: %v", err)
+	}
+	t.Setenv("OPENAI_API_KEY", "sk-o")
+	if _, err := pickBackend("openai", "", "", bin); err == nil || !strings.Contains(err.Error(), "model") {
+		t.Errorf("openai without a model: %v", err)
+	}
+	b, err := pickBackend("openai", "", "gpt-x", bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.(draft.Completer); !ok {
+		t.Error("the openai backend must also be a Completer (review route, PR chat)")
+	}
+	// A key in the environment must not make auto send the repository to OpenAI.
+	b, err = pickBackend("auto", "", "gpt-x", bin)
+	if err != nil || b.Name() != draftCLIName() {
+		t.Errorf("auto must not pick openai: %v %v", b, err)
+	}
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_BASE_URL", "http://127.0.0.1:1/v1")
+	if _, err := pickBackend("openai", "", "local", bin); err != nil {
+		t.Errorf("a local server needs no key: %v", err)
+	}
+	if _, err := pickBackend("auto", "", "local", "no-such-claude-binary"); err == nil {
+		t.Error("auto must not fall back to openai when nothing else is available")
+	}
+}
+
 func draftCLIName() string { return "claude CLI" }
 
 func TestInitWritesRunLog(t *testing.T) {
