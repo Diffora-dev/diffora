@@ -159,8 +159,9 @@ the pull request what it does not handle.
 - For anything large, open an issue first so we can agree on the approach.
   [ROADMAP.md](ROADMAP.md) lists ideas that are not built yet.
 - Keep each pull request to one change, with tests.
-- Run `gofmt`, `go vet ./...` and `go test ./...`; for `web/` changes also the
-  commands above.
+- Run `gofmt`, then `scripts/verify.sh`. It runs every check CI runs (Go with
+  and without tree-sitter, the web typecheck and tests, and the template copy
+  check). `scripts/verify.sh go` or `scripts/verify.sh web` runs one group.
 - Write the title for a user reading release notes: it is used there as is (see
   [CHANGELOG.md](CHANGELOG.md)).
 - Contributions are accepted under the [Apache License 2.0](LICENSE), as section
