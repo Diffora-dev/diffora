@@ -29,8 +29,8 @@ things.
 ### Fixed
 
 - Broken station files are repaired instead of stopping the build.
-- Files with non-ASCII names (such as `é.go`) are sized by their line count on
-  the map.
+- Non-ASCII file paths (such as `é.go`) keep their unquoted names and line
+  counts in `diffora map` and `pkg/repo.Git`.
 
 ## [0.1.0] - 2026-12-01
 
