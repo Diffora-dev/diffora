@@ -29,6 +29,8 @@ var Prompt = prompts.ReviewRoute
 const (
 	maxDiffTotal  = 60_000 // bytes of diff text sent in all
 	maxDiffFile   = 4_000  // bytes of diff text sent for one file
+	maxFiles      = 300    // changed files listed by name
+	cutMark       = "... (cut)\n"
 	maxStories    = 6
 	maxRisks      = 3
 	maxDecisions  = 3
@@ -62,7 +64,11 @@ func prContext(rep match.Report, nonce string) string {
 	var b strings.Builder
 	files := changed(rep)
 	b.WriteString("Changed files (path, status, station, lines added/removed):\n")
-	for _, f := range files {
+	for i, f := range files {
+		if i == maxFiles {
+			fmt.Fprintf(&b, "...and %d more\n", len(files)-maxFiles)
+			break
+		}
 		d := rep.Diffs[f.path]
 		fmt.Fprintf(&b, "- %s  %s  [%s]  +%d/-%d%s\n", f.path, f.status, f.station, d.Add, d.Del, map[bool]string{true: "  (test)"}[f.test])
 	}
@@ -114,12 +120,14 @@ func prContext(rep match.Report, nonce string) string {
 		if d.Binary || len(d.Hunks) == 0 {
 			continue
 		}
-		text := diffText(d.Hunks, min(maxDiffFile, left))
+		fence := fmt.Sprintf("\nBEGIN %s %s\n", nonce, f.path)
+		end := "END " + nonce + "\n"
+		text := diffText(d.Hunks, min(maxDiffFile, left-len(fence)-len(end)))
 		if text == "" {
-			break
+			continue // its first line does not fit; a smaller file still may
 		}
-		left -= len(text)
-		fmt.Fprintf(&b, "\nBEGIN %s %s\n%sEND %s\n", nonce, f.path, text, nonce)
+		left -= len(fence) + len(text) + len(end)
+		b.WriteString(fence + text + end)
 	}
 	return b.String()
 }
@@ -155,9 +163,11 @@ func diffText(hunks []repo.Hunk, limit int) string {
 			if l.K != "del" {
 				line = "+" + strconv.Itoa(l.New) + "| " + l.S + "\n"
 			}
-			if b.Len()+len(line) > limit {
-				b.WriteString("... (cut)\n")
-				return b.String()
+			if b.Len()+len(line)+len(cutMark) > limit {
+				if b.Len() == 0 {
+					return "" // a section that is only the cut mark tells the model nothing
+				}
+				return b.String() + cutMark
 			}
 			b.WriteString(line)
 		}

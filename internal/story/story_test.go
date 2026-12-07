@@ -2,8 +2,10 @@ package story
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -223,5 +225,54 @@ func TestParseReviewKeyChangesAndDecisions(t *testing.T) {
 	}
 	if len(rv.Decisions) != 2 || rv.Decisions[0].At != "fn:a/x.go#Run" || rv.Decisions[1].At != "a/x.go" || rv.Decisions[1].Source != "diff of a/x.go" {
 		t.Errorf("decisions = %+v", rv.Decisions)
+	}
+}
+
+// bigReport is a PR of n changed files, each with a 50-line diff.
+func bigReport(n int) match.Report {
+	rep := match.Report{Diffs: map[string]repo.FileDiff{}}
+	var changes []repo.Change
+	for i := range n {
+		path := fmt.Sprintf("pkg/mod%04d/file%04d.go", i, i)
+		changes = append(changes, repo.Change{Path: path, Status: "M"})
+		var lines []repo.DiffLine
+		for j := range 50 {
+			lines = append(lines, repo.DiffLine{K: "add", New: j + 1, S: fmt.Sprintf("\tvalue%d := compute(input, %d) // changed", j, j)})
+		}
+		rep.Diffs[path] = repo.FileDiff{Add: 50, Hunks: []repo.Hunk{{Lines: lines}}}
+	}
+	rep.Stations = []match.Station{{ID: "s", Name: "Station", Changes: changes}}
+	return rep
+}
+
+func TestBigPRDiffsStayInBudget(t *testing.T) {
+	const nonce = "0123456789abcdef"
+	cutOnly := regexp.MustCompile(`BEGIN \S+ \S+\n\.\.\. \(cut\)\nEND`)
+	for _, n := range []int{50, 300, 1500} {
+		p := buildPrompt(bigReport(n), nonce)
+		diffs := p[strings.Index(p, "\nBEGIN "+nonce):]
+		if len(diffs) > maxDiffTotal {
+			t.Errorf("%d files: diff section is %d bytes, budget %d", n, len(diffs), maxDiffTotal)
+		}
+		if cutOnly.MatchString(diffs) {
+			t.Errorf("%d files: a diff section holds only the cut marker", n)
+		}
+	}
+}
+
+func TestBigPRFileListIsCapped(t *testing.T) {
+	p := BuildPrompt(bigReport(1500))
+	if got := strings.Count(p, "  M  [Station]"); got != 300 {
+		t.Errorf("listed %d files, want 300", got)
+	}
+	if !strings.Contains(p, "\n...and 1200 more\n") {
+		t.Error("missing ...and 1200 more")
+	}
+	if len(p) >= 131071 {
+		t.Errorf("prompt is %d bytes; Linux takes at most 131071 in one argument", len(p))
+	}
+	p = BuildPrompt(bigReport(300))
+	if got := strings.Count(p, "  M  [Station]"); got != 300 || strings.Contains(p, " more\n") {
+		t.Errorf("300 files: listed %d, or added a more line", got)
 	}
 }

@@ -240,6 +240,28 @@ func TestCLIBackend(t *testing.T) {
 	}
 }
 
+func TestCLICompleteSendsPromptOnStdin(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "claude")
+	body := "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> " + dir + "/args; done\ncat > " + dir + "/stdin\necho REPLY\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prompt := "PROMPT " + strings.Repeat("x", 200_000)
+	reply, err := CLI{Bin: script}.Complete(context.Background(), prompt, nil)
+	if err != nil || reply != "REPLY\n" {
+		t.Fatalf("reply %q, err %v", reply, err)
+	}
+	args, _ := os.ReadFile(filepath.Join(dir, "args"))
+	stdin, _ := os.ReadFile(filepath.Join(dir, "stdin"))
+	if strings.Contains(string(args), "PROMPT") {
+		t.Errorf("prompt passed as an argument: %.80q", args)
+	}
+	if string(stdin) != prompt {
+		t.Errorf("stdin is %d bytes, want the %d-byte prompt", len(stdin), len(prompt))
+	}
+}
+
 func TestCLIBackendFailure(t *testing.T) {
 	script := filepath.Join(t.TempDir(), "claude")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'not logged in' >&2\nexit 1\n"), 0o755); err != nil {
