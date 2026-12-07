@@ -157,3 +157,33 @@ func TestLineCounts(t *testing.T) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
+
+// nonASCIIRepo commits a 3-line é.go with core.quotepath left at git's default (on).
+func nonASCIIRepo(t *testing.T) string {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, "é.go", "1\n2\n3\n")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "base")
+	return dir
+}
+
+func TestLineCountsNonASCII(t *testing.T) {
+	got, err := LineCounts(nonASCIIRepo(t), "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int{"é.go": 3}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
+func TestGitDoesNotQuotePaths(t *testing.T) {
+	out, err := Git(nonASCIIRepo(t), "ls-files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "é.go" {
+		t.Fatalf("got %q want %q", got, "é.go")
+	}
+}

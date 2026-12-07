@@ -29,6 +29,8 @@ things.
 ### Fixed
 
 - Broken station files are repaired instead of stopping the build.
+- Files with non-ASCII names (such as `é.go`) are sized by their line count on
+  the map.
 
 ## [0.1.0] - 2026-12-01
 
