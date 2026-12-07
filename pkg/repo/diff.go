@@ -40,7 +40,7 @@ const MaxDiffLines = 1500
 // DiffText returns the diff of every changed file with three lines of context,
 // like `git diff base...head`.
 func DiffText(dir, base, head string) (map[string]FileDiff, error) {
-	out, err := Git(dir, append([]string{"-c", "core.quotepath=off", "diff", "-U3", "--no-renames", "--no-color"}, append(plainDiff, base+"..."+head)...)...)
+	out, err := gitDiff(dir, 3, base, head)
 	if err != nil {
 		return nil, err
 	}

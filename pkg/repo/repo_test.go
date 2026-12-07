@@ -158,7 +158,6 @@ func TestLineCounts(t *testing.T) {
 	}
 }
 
-// prRepo makes a repo where each path has one changed line between main and pr.
 func prRepo(t *testing.T, paths ...string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -179,7 +178,7 @@ func prRepo(t *testing.T, paths ...string) string {
 
 func TestDiffTextIgnoresExternalDiff(t *testing.T) {
 	dir := prRepo(t, "a.ts")
-	git(t, dir, "config", "diff.external", "true") // prints nothing, like a broken difftastic setup
+	git(t, dir, "config", "diff.external", "true")
 	got, err := DiffText(dir, "main", "pr")
 	if err != nil {
 		t.Fatal(err)
@@ -203,6 +202,9 @@ func TestDiffLinesIgnoresExternalDiff(t *testing.T) {
 
 func TestDiffPathsIgnoreNoprefix(t *testing.T) {
 	dir := prRepo(t, "b/x.ts", "a/y.ts")
+	os.Remove(filepath.Join(dir, "a/y.ts"))
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "delete a/y.ts")
 	git(t, dir, "config", "diff.noprefix", "true")
 	text, err := DiffText(dir, "main", "pr")
 	if err != nil {
@@ -216,8 +218,8 @@ func TestDiffPathsIgnoreNoprefix(t *testing.T) {
 		if _, ok := text[p]; !ok {
 			t.Errorf("DiffText lost %q: %v", p, text)
 		}
-		if _, ok := lines[p]; !ok {
-			t.Errorf("DiffLines lost %q: %v", p, lines)
-		}
+	}
+	if _, ok := lines["b/x.ts"]; !ok {
+		t.Errorf("DiffLines lost %q: %v", "b/x.ts", lines)
 	}
 }
