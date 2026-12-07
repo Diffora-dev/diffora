@@ -29,6 +29,8 @@ things.
 ### Fixed
 
 - Broken station files are repaired instead of stopping the build.
+- Very large pull requests get a review route on Linux with the claude CLI
+  backend, instead of falling back to one stop per station.
 
 ## [0.1.0] - 2026-12-01
 

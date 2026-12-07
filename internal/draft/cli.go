@@ -58,12 +58,14 @@ func tail(s string, n int) string {
 	return s
 }
 
-// Complete runs `claude -p` with the prompt and no tools, and returns its reply.
+// Complete runs `claude -p` with no tools, the prompt on stdin, and returns its
+// reply. Stdin because Linux caps one argument at 128 KiB.
 func (c CLI) Complete(ctx context.Context, prompt string, lg *Log) (string, error) {
-	cmd := exec.CommandContext(ctx, c.bin(), "-p", prompt)
+	cmd := exec.CommandContext(ctx, c.bin(), "-p")
+	cmd.Stdin = strings.NewReader(prompt)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	lg.Printf("running %s -p <prompt> (%d bytes)", c.bin(), len(prompt))
+	lg.Printf("running %s -p < <prompt> (%d bytes)", c.bin(), len(prompt))
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("%s failed: %w: %s", c.bin(), err, tail(stderr.String(), 500))
 	}
