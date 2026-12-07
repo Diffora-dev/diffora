@@ -9,9 +9,6 @@ import (
 	"strings"
 )
 
-// The agent may read the repo and run three read-only git commands.
-// --allowedTools only adds permissions, so --tools limits what exists at all
-// and --disallowedTools is a second lock on the dangerous ones.
 const (
 	allowedTools    = "Read,Glob,Grep,Bash(git ls-files:*),Bash(git log:*),Bash(git show:*)"
 	availableTools  = "Read,Glob,Grep,Bash"
@@ -66,8 +63,6 @@ func tail(s string, n int) string {
 }
 
 // Complete runs `claude -p` with the prompt and no tools, and returns its reply.
-// The prompt may hold an untrusted diff, so claude gets no tools, no MCP servers
-// and an empty temp dir, which has no CLAUDE.md of ours or the user's repo.
 func (c CLI) Complete(ctx context.Context, prompt string, lg *Log) (string, error) {
 	dir, err := os.MkdirTemp("", "diffora-claude-")
 	if err != nil {

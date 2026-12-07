@@ -210,11 +210,19 @@ func TestAPIBackendError(t *testing.T) {
 	}
 }
 
+func flagValue(args []string, flag string) (string, bool) {
+	i := slices.Index(args, flag)
+	if i < 0 || i+1 >= len(args) {
+		return "", false
+	}
+	return args[i+1], true
+}
+
 func TestCLIBackend(t *testing.T) {
 	dir := newRepo(t)
 	script := filepath.Join(t.TempDir(), "claude")
 	argsFile := filepath.Join(t.TempDir(), "args")
-	body := "#!/bin/sh\npwd -P > " + argsFile + "\nfor a in \"$@\"; do echo \"$a\" >> " + argsFile + "; done\ncat <<'EOF'\n" + fenced(goodYAML) + "EOF\n"
+	body := fmt.Sprintf("#!/bin/sh\npwd -P > %q\nfor a in \"$@\"; do printf '%%s\\n' \"$a\" >> %q; done\ncat <<'EOF'\n%sEOF\n", argsFile, argsFile, fenced(goodYAML))
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -225,23 +233,43 @@ func TestCLIBackend(t *testing.T) {
 	if _, err := ExtractYAML(reply); err != nil {
 		t.Error(err)
 	}
-	recorded, _ := os.ReadFile(argsFile)
-	got := string(recorded)
-	real, _ := filepath.EvalSymlinks(dir)
-	if !strings.Contains(got, real) {
-		t.Errorf("should run inside the repo (%s):\n%s", real, got)
+	recorded, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, want := range []string{"-p", "PROMPT", "--allowedTools", "Read,Glob,Grep", "--tools", "Read,Glob,Grep,Bash", "--disallowedTools"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in args:\n%s", want, got)
+	lines := strings.Split(strings.TrimSuffix(string(recorded), "\n"), "\n")
+	cwd, args := lines[0], lines[1:]
+	real, _ := filepath.EvalSymlinks(dir)
+	if cwd != real {
+		t.Errorf("should run inside the repo (%s), got %s", real, cwd)
+	}
+	if prompt, ok := flagValue(args, "-p"); !ok || prompt != "PROMPT" {
+		t.Errorf("want -p PROMPT, got %q", args)
+	}
+	if tools, ok := flagValue(args, "--tools"); !ok || tools != "Read,Glob,Grep,Bash" {
+		t.Errorf("want --tools Read,Glob,Grep,Bash, got %q (ok=%v)", tools, ok)
+	}
+	allowed, ok := flagValue(args, "--allowedTools")
+	if !ok {
+		t.Fatalf("missing --allowedTools in %q", args)
+	}
+	allowedList := strings.Split(allowed, ",")
+	for _, want := range []string{"Read", "Glob", "Grep", "Bash(git ls-files:*)", "Bash(git log:*)", "Bash(git show:*)"} {
+		if !slices.Contains(allowedList, want) {
+			t.Errorf("--allowedTools missing %q: %s", want, allowed)
 		}
 	}
-	if strings.Contains(allowedTools, "Write") || strings.Contains(allowedTools, "Edit") {
-		t.Error("the agent must be read-only")
+	if slices.Contains(allowedList, "Write") || slices.Contains(allowedList, "Edit") {
+		t.Errorf("--allowedTools must be read-only: %s", allowed)
 	}
+	disallowed, ok := flagValue(args, "--disallowedTools")
+	if !ok {
+		t.Fatalf("missing --disallowedTools in %q", args)
+	}
+	disallowedList := strings.Split(disallowed, ",")
 	for _, tool := range []string{"Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch"} {
-		if !strings.Contains(disallowedTools, tool) {
-			t.Errorf("disallowedTools should name %s: %s", tool, disallowedTools)
+		if !slices.Contains(disallowedList, tool) {
+			t.Errorf("--disallowedTools missing %q: %s", tool, disallowed)
 		}
 	}
 }
@@ -249,7 +277,8 @@ func TestCLIBackend(t *testing.T) {
 func TestCLICompleteLockedDown(t *testing.T) {
 	script := filepath.Join(t.TempDir(), "claude")
 	out := filepath.Join(t.TempDir(), "args")
-	body := "#!/bin/sh\npwd -P > " + out + "\nfor a in \"$@\"; do echo \"$a\" >> " + out + "; done\necho reply\n"
+	entries := filepath.Join(t.TempDir(), "entries")
+	body := fmt.Sprintf("#!/bin/sh\npwd -P > %q\nls -A > %q\nfor a in \"$@\"; do printf '%%s\\n' \"$a\" >> %q; done\necho reply\n", out, entries, out)
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -257,19 +286,32 @@ func TestCLICompleteLockedDown(t *testing.T) {
 	if err != nil || strings.TrimSpace(reply) != "reply" {
 		t.Fatalf("reply = %q, err = %v", reply, err)
 	}
-	recorded, _ := os.ReadFile(out)
+	recorded, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
 	lines := strings.Split(strings.TrimSuffix(string(recorded), "\n"), "\n")
 	cwd, args := lines[0], lines[1:]
-	// `--tools ""` must reach claude as the flag followed by an empty argument.
-	i := slices.Index(args, "--tools")
-	if i < 0 || i+1 >= len(args) || args[i+1] != "" {
+	if tools, ok := flagValue(args, "--tools"); !ok || tools != "" {
 		t.Errorf("want --tools with an empty value, got %q", args)
 	}
 	if !slices.Contains(args, "--strict-mcp-config") {
 		t.Errorf("missing --strict-mcp-config in %q", args)
 	}
-	if here, _ := filepath.EvalSymlinks("."); cwd == here {
-		t.Errorf("ran in the working directory %s", cwd)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	here, err := filepath.EvalSymlinks(wd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoRoot := filepath.Dir(filepath.Dir(here))
+	if cwd == here || cwd == repoRoot || strings.HasPrefix(cwd, repoRoot+string(filepath.Separator)) {
+		t.Errorf("ran inside the repo or working directory: %s", cwd)
+	}
+	if dirEntries, err := os.ReadFile(entries); err != nil || len(bytes.TrimSpace(dirEntries)) != 0 {
+		t.Errorf("temp dir should be empty: entries=%q err=%v", dirEntries, err)
 	}
 	if _, err := os.Stat(cwd); !os.IsNotExist(err) {
 		t.Errorf("temp dir %s should be removed after the call (stat err = %v)", cwd, err)
