@@ -4,12 +4,19 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 )
 
-// allowedTools lets the agent read the repo and nothing else.
-const allowedTools = "Read,Glob,Grep,Bash(git ls-files:*),Bash(git log:*),Bash(git show:*)"
+// The agent may read the repo and run three read-only git commands.
+// --allowedTools only adds permissions, so --tools limits what exists at all
+// and --disallowedTools is a second lock on the dangerous ones.
+const (
+	allowedTools    = "Read,Glob,Grep,Bash(git ls-files:*),Bash(git log:*),Bash(git show:*)"
+	availableTools  = "Read,Glob,Grep,Bash"
+	disallowedTools = "Write,Edit,NotebookEdit,WebFetch,WebSearch"
+)
 
 // CLI drafts by running the `claude` command in print mode inside the repo,
 // so it reuses the user's existing Claude Code login.
@@ -28,7 +35,7 @@ func (c CLI) bin() string {
 
 // Args are the command line arguments for one call.
 func (c CLI) Args(prompt string) []string {
-	return []string{"-p", prompt, "--allowedTools", allowedTools}
+	return []string{"-p", prompt, "--tools", availableTools, "--allowedTools", allowedTools, "--disallowedTools", disallowedTools}
 }
 
 func (c CLI) Draft(ctx context.Context, req Request) (string, error) {
@@ -59,8 +66,16 @@ func tail(s string, n int) string {
 }
 
 // Complete runs `claude -p` with the prompt and no tools, and returns its reply.
+// The prompt may hold an untrusted diff, so claude gets no tools, no MCP servers
+// and an empty temp dir, which has no CLAUDE.md of ours or the user's repo.
 func (c CLI) Complete(ctx context.Context, prompt string, lg *Log) (string, error) {
-	cmd := exec.CommandContext(ctx, c.bin(), "-p", prompt)
+	dir, err := os.MkdirTemp("", "diffora-claude-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	cmd := exec.CommandContext(ctx, c.bin(), "-p", prompt, "--tools", "", "--strict-mcp-config")
+	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	lg.Printf("running %s -p <prompt> (%d bytes)", c.bin(), len(prompt))

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -230,13 +231,48 @@ func TestCLIBackend(t *testing.T) {
 	if !strings.Contains(got, real) {
 		t.Errorf("should run inside the repo (%s):\n%s", real, got)
 	}
-	for _, want := range []string{"-p", "PROMPT", "--allowedTools", "Read,Glob,Grep"} {
+	for _, want := range []string{"-p", "PROMPT", "--allowedTools", "Read,Glob,Grep", "--tools", "Read,Glob,Grep,Bash", "--disallowedTools"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in args:\n%s", want, got)
 		}
 	}
 	if strings.Contains(allowedTools, "Write") || strings.Contains(allowedTools, "Edit") {
 		t.Error("the agent must be read-only")
+	}
+	for _, tool := range []string{"Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch"} {
+		if !strings.Contains(disallowedTools, tool) {
+			t.Errorf("disallowedTools should name %s: %s", tool, disallowedTools)
+		}
+	}
+}
+
+func TestCLICompleteLockedDown(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "claude")
+	out := filepath.Join(t.TempDir(), "args")
+	body := "#!/bin/sh\npwd -P > " + out + "\nfor a in \"$@\"; do echo \"$a\" >> " + out + "; done\necho reply\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := CLI{Bin: script}.Complete(context.Background(), "PROMPT", nil)
+	if err != nil || strings.TrimSpace(reply) != "reply" {
+		t.Fatalf("reply = %q, err = %v", reply, err)
+	}
+	recorded, _ := os.ReadFile(out)
+	lines := strings.Split(strings.TrimSuffix(string(recorded), "\n"), "\n")
+	cwd, args := lines[0], lines[1:]
+	// `--tools ""` must reach claude as the flag followed by an empty argument.
+	i := slices.Index(args, "--tools")
+	if i < 0 || i+1 >= len(args) || args[i+1] != "" {
+		t.Errorf("want --tools with an empty value, got %q", args)
+	}
+	if !slices.Contains(args, "--strict-mcp-config") {
+		t.Errorf("missing --strict-mcp-config in %q", args)
+	}
+	if here, _ := filepath.EvalSymlinks("."); cwd == here {
+		t.Errorf("ran in the working directory %s", cwd)
+	}
+	if _, err := os.Stat(cwd); !os.IsNotExist(err) {
+		t.Errorf("temp dir %s should be removed after the call (stat err = %v)", cwd, err)
 	}
 }
 
