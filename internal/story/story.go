@@ -27,7 +27,7 @@ import (
 var Prompt = prompts.ReviewRoute
 
 const (
-	maxDiffTotal  = 60_000 // bytes of diff text sent in all
+	maxDiffTotal  = 60_000 // bytes of diff sections, fences included, sent in all
 	maxDiffFile   = 4_000  // bytes of diff text sent for one file
 	maxFiles      = 300    // changed files listed by name
 	cutMark       = "... (cut)\n"
@@ -120,14 +120,14 @@ func prContext(rep match.Report, nonce string) string {
 		if d.Binary || len(d.Hunks) == 0 {
 			continue
 		}
-		fence := fmt.Sprintf("\nBEGIN %s %s\n", nonce, f.path)
+		begin := fmt.Sprintf("\nBEGIN %s %s\n", nonce, f.path)
 		end := "END " + nonce + "\n"
-		text := diffText(d.Hunks, min(maxDiffFile, left-len(fence)-len(end)))
+		text := diffText(d.Hunks, min(maxDiffFile, left-len(begin)-len(end)))
 		if text == "" {
-			continue // its first line does not fit; a smaller file still may
+			continue // its first line does not fit; a later file's shorter first line still may
 		}
-		left -= len(fence) + len(text) + len(end)
-		b.WriteString(fence + text + end)
+		left -= len(begin) + len(text) + len(end)
+		b.WriteString(begin + text + end)
 	}
 	return b.String()
 }

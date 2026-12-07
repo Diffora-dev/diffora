@@ -262,8 +262,8 @@ func TestBigPRDiffsStayInBudget(t *testing.T) {
 
 func TestBigPRFileListIsCapped(t *testing.T) {
 	p := BuildPrompt(bigReport(1500))
-	if got := strings.Count(p, "  M  [Station]"); got != 300 {
-		t.Errorf("listed %d files, want 300", got)
+	if got := strings.Count(p, "  M  [Station]"); got != maxFiles || !strings.Contains(p, "- pkg/mod0299/") || strings.Contains(p, "- pkg/mod0300/") {
+		t.Errorf("listed %d files, want the first %d", got, maxFiles)
 	}
 	if !strings.Contains(p, "\n...and 1200 more\n") {
 		t.Error("missing ...and 1200 more")
