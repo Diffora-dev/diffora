@@ -78,6 +78,10 @@ func Changes(dir, base, head string) ([]Change, error) {
 	return changes, nil
 }
 
+// plainDiff makes `git diff` print the standard patch whatever the user's git config says:
+// diff.external and textconv would replace it, diff.noprefix would drop the a/ b/ prefixes.
+var plainDiff = []string{"--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"}
+
 // Range is a run of lines, both ends included, in the new version of a file.
 type Range struct{ Start, End int }
 
@@ -87,7 +91,7 @@ var hunkRE = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
 // new version, from `git diff base...head`. A pure deletion is reported as the
 // single line just before it.
 func DiffLines(dir, base, head string) (map[string][]Range, error) {
-	out, err := Git(dir, "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color", base+"..."+head)
+	out, err := Git(dir, append([]string{"-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color"}, append(plainDiff, base+"..."+head)...)...)
 	if err != nil {
 		return nil, err
 	}
