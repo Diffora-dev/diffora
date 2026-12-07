@@ -158,10 +158,11 @@ func TestLineCounts(t *testing.T) {
 	}
 }
 
-// nonASCIIRepo commits a 3-line é.go with core.quotepath left at git's default (on).
 func nonASCIIRepo(t *testing.T) string {
+	t.Helper()
 	dir := t.TempDir()
 	git(t, dir, "init", "-q", "-b", "main")
+	git(t, dir, "config", "core.quotepath", "true")
 	write(t, dir, "é.go", "1\n2\n3\n")
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "base")
