@@ -82,7 +82,8 @@ func (a API) send(ctx context.Context, content string, maxTokens int, stream boo
 	hr.Header.Set("content-type", "application/json")
 	client := a.Client
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Minute}
+		// shortcut: no cap on the streamed body besides ctx, add an idle timeout if a stalled stream ever hangs a job
+		client = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 5 * time.Minute}}
 	}
 	req.Log.Printf("POST %s model=%s request=%d bytes", hr.URL, a.model(), len(body))
 	began := time.Now()
@@ -116,7 +117,7 @@ func (a API) send(ctx context.Context, content string, maxTokens int, stream boo
 		if stopReason != "" {
 			return "", fmt.Errorf("API reply had no text (stop_reason=%s)", stopReason)
 		}
-		return "", fmt.Errorf("API reply had no text")
+		return "", fmt.Errorf("API reply was empty")
 	}
 	if stopReason == "refusal" {
 		return "", fmt.Errorf("API refused the request (stop_reason=%s)", stopReason)
@@ -250,7 +251,7 @@ func readSSE(r io.Reader) (text, stopReason string, err error) {
 	if err := flush(); err != nil {
 		return "", stopReason, err
 	}
-	if !sawStop && stopReason == "" && out.Len() > 0 {
+	if !sawStop && stopReason == "" {
 		return "", stopReason, fmt.Errorf("API stream ended before message_stop")
 	}
 	return out.String(), stopReason, nil

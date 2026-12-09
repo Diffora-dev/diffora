@@ -239,6 +239,11 @@ func TestAPIBackendNoTextStopReason(t *testing.T) {
 			body: "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"stations:\"}}\n\n",
 			want: "API stream ended before message_stop",
 		},
+		{
+			name: "dropped stream before any text",
+			body: "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"content\":[]}}\n\n",
+			want: "API stream ended before message_stop",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
