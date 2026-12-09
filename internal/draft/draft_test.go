@@ -209,6 +209,127 @@ func TestAPIBackendError(t *testing.T) {
 	}
 }
 
+func TestAPIBackendNoTextStopReason(t *testing.T) {
+	dir := newRepo(t)
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "stream max_tokens",
+			body: "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"content\":[]}}\n\n" +
+				"event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\"}}\n\n" +
+				"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+			want: "API reply had no text (stop_reason=max_tokens)",
+		},
+		{
+			name: "json max_tokens",
+			body: `{"content":[{"type":"thinking","thinking":"..."}],"stop_reason":"max_tokens"}`,
+			want: "API reply had no text (stop_reason=max_tokens)",
+		},
+		{
+			name: "stream refusal",
+			body: "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"refusal\"}}\n\n" +
+				"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+			want: "API reply had no text (stop_reason=refusal)",
+		},
+		{
+			name: "truncated stream",
+			body: "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"stations:\"}}\n\n",
+			want: "API stream ended before message_stop",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(tc.body, "event:") {
+					w.Header().Set("Content-Type", "text/event-stream")
+				}
+				fmt.Fprint(w, tc.body)
+			}))
+			defer srv.Close()
+			_, err := API{Key: "sk-test", BaseURL: srv.URL}.Draft(context.Background(), Request{Prompt: "p", Dir: dir})
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestAPIBackendDraftStreamAndBudget(t *testing.T) {
+	dir := newRepo(t)
+	var gotReq map[string]any
+	half := len(fenced(goodYAML)) / 2
+	part1, part2 := fenced(goodYAML)[:half], fenced(goodYAML)[half:]
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotReq)
+		w.Header().Set("Content-Type", "text/event-stream")
+		chunk := func(ev string, payload any) {
+			b, _ := json.Marshal(payload)
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev, b)
+		}
+		chunk("message_start", map[string]any{"type": "message_start", "message": map[string]any{"content": []any{}}})
+		chunk("ping", map[string]any{"type": "ping"})
+		chunk("content_block_start", map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "thinking", "thinking": ""}})
+		chunk("content_block_delta", map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "thinking_delta", "thinking": "stations: ignore"}})
+		chunk("content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+		chunk("content_block_start", map[string]any{"type": "content_block_start", "index": 1, "content_block": map[string]any{"type": "text", "text": ""}})
+		chunk("content_block_delta", map[string]any{"type": "content_block_delta", "index": 1, "delta": map[string]any{"type": "text_delta", "text": part1}})
+		chunk("content_block_delta", map[string]any{"type": "content_block_delta", "index": 1, "delta": map[string]any{"type": "text_delta", "text": part2}})
+		chunk("content_block_stop", map[string]any{"type": "content_block_stop", "index": 1})
+		chunk("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": "end_turn"}})
+		chunk("message_stop", map[string]any{"type": "message_stop"})
+	}))
+	defer srv.Close()
+
+	reply, err := API{Key: "sk-test", BaseURL: srv.URL}.Draft(context.Background(), Request{Prompt: "PROMPT", Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply != fenced(goodYAML) {
+		t.Errorf("reply = %q, want %q", reply, fenced(goodYAML))
+	}
+	if gotReq["max_tokens"] != float64(32768) {
+		t.Errorf("max_tokens = %v, want 32768", gotReq["max_tokens"])
+	}
+	if gotReq["stream"] != true {
+		t.Errorf("stream = %v, want true", gotReq["stream"])
+	}
+	outCfg, _ := gotReq["output_config"].(map[string]any)
+	if outCfg == nil || outCfg["effort"] != "medium" {
+		t.Errorf("output_config = %v, want effort=medium", gotReq["output_config"])
+	}
+}
+
+func TestAPIBackendComplete(t *testing.T) {
+	var gotReq map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotReq)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"content":     []map[string]string{{"type": "text", "text": "looks good"}},
+			"stop_reason": "end_turn",
+		})
+	}))
+	defer srv.Close()
+
+	reply, err := API{Key: "sk-test", BaseURL: srv.URL}.Complete(context.Background(), "review this", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply != "looks good" {
+		t.Errorf("reply = %q", reply)
+	}
+	if gotReq["max_tokens"] != float64(4096) {
+		t.Errorf("max_tokens = %v, want 4096", gotReq["max_tokens"])
+	}
+	if _, hasStream := gotReq["stream"]; hasStream {
+		t.Errorf("Complete should not set stream: %v", gotReq["stream"])
+	}
+	if _, hasCfg := gotReq["output_config"]; hasCfg {
+		t.Errorf("Complete should not set output_config: %v", gotReq["output_config"])
+	}
+}
+
 func TestCLIBackend(t *testing.T) {
 	dir := newRepo(t)
 	script := filepath.Join(t.TempDir(), "claude")
