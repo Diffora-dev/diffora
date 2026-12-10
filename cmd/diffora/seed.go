@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/Diffora-dev/diffora/internal/draft"
+	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/scan"
 	"github.com/Diffora-dev/diffora/pkg/stations"
 )
@@ -17,12 +18,12 @@ import (
 // a build without it leaves the draft as the model wrote it. If anything goes
 // wrong the draft is kept as it was.
 func seedFromCode(dir string, files []string, o *draft.Outcome, errw io.Writer, lg *draft.Log) {
-	if newParser == nil {
+	if parsers.New == nil {
 		lg.Printf("seeding from the code skipped: this build has no parser")
 		return
 	}
 	read := func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }
-	sc, err := scan.Build(files, read, o.Result, newParser())
+	sc, err := scan.Build(files, read, o.Result, parsers.New())
 	if err != nil {
 		lg.Printf("seeding from the code skipped: %v", err)
 		return
@@ -47,12 +48,12 @@ func seedFromCode(dir string, files []string, o *draft.Outcome, errw io.Writer, 
 // describes how well the code backs each edge, for the reviewer agent. It
 // returns nil when this build has no source readers.
 func scanEvidence(dir string, files []string) func(draft.Outcome) string {
-	if newParser == nil {
+	if parsers.New == nil {
 		return nil
 	}
 	return func(o draft.Outcome) string {
 		read := func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }
-		sc, err := scan.Build(files, read, o.Result, newParser())
+		sc, err := scan.Build(files, read, o.Result, parsers.New())
 		if err != nil {
 			return ""
 		}

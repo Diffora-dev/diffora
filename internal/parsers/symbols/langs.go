@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 )
 
 // Everything in this file is how one import specifier becomes a repo file for

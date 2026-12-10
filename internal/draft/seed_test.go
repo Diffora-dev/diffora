@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/symbols"
+	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
 	"github.com/Diffora-dev/diffora/internal/verify"
 	"github.com/Diffora-dev/diffora/pkg/stations"
 )

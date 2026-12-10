@@ -25,6 +25,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/filegraph"
 	"github.com/Diffora-dev/diffora/internal/home"
+	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/scan"
 	"github.com/Diffora-dev/diffora/internal/story"
 	"github.com/Diffora-dev/diffora/internal/tour"
@@ -94,10 +95,10 @@ func newServer(cache string) *server {
 // import and call between its files. The station file is not needed: the graph
 // is about files, not stations.
 func buildWholeGraph(dir string, number int) (*filegraph.Whole, error) {
-	if newParser == nil {
+	if parsers.New == nil {
 		return nil, errors.New("this build has no code parser")
 	}
-	sc, err := scan.RunAt(dir, fmt.Sprintf("refs/diffora/pr/%d/head", number), stations.Result{}, newParser())
+	sc, err := scan.RunAt(dir, fmt.Sprintf("refs/diffora/pr/%d/head", number), stations.Result{}, parsers.New())
 	if err != nil {
 		return nil, err
 	}

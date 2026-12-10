@@ -3,7 +3,7 @@ package filegraph
 import (
 	"sort"
 
-	"github.com/Diffora-dev/diffora/internal/symbols"
+	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
 	"github.com/Diffora-dev/diffora/pkg/match"
 )
 

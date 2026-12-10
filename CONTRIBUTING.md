@@ -104,7 +104,7 @@ standard library. Please open an issue before adding another.
 A parser turns one source file into a `lang.File`: its imports, exports,
 definitions, calls and mentions of imported names. A resolver then maps each
 import to a file in the repo. The types are in
-[`internal/lang/lang.go`](internal/lang/lang.go).
+[`internal/parsers/lang/lang.go`](internal/parsers/lang/lang.go).
 
 ```go
 type Parser interface {
@@ -121,30 +121,30 @@ includes many languages, so you usually need no new dependency.
 
 Steps, using a language `foo`:
 
-1. **Parser.** Create `internal/foosrc/foosrc.go`, starting with
-   `//go:build !notreesitter`. `internal/javasrc` and `internal/gosrc` are good
-   models, and `internal/treeutil` has the shared helpers. Write at the top of
+1. **Parser.** Create `internal/parsers/foosrc/foosrc.go`, starting with
+   `//go:build !notreesitter`. `internal/parsers/javasrc` and `internal/parsers/gosrc` are good
+   models, and `internal/parsers/treeutil` has the shared helpers. Write at the top of
    the package how the language maps onto `lang.File`.
-2. **Register it** in `newParser` in `cmd/diffora/parser_ts.go`.
+2. **Register it** in `New` in `internal/parsers/parser_ts.go`.
 3. **Resolve imports.** Add a case for the extension in `ResolveModule`
-   (`internal/symbols/symbols.go`), with the resolver and its lookup tables in
-   `internal/symbols/langs.go`. Return `Internal` (a file in this repo),
+   (`internal/parsers/symbols/symbols.go`), with the resolver and its lookup tables in
+   `internal/parsers/symbols/langs.go`. Return `Internal` (a file in this repo),
    `Unresolved` (looks like this repo, but nothing matches) or `External`.
    Don't skip this: an extension with no case falls through to the TypeScript
    rules. If the language lets code use names without importing them, see
    `javaImplicit`, `lookupLang` and `addLangLocals`.
-4. **Test files.** Teach `IsTest` (`internal/symbols/symbols.go`) the language's
+4. **Test files.** Teach `IsTest` (`internal/parsers/symbols/symbols.go`) the language's
    naming habits.
 5. **Manifest files.** If resolving needs one (as Go needs `go.mod`), add it to
    the files `RunAt` reads in `internal/scan/scan.go` and load it in
-   `LoadWorkspace` (`internal/symbols/workspace.go`).
+   `LoadWorkspace` (`internal/parsers/symbols/workspace.go`).
 6. **Comments.** `internal/trace/trivial.go` skips changed lines that carry no
    code. Check that it reads your language's comments correctly.
 7. **Cache.** Bump `prCacheVersion` in `cmd/diffora/prcache.go`, so saved results
    without your language are rebuilt.
 8. **Tests.** Parser tests beside the parser (see
-   `internal/javasrc/javasrc_test.go`), resolver tests in
-   `internal/symbols/langs_test.go`, and an end-to-end case in
+   `internal/parsers/javasrc/javasrc_test.go`), resolver tests in
+   `internal/parsers/symbols/langs_test.go`, and an end-to-end case in
    `cmd/diffora/langs_test.go`.
 9. **Docs.** Update the language table in `README.md` and
    `docs/cli-reference.md`, the language lists in `docs/overview.md` and

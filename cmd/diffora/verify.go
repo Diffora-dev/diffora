@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/Diffora-dev/diffora/internal/parsers"
+	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
 	"github.com/Diffora-dev/diffora/internal/scan"
-	"github.com/Diffora-dev/diffora/internal/symbols"
 	"github.com/Diffora-dev/diffora/internal/verify"
 	"github.com/Diffora-dev/diffora/pkg/stations"
 )
@@ -37,11 +38,11 @@ func runVerify(args []string, out, errw io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if newParser == nil {
+	if parsers.New == nil {
 		fmt.Fprintln(errw, "diffora: this build leaves out tree-sitter (built with -tags notreesitter), so verify is unavailable")
 		return 2
 	}
-	r, err := scan.Run(*dir, *file, newParser())
+	r, err := scan.Run(*dir, *file, parsers.New())
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: %v\n", err)
 		return 2

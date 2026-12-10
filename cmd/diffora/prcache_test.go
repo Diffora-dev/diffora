@@ -8,7 +8,8 @@ import (
 	"bytes"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/pkg/match"
 	"github.com/Diffora-dev/diffora/pkg/repo"
 )
@@ -70,9 +71,9 @@ func TestPRCacheRoundTripAndRejectsUnverified(t *testing.T) {
 }
 
 func TestMapScansOncePerPRAndRescanForces(t *testing.T) {
-	old := newParser
-	newParser = func() lang.Parser { return fakeTS{} }
-	defer func() { newParser = old }()
+	old := parsers.New
+	parsers.New = func() lang.Parser { return fakeTS{} }
+	defer func() { parsers.New = old }()
 
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q", "-b", "main")
@@ -106,7 +107,7 @@ hide: [".diffora/**"]
 		t.Fatalf("cache files = %v", m)
 	}
 	// Second run: no scan. A parser that fails proves it is not used.
-	newParser = func() lang.Parser { t.Error("the second run must not scan"); return fakeTS{} }
+	parsers.New = func() lang.Parser { t.Error("the second run must not scan"); return fakeTS{} }
 	errw.Reset()
 	if code := run(args, &out, &errw); code != 0 || !strings.Contains(errw.String(), "saved result") {
 		t.Fatalf("second run: exit %d %q", code, errw.String())
@@ -117,7 +118,7 @@ hide: [".diffora/**"]
 	}
 	// -rescan scans again.
 	scans := 0
-	newParser = func() lang.Parser { scans++; return fakeTS{} }
+	parsers.New = func() lang.Parser { scans++; return fakeTS{} }
 	errw.Reset()
 	if code := run(append(args, "-rescan"), &out, &errw); code != 0 || scans == 0 || strings.Contains(errw.String(), "saved result") {
 		t.Fatalf("rescan: exit %d scans=%d %q", code, scans, errw.String())

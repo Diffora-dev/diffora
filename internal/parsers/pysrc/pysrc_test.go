@@ -7,7 +7,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 )
 
 const sample = `import os, a.b.c as d

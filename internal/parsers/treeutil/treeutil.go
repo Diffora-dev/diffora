@@ -11,7 +11,7 @@ import (
 
 	sitter "github.com/smacker/go-tree-sitter"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 )
 
 // Parse reads src with the given grammar and fills the parts of a lang.File
