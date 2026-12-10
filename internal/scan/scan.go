@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
 	"github.com/Diffora-dev/diffora/internal/stationfile/glob"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 // UnresolvedImport is an import that points into the repo but matched no file.

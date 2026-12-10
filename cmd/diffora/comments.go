@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"strconv"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/pkg/prurl"
+	"github.com/Diffora-dev/diffora/internal/gitaccess"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 )
 
 // Comments on the PR, read from and written to GitHub as the signed-in gh user.
@@ -25,23 +25,6 @@ import (
 // the way GitHub's own "pending review" works. Nothing here touches the clone.
 
 const commentsPath = "/api/comments/"
-
-// ghRunIn is ghRun with a request body on stdin. A variable so tests can stand in for it.
-var ghRunIn = func(stdin []byte, args ...string) ([]byte, error) {
-	cmd := exec.Command("gh", args...)
-	cmd.Stdin = bytes.NewReader(stdin)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		var nf *exec.Error
-		if errors.As(err, &nf) {
-			return nil, errors.New("the GitHub CLI (gh) is not installed; install it from https://cli.github.com and run `gh auth login`")
-		}
-		return nil, fmt.Errorf("gh %s: %s", strings.Join(args, " "), strings.TrimSpace(stderr.String()))
-	}
-	return out, nil
-}
 
 // prComment is one comment, as the page draws it.
 type prComment struct {
@@ -83,7 +66,7 @@ const itemJQ = `.[] | {id, user: .user.login, body, created_at, path, line, orig
 
 // ghList reads every page of a list endpoint as one comment per line.
 func ghList(endpoint string) ([]ghItem, error) {
-	raw, err := ghRun(".", "api", "--paginate", endpoint, "--jq", itemJQ)
+	raw, err := gitaccess.GHRun(".", "api", "--paginate", endpoint, "--jq", itemJQ)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +85,7 @@ func ghList(endpoint string) ([]ghItem, error) {
 func fetchComments(ref prurl.Ref) (commentsReply, error) {
 	base := fmt.Sprintf("repos/%s/%s", ref.Owner, ref.Repo)
 	rep := commentsReply{PR: []prComment{}, Inline: []prComment{}}
-	if v, err := ghRun(".", "api", "user", "--jq", ".login"); err == nil {
+	if v, err := gitaccess.GHRun(".", "api", "user", "--jq", ".login"); err == nil {
 		rep.Viewer = strings.TrimSpace(string(v))
 	}
 	conv, err := ghList(fmt.Sprintf("%s/issues/%d/comments", base, ref.Number))
@@ -200,7 +183,7 @@ func ghPostJSON(endpoint string, v any) error {
 	if err != nil {
 		return err
 	}
-	_, err = ghRunIn(b, "api", "--method", "POST", endpoint, "--input", "-")
+	_, err = gitaccess.GHRunIn(b, "api", "--method", "POST", endpoint, "--input", "-")
 	return err
 }
 
@@ -297,7 +280,7 @@ func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref
 				return
 			}
 			// GitHub wants the commit the line belongs to: the PR's latest.
-			sha, err := ghRun(".", "api", fmt.Sprintf("%s/pulls/%d", base, ref.Number), "--jq", ".head.sha")
+			sha, err := gitaccess.GHRun(".", "api", fmt.Sprintf("%s/pulls/%d", base, ref.Number), "--jq", ".head.sha")
 			if err != nil {
 				fail(err)
 				return

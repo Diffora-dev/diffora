@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
-	"github.com/Diffora-dev/diffora/pkg/prurl"
 )
 
 const localStations = `stations:

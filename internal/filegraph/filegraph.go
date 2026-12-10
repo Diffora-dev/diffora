@@ -9,9 +9,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
 	"github.com/Diffora-dev/diffora/pkg/match"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 // Limits on what the page embeds. A page with every file would be huge and the

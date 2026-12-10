@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/scan"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 // A repo with a Python, a Java and a Go part, each calling into a library

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 	"github.com/Diffora-dev/diffora/pkg/page"
-	"github.com/Diffora-dev/diffora/pkg/prurl"
 )
 
 // localEdit serves the page `diffora view -edit` built, on this machine only,

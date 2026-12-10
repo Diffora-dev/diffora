@@ -27,6 +27,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/config"
 	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/filegraph"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/metrics"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/scan"
@@ -37,7 +38,6 @@ import (
 	"github.com/Diffora-dev/diffora/internal/trace"
 	"github.com/Diffora-dev/diffora/pkg/match"
 	"github.com/Diffora-dev/diffora/pkg/page"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 // repairs is how many times init asks the model to fix its own draft.

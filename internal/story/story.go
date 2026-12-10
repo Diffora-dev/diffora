@@ -18,9 +18,9 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/draft"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/prompts"
 	"github.com/Diffora-dev/diffora/pkg/match"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 // Prompt is the instruction part of the request.

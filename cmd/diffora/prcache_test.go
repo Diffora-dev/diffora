@@ -8,10 +8,10 @@ import (
 	"bytes"
 	"strings"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/pkg/match"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 func TestPRCacheKeyFollowsCommitsStationFileAndOptions(t *testing.T) {

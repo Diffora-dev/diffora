@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Diffora-dev/diffora/internal/gitaccess"
 )
 
 func TestViewFetchesThePRAndBuildsItsPage(t *testing.T) {
@@ -29,16 +31,16 @@ func TestViewFetchesThePRAndBuildsItsPage(t *testing.T) {
 	// The user is on another branch: view must not touch it.
 	gitIn(t, dir, "checkout", "-q", "main")
 
-	old := ghRun
+	old := gitaccess.GHRun
 	var asked []string
-	ghRun = func(d string, args ...string) ([]byte, error) {
+	gitaccess.GHRun = func(d string, args ...string) ([]byte, error) {
 		if args[1] == "list" {
 			return []byte(`[]`), nil
 		}
 		asked = args
 		return []byte(`{"number":7,"title":"Add refunds","url":"https://github.com/o/r/pull/7","baseRefName":"main","headRefName":"refund-flow"}`), nil
 	}
-	defer func() { ghRun = old }()
+	defer func() { gitaccess.GHRun = old }()
 
 	target := filepath.Join(t.TempDir(), "pr.html")
 	var out, errw bytes.Buffer
@@ -62,7 +64,7 @@ func TestViewFetchesThePRAndBuildsItsPage(t *testing.T) {
 	if code := run([]string{"view", "7", "-C", dir, "-no-stories", "-out", target}, &out, &errw); code != 0 {
 		t.Errorf("number only: exit %d %s", code, errw.String())
 	}
-	ghRun = func(string, ...string) ([]byte, error) { return nil, os.ErrNotExist }
+	gitaccess.GHRun = func(string, ...string) ([]byte, error) { return nil, os.ErrNotExist }
 	errw.Reset()
 	if code := run([]string{"view", "99", "-C", dir, "-out", target}, &out, &errw); code != 2 || errw.Len() == 0 {
 		t.Errorf("a PR gh cannot find must fail: exit %d %q", code, errw.String())
@@ -89,11 +91,11 @@ func TestViewRunsInitWhenThereIsNoStationFile(t *testing.T) {
 	gitIn(t, dir, "commit", "-q", "-m", "pr")
 	gitIn(t, dir, "push", "-q", "origin", "HEAD:refs/pull/7/head")
 
-	old := ghRun
-	ghRun = func(string, ...string) ([]byte, error) {
+	old := gitaccess.GHRun
+	gitaccess.GHRun = func(string, ...string) ([]byte, error) {
 		return []byte(`{"number":7,"title":"Add refunds","url":"https://github.com/o/r/pull/7","baseRefName":"main","headRefName":"refund-flow"}`), nil
 	}
-	defer func() { ghRun = old }()
+	defer func() { gitaccess.GHRun = old }()
 
 	bin := fakeClaude(t, stationFile+"hide: [\".diffora/**\"]\n")
 	target := filepath.Join(t.TempDir(), "pr.html")
@@ -139,9 +141,9 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 }
 
 func TestReadStackWalksTheBranchChain(t *testing.T) {
-	old := ghRun
-	defer func() { ghRun = old }()
-	ghRun = func(string, ...string) ([]byte, error) {
+	old := gitaccess.GHRun
+	defer func() { gitaccess.GHRun = old }()
+	gitaccess.GHRun = func(string, ...string) ([]byte, error) {
 		return []byte(`[
 {"number":437,"title":"Data model","state":"MERGED","baseRefName":"main","headRefName":"refund-model"},
 {"number":438,"title":"Flow","state":"OPEN","baseRefName":"refund-model","headRefName":"refund-flow"},
