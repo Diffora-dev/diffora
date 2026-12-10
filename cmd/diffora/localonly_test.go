@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/pkg/prurl"
 )
 
@@ -86,12 +87,12 @@ func TestServeCommentsOnlyForAPROpenedHere(t *testing.T) {
 func TestLocalEditAnswersOnlyAtALocalAddress(t *testing.T) {
 	dir := localEditRepo(t)
 	_, ts := newLocalEdit(t, dir, func() error { return nil })
-	before, _ := os.ReadFile(filepath.Join(dir, defaultFile))
+	before, _ := os.ReadFile(filepath.Join(dir, stationfile.DefaultFile))
 	evil := "evil.test:" + port(t, ts.URL)
 	if code := send(t, "POST", ts.URL, "/api/edit/stations/o/r/7", evil, "http://"+evil, claimScripts); code != http.StatusMisdirectedRequest {
 		t.Errorf("rebinding edit: got %d, want 421", code)
 	}
-	if after, _ := os.ReadFile(filepath.Join(dir, defaultFile)); string(after) != string(before) {
+	if after, _ := os.ReadFile(filepath.Join(dir, stationfile.DefaultFile)); string(after) != string(before) {
 		t.Errorf("a rebinding site changed the station file")
 	}
 	if code := send(t, "GET", ts.URL, "/", evil, "", ""); code != http.StatusMisdirectedRequest {

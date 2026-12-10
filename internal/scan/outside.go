@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 // OutsideUse is the imports of one outside station's npm packages from one

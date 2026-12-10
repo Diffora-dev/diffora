@@ -27,13 +27,14 @@ import (
 	"github.com/Diffora-dev/diffora/internal/home"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/scan"
+	"github.com/Diffora-dev/diffora/internal/stationfile"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/internal/story"
 	"github.com/Diffora-dev/diffora/internal/tour"
 	"github.com/Diffora-dev/diffora/pkg/match"
 	"github.com/Diffora-dev/diffora/pkg/page"
 	"github.com/Diffora-dev/diffora/pkg/prurl"
 	"github.com/Diffora-dev/diffora/pkg/repo"
-	"github.com/Diffora-dev/diffora/pkg/stations"
 )
 
 // errPRNotFound means GitHub has no such public pull request. A private
@@ -415,7 +416,7 @@ func (s *server) askPR(w http.ResponseWriter, r *http.Request) {
 // the agent knows which globs each station claims. Nil when it cannot be read.
 func (s *server) stationMap(ref prurl.Ref) *stations.Result {
 	dir := repoDir(s.cache, ref)
-	src, err := repo.Show(dir, fmt.Sprintf("refs/diffora/pr/%d/head", ref.Number), defaultFile)
+	src, err := repo.Show(dir, fmt.Sprintf("refs/diffora/pr/%d/head", ref.Number), stationfile.DefaultFile)
 	if err != nil {
 		return nil
 	}
@@ -456,7 +457,7 @@ func (s *server) edit(w http.ResponseWriter, r *http.Request) {
 		dry = false
 		msg, err = s.saveReview(ref, rep, http.MaxBytesReader(w, r.Body, 1<<20))
 	case "stations":
-		saved, err = editStationFile(repoDir(s.cache, ref), fmt.Sprintf("refs/diffora/pr/%d/head", ref.Number), defaultFile, http.MaxBytesReader(w, r.Body, 1<<20), dry)
+		saved, err = editStationFile(repoDir(s.cache, ref), fmt.Sprintf("refs/diffora/pr/%d/head", ref.Number), stationfile.DefaultFile, http.MaxBytesReader(w, r.Body, 1<<20), dry)
 		msg = saved.File
 	default:
 		http.Error(w, "unknown edit", http.StatusNotFound)

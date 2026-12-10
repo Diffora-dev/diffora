@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/pkg/repo"
 	"github.com/Diffora-dev/diffora/pkg/stationedit"
-	"github.com/Diffora-dev/diffora/pkg/stations"
 )
 
 // diffLine is one line of the preview the page shows before an edit is saved.

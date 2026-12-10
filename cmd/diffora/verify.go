@@ -8,8 +8,9 @@ import (
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
 	"github.com/Diffora-dev/diffora/internal/scan"
+	"github.com/Diffora-dev/diffora/internal/stationfile"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/internal/verify"
-	"github.com/Diffora-dev/diffora/pkg/stations"
 )
 
 var statusText = map[verify.Status]string{
@@ -32,7 +33,7 @@ func runVerify(args []string, out, errw io.Writer) int {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	dir := fs.String("C", ".", "repo directory")
-	file := fs.String("file", defaultFile, "station file, relative to -C")
+	file := fs.String("file", stationfile.DefaultFile, "station file, relative to -C")
 	sites := fs.Int("sites", 2, "call sites to show per line")
 	asJSON := fs.Bool("json", false, "print the report as JSON")
 	if err := fs.Parse(args); err != nil {

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Diffora-dev/diffora/internal/glob"
-	"github.com/Diffora-dev/diffora/internal/yamlsubset"
+	"github.com/Diffora-dev/diffora/internal/stationfile/glob"
+	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
 )
 
 // Level is the severity of a problem.

@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
 	"github.com/Diffora-dev/diffora/internal/story"
-	"github.com/Diffora-dev/diffora/internal/yamlsubset"
 	"github.com/Diffora-dev/diffora/pkg/match"
 )
 
