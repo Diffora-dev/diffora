@@ -138,7 +138,7 @@ Steps, using a language `foo`:
 5. **Manifest files.** If resolving needs one (as Go needs `go.mod`), add it to
    the files `RunAt` reads in `internal/scan/scan.go` and load it in
    `LoadWorkspace` (`internal/parsers/symbols/workspace.go`).
-6. **Comments.** `internal/trace/trivial.go` skips changed lines that carry no
+6. **Comments.** `internal/prcheck/trace/trivial.go` skips changed lines that carry no
    code. Check that it reads your language's comments correctly.
 7. **Cache.** Bump `prCacheVersion` in `cmd/diffora/prcache.go`, so saved results
    without your language are rebuilt.

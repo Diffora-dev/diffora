@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
-	"github.com/Diffora-dev/diffora/pkg/match"
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"testing"
 
 	"github.com/Diffora-dev/diffora/internal/draft"

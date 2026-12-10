@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/pkg/match"
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 )
 
 // template.html is a copy of web/dist/template.html (run `node build.mjs` in

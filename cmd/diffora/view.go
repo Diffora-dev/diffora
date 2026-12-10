@@ -13,8 +13,8 @@ import (
 	"github.com/Diffora-dev/diffora/internal/gitaccess"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
-	"github.com/Diffora-dev/diffora/pkg/match"
 )
 
 // hasStationFile reports whether a station file is available for the PR: at rev

@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
 	"github.com/Diffora-dev/diffora/internal/story"
-	"github.com/Diffora-dev/diffora/pkg/match"
 )
 
 // Dir is where review files live, relative to the repo.

@@ -4,7 +4,7 @@ import (
 	"sort"
 
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
-	"github.com/Diffora-dev/diffora/pkg/match"
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 )
 
 // Whole is the file-level graph of a whole repo: for every file, the files
