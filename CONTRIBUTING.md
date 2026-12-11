@@ -69,32 +69,29 @@ test and a reason.
 There is no CI that runs the tests yet (the only workflow publishes releases), so
 please run them before opening a pull request.
 
-## `pkg/` and `internal/`
+## Where code lives
 
-| Folder | Who may import it | What we promise |
+Diffora's own station file splits the code into 12 stations. Each station owns
+one folder. Put new code in the folder of the station it belongs to.
+
+| Station | Folder | What it does |
 | --- | --- | --- |
-| `pkg/` | Other programs | Kept stable |
-| `internal/` | Only this module (Go enforces it) | Nothing: it can change at any time |
+| Command line | `cmd/diffora` | The `diffora` command and its subcommands. |
+| Local server | `internal/server` | `diffora serve` and `view -edit`: pages, comments, the PR cache and saved station file edits. |
+| Review page | `web` | The map page: TypeScript in `web/src`, and the Go code that builds the page in `web/page`. |
+| Documentation | `docs` | These docs, embedded by `docs.go` and rendered by `docs/mdhtml`. |
+| Home page | `internal/home` | The page where you paste a pull request link. |
+| Configuration | `internal/config` | Reads `.diffora/config.yaml`. |
+| AI features | `internal/ai` | Every model call: drafting the station file, prompts, review stories, tours, chat and draft metrics. |
+| Station file checker | `internal/stationfile` | Reads and checks the station file, with its glob matching and YAML reader. |
+| Pull request analysis | `internal/prcheck` | Places a PR's changed files on stations, traces the edges they cross and builds the file graph. |
+| Code analysis | `internal/codeanalysis` | `scan` and `verify`: compares the station file with what the code does. |
+| Code parsers | `internal/parsers` | One parser per language, and import resolution. |
+| Git and GitHub access | `internal/gitaccess` | Every call to git and the `gh` tool, and pull request links. |
 
-`pkg/` holds `stations` (the station file format and checker), `stationedit`,
-`match` (the PR report), `page` (the map page and its capabilities), `prurl` and
-`repo`.
-
-What "stable" means when you change `pkg/`:
-
-- Adding things is fine: new functions, new fields, new optional station file
-  keys, new JSON fields.
-- Removing or renaming an exported name, changing a signature or the meaning of
-  a value, changing JSON field names in the `match` report, or rejecting a
-  station file that used to pass is a breaking change. Open an issue before
-  writing it, and add it to [CHANGELOG.md](CHANGELOG.md).
-- Diffora is still before 1.0, so breaking changes can happen, but never
-  silently.
-- Don't put an `internal/` type in an exported `pkg/` signature or field: other
-  programs could not name it.
-
-If you are unsure where new code belongs, put it in `internal/`. Moving it to
-`pkg/` later is easy; moving it back breaks people.
+Diffora has no public Go packages. Everything is under `internal/`, so it can
+change at any time. What we keep stable is the command line and the station
+file format.
 
 The one third-party Go dependency is `go-tree-sitter`; everything else is the
 standard library. Please open an issue before adding another.

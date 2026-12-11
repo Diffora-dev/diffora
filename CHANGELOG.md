@@ -5,7 +5,7 @@
 list the merged pull requests by title. That list is the complete record.
 
 This file is the short, hand-written version: what a user would notice, and any
-breaking change to `pkg/`, the station file or the command line. Versions follow
+breaking change to the station file or the command line. Versions follow
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may break
 things.
 
@@ -31,6 +31,12 @@ things.
 - Broken station files are repaired instead of stopping the build.
 - Very large pull requests get a review route on Linux with the claude CLI
   backend, instead of falling back to one stop per station.
+
+### Removed
+
+- The public Go packages under `pkg/`. They now live under `internal/`, so other
+  programs can no longer import them. The command line and the station file
+  format stay stable.
 
 ## [0.1.0] - 2026-12-01
 
