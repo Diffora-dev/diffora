@@ -21,9 +21,9 @@ import (
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
+	"github.com/Diffora-dev/diffora/internal/server/stationedit"
 	"github.com/Diffora-dev/diffora/internal/stationfile/glob"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/pkg/stationedit"
 )
 
 // The repo every generated station file is checked against.

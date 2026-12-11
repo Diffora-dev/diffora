@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"crypto/sha256"
@@ -24,7 +24,7 @@ const prCacheDir = ".diffora/cache"
 // prCacheKey names the saved result for one PR: the two commits, the station
 // file that was used and the options that change the answer. ok is false when a
 // commit cannot be resolved, which means nothing is saved or loaded.
-func prCacheKey(dir, base, head, stationsRev string, stationFile []byte, noTrace bool) (string, bool) {
+func PRCacheKey(dir, base, head, stationsRev string, stationFile []byte, noTrace bool) (string, bool) {
 	rev := func(r string) (string, bool) {
 		out, err := repo.Git(dir, "rev-parse", "--verify", r+"^{commit}")
 		return strings.TrimSpace(string(out)), err == nil
@@ -48,7 +48,7 @@ func prCacheKey(dir, base, head, stationsRev string, stationFile []byte, noTrace
 
 func prCachePath(dir, key string) string { return filepath.Join(dir, prCacheDir, key+".json") }
 
-func loadPRCache(dir, key string) (match.Report, bool) {
+func LoadPRCache(dir, key string) (match.Report, bool) {
 	var rep match.Report
 	data, err := os.ReadFile(prCachePath(dir, key))
 	if err != nil || json.Unmarshal(data, &rep) != nil || !rep.Verified {
@@ -57,7 +57,7 @@ func loadPRCache(dir, key string) (match.Report, bool) {
 	return rep, true
 }
 
-func savePRCache(dir, key string, rep match.Report) {
+func SavePRCache(dir, key string, rep match.Report) {
 	p := prCachePath(dir, key)
 	if os.MkdirAll(filepath.Dir(p), 0o755) != nil {
 		return

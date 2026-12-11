@@ -14,6 +14,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
+	"github.com/Diffora-dev/diffora/internal/server"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 )
 
@@ -171,13 +172,12 @@ func runView(args []string, out, errw io.Writer) int {
 	}
 	// A rebuild after a save reads the review file kept for this commit and never asks an LLM again.
 	rebuildArgs := append(append([]string{}, mapArgs...), "-reviewer")
-	l := &localEdit{dir: *dir, file: *file, head: headRef, page: page, ref: ref, rebuild: func() error {
+	return server.ServeLocalEdit(*dir, *file, headRef, page, ref, func() error {
 		if c := runMapPR(rebuildArgs, io.Discard, io.Discard, pr); c != 0 {
 			return fmt.Errorf("building the page failed (exit %d)", c)
 		}
 		return nil
-	}}
-	return serveLocal(l, true, errw)
+	}, errw)
 }
 
 // readStack finds the PRs stacked around one PR: each PR whose head branch is the
