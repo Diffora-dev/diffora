@@ -10,7 +10,7 @@ package stationedit_test
 // shows for it: match.Match, the same function `diffora match` and the page use,
 // so the oracle never reads the text the way stationedit does.
 //
-// Run: go test ./pkg/stationedit -run '^$' -fuzz FuzzSavedEditKeepsOwnership -fuzztime 60s
+// Run: go test ./internal/server/stationedit -run '^$' -fuzz FuzzSavedEditKeepsOwnership -fuzztime 60s
 // The seeds below also run as a plain test in `go test ./...`.
 
 import (
