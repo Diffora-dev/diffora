@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 )
 
 // A small repo shaped like a monorepo: the storefront and landing apps

@@ -28,6 +28,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/filegraph"
 	"github.com/Diffora-dev/diffora/internal/metrics"
+	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/scan"
 	"github.com/Diffora-dev/diffora/internal/story"
 	"github.com/Diffora-dev/diffora/internal/tour"
@@ -231,7 +232,7 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 	// A PR's scan and trace are saved, so running map again on the same commits
 	// and station file costs neither a scan nor an LLM call (-rescan forces one).
 	var key string
-	useCache := cmd == "map" && newParser != nil
+	useCache := cmd == "map" && parsers.New != nil
 	if useCache {
 		var kok bool
 		if key, kok = prCacheKey(dir, *f.base, *f.head, *f.stationsRev, src, *f.noTrace); !kok {
@@ -255,7 +256,7 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 // addBefore scans the base commit with the head's station file and records how
 // each connection stood there, so the page can show the map before the PR.
 func addBefore(rep *match.Report, f matchFlags, res stations.Result, errw io.Writer) {
-	sc, err := scan.RunAt(*f.dir, *f.base, res, newParser())
+	sc, err := scan.RunAt(*f.dir, *f.base, res, parsers.New())
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: note: could not scan the base commit (%v); the Before view is off\n", err)
 		return
@@ -277,11 +278,11 @@ func addBefore(rep *match.Report, f matchFlags, res stations.Result, errw io.Wri
 // station file, and the lines the file lacks. When it cannot (no parser in this
 // build, or the scan fails) it says so and leaves the station-level match as it was.
 func enrichReport(rep *match.Report, f matchFlags, res stations.Result, errw io.Writer) {
-	if newParser == nil {
+	if parsers.New == nil {
 		fmt.Fprintln(errw, "diffora: note: this build has no parser, so changed lines were not traced (stations only)")
 		return
 	}
-	sc, err := scan.RunAt(*f.dir, *f.head, res, newParser())
+	sc, err := scan.RunAt(*f.dir, *f.head, res, parsers.New())
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: note: could not scan the code (%v); showing stations only\n", err)
 		return

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 )
 
 // chainIndex is a small repo shaped like the excalidraw cases that were

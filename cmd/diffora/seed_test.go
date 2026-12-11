@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 )
 
 // fakeTS reports one import and call from payments into ledger.
@@ -28,9 +29,9 @@ func (fakeTS) Parse(p string, _ []byte) (lang.File, error) {
 }
 
 func TestInitSeedsEdgesFromTheCode(t *testing.T) {
-	old := newParser
-	newParser = func() lang.Parser { return fakeTS{} }
-	defer func() { newParser = old }()
+	old := parsers.New
+	parsers.New = func() lang.Parser { return fakeTS{} }
+	defer func() { parsers.New = old }()
 
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q")

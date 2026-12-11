@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 )
 
 // Kind says where an import points.

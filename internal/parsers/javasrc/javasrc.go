@@ -23,8 +23,8 @@ import (
 	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/java"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
-	"github.com/Diffora-dev/diffora/internal/treeutil"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/treeutil"
 )
 
 // Parser implements lang.Parser for .java files.

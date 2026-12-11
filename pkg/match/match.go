@@ -7,7 +7,7 @@ import (
 	"sort"
 
 	"github.com/Diffora-dev/diffora/internal/glob"
-	"github.com/Diffora-dev/diffora/internal/symbols"
+	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
 	"github.com/Diffora-dev/diffora/pkg/repo"
 	"github.com/Diffora-dev/diffora/pkg/stations"
 )

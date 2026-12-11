@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 )
 
 // fakeParser reads a tiny line format so the scan can be tested without tree-sitter:
