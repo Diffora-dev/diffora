@@ -17,13 +17,24 @@ The map page's source is in `web/`. After changing it, run `npm run build` there
 
 ## Code layout
 
-- `cmd/diffora`: the command.
-- `pkg/`: the packages other programs can build on, kept stable: `stations` (the station file format and checker), `stationedit` (editing it in place), `match` (the PR report), `page` (the map page, and `page.Capabilities`, which tells a page what the server behind it can do), `prurl` (pull request links) and `repo` (git).
-- `internal/`: everything else, such as language parsers, call tracing, the LLM backends and prompts. It can change at any time.
-- `web/`: the map page's source.
-- `docs/`: this documentation as Markdown, plus `docs.go`, which embeds and renders it. `diffora serve` publishes it at `/docs`, with `/llms.txt` and `/llms-full.txt` for agents. A new file is published only once it is listed in `docs.go`.
-- `internal/mdhtml`: the small Markdown-to-HTML renderer the docs use.
-- `site/`: the demo pages published to GitHub Pages, together with `web/dist/demo-*.html`.
+Diffora's code is split into 12 stations, and each station owns one folder:
+
+- `cmd/diffora` (Command line): the `diffora` command and its subcommands.
+- `internal/server` (Local server): `diffora serve` and `view -edit`, comments, the PR cache and saved station file edits (`internal/server/stationedit`).
+- `web` (Review page): the map page's TypeScript source in `web/src`, and `web/page`, the Go code that builds the page. `page.Capabilities` tells a page what the server behind it can do.
+- `docs` (Documentation): this documentation as Markdown, plus `docs.go`, which embeds it and renders it with `docs/mdhtml`. `diffora serve` publishes it at `/docs`, with `/llms.txt` and `/llms-full.txt` for agents. A new file is published only once it is listed in `docs.go`.
+- `internal/home` (Home page): the page where you paste a pull request link.
+- `internal/config` (Configuration): reads `.diffora/config.yaml`.
+- `internal/ai` (AI features): every model call, with the prompts, review stories, tours, chat and draft metrics.
+- `internal/stationfile` (Station file checker): reads and checks the station file, with its glob matching and YAML reader.
+- `internal/prcheck` (Pull request analysis): places a PR's changed files on stations, traces the edges they cross and builds the file graph.
+- `internal/codeanalysis` (Code analysis): `scan` and `verify`.
+- `internal/parsers` (Code parsers): one parser per language, and import resolution.
+- `internal/gitaccess` (Git and GitHub access): every call to git and the `gh` tool, and pull request links.
+
+Diffora has no public Go packages. Everything is under `internal/` and can change at any time. The command line and the station file format are what we keep stable.
+
+`site/` holds the demo pages published to GitHub Pages, together with `web/dist/demo-*.html`. No station owns it.
 
 ## Notes
 
