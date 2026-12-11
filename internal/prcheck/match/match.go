@@ -115,7 +115,9 @@ type Report struct {
 	Unowned   []repo.Change `json:"unowned"`
 	Ambiguous []Ambiguous   `json:"ambiguous"`
 	Hidden    int           `json:"hidden"` // changed files matched by hide
-	Total     int           `json:"total"`  // all changed files
+	// HiddenFiles are those files: off the map, but still listed in the Classic tab.
+	HiddenFiles []repo.Change `json:"hiddenFiles,omitempty"`
+	Total       int           `json:"total"` // all changed files
 
 	// Diffs holds each changed file's diff text, for the page. Only `map` fills it.
 	Diffs map[string]repo.FileDiff `json:"diffs,omitempty"`
@@ -324,6 +326,7 @@ func Match(res stations.Result, changes []repo.Change) (Report, error) {
 		ch.Test = symbols.IsTest(ch.Path)
 		if matchAny(hide, ch.Path) {
 			rep.Hidden++
+			rep.HiddenFiles = append(rep.HiddenFiles, ch)
 			continue
 		}
 		var hits []int
