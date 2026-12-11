@@ -8,7 +8,7 @@ import (
 	"html"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/mdhtml"
+	"github.com/Diffora-dev/diffora/docs/mdhtml"
 )
 
 //go:embed *.md

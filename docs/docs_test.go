@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/mdhtml"
+	"github.com/Diffora-dev/diffora/docs/mdhtml"
 )
 
 func TestEveryPageRenders(t *testing.T) {
