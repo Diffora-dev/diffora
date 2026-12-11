@@ -15,6 +15,8 @@ const DefaultFile = ".diffora/stations.yaml"
 // perCodeLimit caps how many problems of one code are printed.
 const perCodeLimit = 20
 
+// Report prints the check result r for the station file name to w, at most
+// perCodeLimit problems per code.
 func Report(w io.Writer, name string, r stations.Result) {
 	fmt.Fprintf(w, "%s: %d errors, %d warnings, %d TODO(confirm)\n", name, r.Errors(), r.Warnings(), r.TodoCount)
 	shown := map[string]int{}

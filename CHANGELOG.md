@@ -34,9 +34,8 @@ things.
 
 ### Removed
 
-- The public Go packages under `pkg/`. They now live under `internal/`, so other
-  programs can no longer import them. The command line and the station file
-  format stay stable.
+- The Go packages under `pkg/`. They moved and are no longer a supported API.
+  The command line and the station file format stay stable.
 
 ## [0.1.0] - 2026-12-01
 

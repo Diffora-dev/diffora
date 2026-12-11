@@ -1,4 +1,4 @@
-// The shape of `diffora match -json`. Keep in sync with internal/match/match.go.
+// The shape of `diffora match -json`. Keep in sync with internal/prcheck/match/match.go.
 
 export type Status = "A" | "M" | "D";
 

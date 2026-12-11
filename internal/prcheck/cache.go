@@ -48,6 +48,8 @@ func CacheKey(dir, base, head, stationsRev string, stationFile []byte, noTrace b
 
 func prCachePath(dir, key string) string { return filepath.Join(dir, prCacheDir, key+".json") }
 
+// LoadCache returns the result saved under key in dir. The bool is false when
+// there is none or it was never verified.
 func LoadCache(dir, key string) (match.Report, bool) {
 	var rep match.Report
 	data, err := os.ReadFile(prCachePath(dir, key))
@@ -57,6 +59,8 @@ func LoadCache(dir, key string) (match.Report, bool) {
 	return rep, true
 }
 
+// SaveCache saves rep under key in dir. A failed write is ignored: the result
+// is rebuilt next time.
 func SaveCache(dir, key string, rep match.Report) {
 	p := prCachePath(dir, key)
 	if os.MkdirAll(filepath.Dir(p), 0o755) != nil {

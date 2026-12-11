@@ -32,7 +32,7 @@ Diffora's code is split into 12 stations, and each station owns one folder:
 - `internal/parsers` (Code parsers): one parser per language, and import resolution.
 - `internal/gitaccess` (Git and GitHub access): every call to git and the `gh` tool, and pull request links.
 
-Diffora has no public Go packages. Everything is under `internal/` and can change at any time. The command line and the station file format are what we keep stable.
+Diffora's supported interface is the command line and the station file format. Go packages outside `internal/` (`web/page`, `docs` and `docs/mdhtml`) are not a supported API and can change at any time.
 
 `site/` holds the demo pages published to GitHub Pages, together with `web/dist/demo-*.html`. No station owns it.
 

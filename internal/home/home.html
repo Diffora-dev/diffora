@@ -139,7 +139,7 @@ footer .fl{display:flex;gap:22px;font-weight:500;color:var(--g600)}
   var NEUTRAL='Works with any public github.com pull request.';
   var DEFAULT_PATH='/stripe-labs/payments/pull/438';
 
-  // Reads a link the way the server does (internal/prurl); the server checks again.
+  // Reads a link the way the server does (internal/gitaccess/prurl); the server checks again.
   function parse(raw){
     var s=(raw||'').trim();
     if(!s) return {kind:'empty'};

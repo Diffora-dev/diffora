@@ -89,9 +89,9 @@ one folder. Put new code in the folder of the station it belongs to.
 | Code parsers | `internal/parsers` | One parser per language, and import resolution. |
 | Git and GitHub access | `internal/gitaccess` | Every call to git and the `gh` tool, and pull request links. |
 
-Diffora has no public Go packages. Everything is under `internal/`, so it can
-change at any time. What we keep stable is the command line and the station
-file format.
+Diffora's supported interface is the command line and the station file
+format. Go packages outside `internal/` (`web/page`, `docs` and `docs/mdhtml`)
+are not a supported API and can change at any time.
 
 The one third-party Go dependency is `go-tree-sitter`; everything else is the
 standard library. Please open an issue before adding another.

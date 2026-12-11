@@ -4,7 +4,7 @@ package stationedit_test
 // builds: an edit the page saves changes the station of exactly the files the
 // author chose, and every other file keeps the station it had.
 //
-// "Saves" means what cmd/diffora/stationsave.go does: stationedit.Apply, then
+// "Saves" means what internal/server/stationsave.go does: stationedit.Apply, then
 // stations.Check on the result with the repo's files, and the file is written
 // only when Check finds no error. "The station a file has" is what the map
 // shows for it: match.Match, the same function `diffora match` and the page use,

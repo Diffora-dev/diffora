@@ -1,5 +1,5 @@
-// Package gitaccess holds every call out to the GitHub CLI (gh). Git itself is
-// in the repo package, PR links in prurl.
+// Package gitaccess groups access to git (repo), the GitHub CLI (this package)
+// and PR links (prurl).
 package gitaccess
 
 import (
