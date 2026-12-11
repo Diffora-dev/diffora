@@ -157,3 +157,69 @@ func TestLineCounts(t *testing.T) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
+
+func prRepo(t *testing.T, paths ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	for _, p := range paths {
+		write(t, dir, p, "1\n2\n3\n")
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "base")
+	git(t, dir, "checkout", "-q", "-b", "pr")
+	for _, p := range paths {
+		write(t, dir, p, "1\n2 changed\n3\n")
+	}
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "pr")
+	return dir
+}
+
+func TestDiffTextIgnoresExternalDiff(t *testing.T) {
+	dir := prRepo(t, "a.ts")
+	git(t, dir, "config", "diff.external", "true")
+	got, err := DiffText(dir, "main", "pr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := got["a.ts"]; a.Add != 1 || a.Del != 1 || len(a.Hunks) != 1 {
+		t.Fatalf("a.ts: %+v", a)
+	}
+}
+
+func TestDiffLinesIgnoresExternalDiff(t *testing.T) {
+	dir := prRepo(t, "a.ts")
+	git(t, dir, "config", "diff.external", "true")
+	got, err := DiffLines(dir, "main", "pr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Range{{2, 2}}; !reflect.DeepEqual(got["a.ts"], want) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestDiffPathsIgnoreNoprefix(t *testing.T) {
+	dir := prRepo(t, "b/x.ts", "a/y.ts")
+	os.Remove(filepath.Join(dir, "a/y.ts"))
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "delete a/y.ts")
+	git(t, dir, "config", "diff.noprefix", "true")
+	text, err := DiffText(dir, "main", "pr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err := DiffLines(dir, "main", "pr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"b/x.ts", "a/y.ts"} {
+		if _, ok := text[p]; !ok {
+			t.Errorf("DiffText lost %q: %v", p, text)
+		}
+	}
+	if _, ok := lines["b/x.ts"]; !ok {
+		t.Errorf("DiffLines lost %q: %v", "b/x.ts", lines)
+	}
+}
