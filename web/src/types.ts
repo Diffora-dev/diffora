@@ -180,6 +180,8 @@ export interface Report {
   unowned: Change[];
   ambiguous: Ambiguous[];
   hidden: number;
+  /** The hidden files: off the map, listed last in the Classic tab. */
+  hiddenFiles?: Change[];
   total: number;
   /** Changed lines were followed to the lines they cross. */
   traced?: boolean;

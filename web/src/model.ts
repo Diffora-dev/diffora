@@ -247,6 +247,7 @@ export function parseReport(text: string): Report {
     unowned: o.unowned ?? [],
     ambiguous: o.ambiguous ?? [],
     hidden: o.hidden ?? 0,
+    hiddenFiles: o.hiddenFiles ?? [],
     total: o.total ?? 0,
   };
 }

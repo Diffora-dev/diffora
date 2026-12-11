@@ -45,6 +45,9 @@ func TestMatchBuckets(t *testing.T) {
 	if r.Total != 6 || r.Hidden != 2 {
 		t.Errorf("total %d hidden %d", r.Total, r.Hidden)
 	}
+	if len(r.HiddenFiles) != 2 || r.HiddenFiles[0].Path != "docs/x.md" || r.HiddenFiles[1].Path != "yarn.lock" {
+		t.Errorf("hidden files: %+v", r.HiddenFiles)
+	}
 	if len(r.Stations) != 3 || len(r.Edges) != 1 || r.Edges[0].Label != "creates charge" {
 		t.Errorf("stations/edges: %+v %+v", r.Stations, r.Edges)
 	}

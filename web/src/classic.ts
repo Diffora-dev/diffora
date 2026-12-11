@@ -28,18 +28,22 @@ function btn(cls: string, text: string, on: () => void): HTMLButtonElement {
 
 const untested = (c: Cover): boolean => !(c.tests && c.tests.length) && !(c.via && c.via.length);
 
-/** The files to list: every changed file once, code before tests, in path order. */
-export function classicFiles(r: Report): { change: Change; owned: boolean }[] {
+type Zone = "owned" | "unowned" | "hidden";
+
+/** The files to list: every changed file once, hidden files last, code before tests, in path order. */
+export function classicFiles(r: Report): { change: Change; zone: Zone }[] {
   const seen = new Set<string>();
-  const out: { change: Change; owned: boolean }[] = [];
-  const add = (c: Change, owned: boolean) => {
+  const out: { change: Change; zone: Zone }[] = [];
+  const add = (c: Change, zone: Zone) => {
     if (seen.has(c.path)) return;
     seen.add(c.path);
-    out.push({ change: c, owned });
+    out.push({ change: c, zone });
   };
-  for (const s of r.stations) for (const c of s.changes) add(c, true);
-  for (const c of r.unowned) add(c, false);
-  return out.sort((a, b) => Number(!!a.change.test) - Number(!!b.change.test) || a.change.path.localeCompare(b.change.path));
+  for (const s of r.stations) for (const c of s.changes) add(c, "owned");
+  for (const c of r.unowned) add(c, "unowned");
+  for (const c of r.hiddenFiles ?? []) add(c, "hidden");
+  const last = (f: { change: Change; zone: Zone }) => Number(f.zone === "hidden");
+  return out.sort((a, b) => last(a) - last(b) || Number(!!a.change.test) - Number(!!b.change.test) || a.change.path.localeCompare(b.change.path));
 }
 
 /** `store` and `onSubmit` are set when a server can sync comments with GitHub: lines then take comments and the footer sends the review. */
@@ -142,16 +146,17 @@ export function createClassic(report: Report, onBack: () => void, store?: Store,
     body.replaceChildren();
     sections.clear();
     if (files.length === 0) body.append(h("p", "cl-note", "No files changed between these revisions."));
-    files.forEach(({ change: c, owned }, i) => {
+    files.forEach(({ change: c, zone }, i) => {
       const d = report.diffs?.[c.path];
       const sec = h("section", "cl-file");
       sec.dataset.p = c.path;
       const head = h("button", "cl-head");
       head.type = "button";
       const chevron = h("span", "cl-chev");
-      const dot = h("span", `cl-dot ${!owned || c.status === "D" ? "r" : c.status === "A" ? "g" : "o"}`);
+      const dot = h("span", `cl-dot ${zone === "unowned" || c.status === "D" ? "r" : c.status === "A" ? "g" : "o"}`);
       head.append(chevron, dot, h("span", "cl-name", c.path));
-      if (!owned) head.append(h("span", "tag2 red", "NO OWNER"));
+      if (zone === "unowned") head.append(h("span", "tag2 red", "NO OWNER"));
+      if (zone === "hidden") head.append(h("span", "tag2", "HIDDEN"));
       const nc = store ? countFor(c.path, store.state.inline, store.state.pending) : 0;
       if (nc) head.append(h("span", "tag2 blue", `${nc} ${nc === 1 ? "comment" : "comments"}`));
       head.append(h("span", "grow"));
