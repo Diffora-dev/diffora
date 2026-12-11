@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/verify"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
-	"github.com/Diffora-dev/diffora/internal/scan"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/internal/verify"
 )
 
 var statusText = map[verify.Status]string{

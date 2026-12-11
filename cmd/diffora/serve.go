@@ -22,6 +22,7 @@ import (
 
 	"github.com/Diffora-dev/diffora/docs"
 	"github.com/Diffora-dev/diffora/internal/ask"
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
 	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/gitaccess"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
@@ -30,7 +31,6 @@ import (
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/prcheck/filegraph"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
-	"github.com/Diffora-dev/diffora/internal/scan"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/internal/story"

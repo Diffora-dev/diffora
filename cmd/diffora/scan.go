@@ -6,9 +6,9 @@ import (
 	"io"
 	"sort"
 
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
-	"github.com/Diffora-dev/diffora/internal/scan"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 )
 

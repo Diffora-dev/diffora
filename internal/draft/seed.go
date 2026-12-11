@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Diffora-dev/diffora/internal/verify"
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/verify"
 )
 
 // SeedStats says what Seed changed.
