@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"encoding/json"
@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/server/stationedit"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/pkg/stationedit"
 )
 
 // diffLine is one line of the preview the page shows before an edit is saved.

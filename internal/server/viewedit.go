@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"encoding/json"
@@ -121,6 +121,12 @@ func (l *localEdit) edit(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(reply)
 }
 
+// ServeLocalEdit serves the built page at page for `diffora view -edit` and opens it.
+// Saves go to file in the clone at dir; rebuild builds the page again after each save.
+func ServeLocalEdit(dir, file, head, page string, ref prurl.Ref, rebuild func() error, errw io.Writer) int {
+	return serveLocal(&localEdit{dir: dir, file: file, head: head, page: page, ref: ref, rebuild: rebuild}, true, errw)
+}
+
 // serveLocal listens on a free port of 127.0.0.1, says where, opens the page if
 // asked, and serves until the process is stopped.
 func serveLocal(l *localEdit, open bool, errw io.Writer) int {
@@ -136,7 +142,7 @@ func serveLocal(l *localEdit, open bool, errw io.Writer) int {
 	}
 	fmt.Fprintf(errw, "diffora: the page is editable at %s\ndiffora: saves go to %s (%s). Press Ctrl-C to stop\n", url, l.file, where)
 	if open {
-		if err := openFile(url); err != nil {
+		if err := OpenFile(url); err != nil {
 			fmt.Fprintf(errw, "diffora: could not open the page: %v (open %s yourself)\n", err, url)
 		}
 	}
@@ -147,7 +153,7 @@ func serveLocal(l *localEdit, open bool, errw io.Writer) int {
 	return 0
 }
 
-func openFile(path string) error {
+func OpenFile(path string) error {
 	switch runtime.GOOS {
 	case "darwin":
 		return exec.Command("open", path).Start()

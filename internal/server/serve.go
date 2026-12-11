@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"bytes"
@@ -852,7 +852,7 @@ func serveBuild(view func(args []string, out, errw io.Writer) int, cache string,
 // runServe starts the web server: the home page plus a map page at every
 // GitHub pull request address. view is the `diffora view` command, passed in so
 // the server does not depend on the command code.
-func runServe(args []string, out, errw io.Writer, view func(args []string, out, errw io.Writer) int) int {
+func RunServe(args []string, out, errw io.Writer, view func(args []string, out, errw io.Writer) int) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	addr := fs.String("addr", "127.0.0.1:8080", "address to listen on (local only by default: opening a PR runs your gh login and your LLM)")

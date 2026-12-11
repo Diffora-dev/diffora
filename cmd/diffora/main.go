@@ -34,6 +34,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/prcheck/filegraph"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/prcheck/trace"
+	"github.com/Diffora-dev/diffora/internal/server"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/pkg/page"
@@ -58,7 +59,7 @@ func run(args []string, out, errw io.Writer) int {
 		case "view":
 			return runView(args[1:], out, errw)
 		case "serve":
-			return runServe(args[1:], out, errw, runView)
+			return server.RunServe(args[1:], out, errw, runView)
 		case "stats":
 			return runStats(args[1:], out, errw)
 		case "verify":
@@ -230,12 +231,12 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 	useCache := cmd == "map" && parsers.New != nil
 	if useCache {
 		var kok bool
-		if key, kok = prCacheKey(dir, *f.base, *f.head, *f.stationsRev, src, *f.noTrace); !kok {
+		if key, kok = server.PRCacheKey(dir, *f.base, *f.head, *f.stationsRev, src, *f.noTrace); !kok {
 			useCache = false
 		}
 	}
 	if useCache && !*f.rescan {
-		if saved, ok := loadPRCache(dir, key); ok {
+		if saved, ok := server.LoadPRCache(dir, key); ok {
 			saved.Base, saved.Head = *f.base, *f.head
 			fmt.Fprintf(errw, "diffora: scan: saved result for this PR (.diffora/cache/%s.json); use -rescan to scan again\n", key)
 			return saved, 0, true
@@ -243,7 +244,7 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 	}
 	enrichReport(&rep, f, res, errw)
 	if useCache && rep.Verified && rep.Diffs != nil {
-		savePRCache(dir, key, rep)
+		server.SavePRCache(dir, key, rep)
 	}
 	return rep, 0, true
 }
@@ -797,7 +798,7 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 	}
 	fmt.Fprintf(out, "wrote %s (%d files changed, %d stations touched)\n", *outFile, rep.Total, len(rep.Lit()))
 	if *open {
-		if err := openFile(*outFile); err != nil {
+		if err := server.OpenFile(*outFile); err != nil {
 			fmt.Fprintf(errw, "diffora: could not open the page: %v (open %s yourself)\n", err, *outFile)
 		}
 	}
