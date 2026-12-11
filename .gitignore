@@ -24,3 +24,6 @@ web/node_modules/
 
 # Local Conductor workspace settings
 .conductor/
+
+# Superboard
+.planning/
