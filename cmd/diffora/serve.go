@@ -779,7 +779,7 @@ func ghErr(err error) error {
 	return err
 }
 
-// lineSteps passes runView's "diffora: ..." lines to the page as progress and
+// lineSteps passes `diffora view`'s "diffora: ..." lines to the page as progress and
 // remembers the last one, which is the reason when a build fails.
 type lineSteps struct {
 	mu   sync.Mutex
@@ -816,7 +816,7 @@ func (l *lineSteps) Write(p []byte) (int, error) {
 }
 
 // serveBuild clones the repo once (kept in the cache), then runs `diffora view`.
-func serveBuild(cache string, passthrough []string, lock func(prurl.Ref) *sync.Mutex, lg *slog.Logger) func(prurl.Ref, string, func(string)) error {
+func serveBuild(view func(args []string, out, errw io.Writer) int, cache string, passthrough []string, lock func(prurl.Ref) *sync.Mutex, lg *slog.Logger) func(prurl.Ref, string, func(string)) error {
 	return func(ref prurl.Ref, out string, step func(string)) error {
 		dir := repoDir(cache, ref)
 		mu := lock(ref)
@@ -838,7 +838,7 @@ func serveBuild(cache string, passthrough []string, lock func(prurl.Ref) *sync.M
 		}
 		w := &lineSteps{step: step, log: lg, pr: ref.Key()}
 		args := append([]string{ref.GitHubURL(), "-C", dir, "-out", out}, passthrough...)
-		if code := runView(args, io.Discard, w); code != 0 {
+		if code := view(args, io.Discard, w); code != 0 {
 			msg := w.last
 			if msg == "" {
 				msg = fmt.Sprintf("diffora view stopped (exit %d)", code)
@@ -850,8 +850,9 @@ func serveBuild(cache string, passthrough []string, lock func(prurl.Ref) *sync.M
 }
 
 // runServe starts the web server: the home page plus a map page at every
-// GitHub pull request address.
-func runServe(args []string, out, errw io.Writer) int {
+// GitHub pull request address. view is the `diffora view` command, passed in so
+// the server does not depend on the command code.
+func runServe(args []string, out, errw io.Writer, view func(args []string, out, errw io.Writer) int) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	addr := fs.String("addr", "127.0.0.1:8080", "address to listen on (local only by default: opening a PR runs your gh login and your LLM)")
@@ -916,7 +917,7 @@ func runServe(args []string, out, errw io.Writer) int {
 	s := newServer(dir)
 	s.log = lg
 	s.check = githubCheck
-	s.build = serveBuild(dir, pass, s.repoLock, lg)
+	s.build = serveBuild(view, dir, pass, s.repoLock, lg)
 	if b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin); err != nil {
 		lg.Warn("the PR chat is off", "reason", err.Error())
 	} else if c, ok := b.(draft.Completer); ok {
