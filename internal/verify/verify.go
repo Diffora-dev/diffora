@@ -7,7 +7,7 @@ import (
 
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
 	"github.com/Diffora-dev/diffora/internal/scan"
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 // Status is how well the code backs one line of the station file.

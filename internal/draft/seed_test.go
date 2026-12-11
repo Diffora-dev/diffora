@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/internal/verify"
-	"github.com/Diffora-dev/diffora/pkg/stations"
 )
 
 const seedYAML = `stations:

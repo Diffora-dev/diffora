@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/Diffora-dev/diffora/internal/glob"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
+	"github.com/Diffora-dev/diffora/internal/stationfile/glob"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/pkg/repo"
-	"github.com/Diffora-dev/diffora/pkg/stations"
 )
 
 // Station is one station and the changed files it owns.

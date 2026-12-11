@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 // Dir is the folder, relative to the repo root.

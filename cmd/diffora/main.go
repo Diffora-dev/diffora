@@ -30,19 +30,15 @@ import (
 	"github.com/Diffora-dev/diffora/internal/metrics"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/scan"
+	"github.com/Diffora-dev/diffora/internal/stationfile"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/internal/story"
 	"github.com/Diffora-dev/diffora/internal/tour"
 	"github.com/Diffora-dev/diffora/internal/trace"
 	"github.com/Diffora-dev/diffora/pkg/match"
 	"github.com/Diffora-dev/diffora/pkg/page"
 	"github.com/Diffora-dev/diffora/pkg/repo"
-	"github.com/Diffora-dev/diffora/pkg/stations"
 )
-
-const defaultFile = ".diffora/stations.yaml"
-
-// perCodeLimit caps how many problems of one code are printed.
-const perCodeLimit = 20
 
 // repairs is how many times init asks the model to fix its own draft.
 const repairs = 2
@@ -82,7 +78,7 @@ func runCheck(args []string, out, errw io.Writer) int {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	dir := fs.String("C", ".", "repo directory")
-	file := fs.String("file", defaultFile, "station file, relative to -C")
+	file := fs.String("file", stationfile.DefaultFile, "station file, relative to -C")
 	sha := fs.String("sha", "HEAD", "commit whose files are checked; when set, the station file is read from that commit too")
 	filesFrom := fs.String("files-from", "", "read the repo file list from this text file (one path per line) instead of git")
 	if err := fs.Parse(args); err != nil {
@@ -119,7 +115,7 @@ func runCheck(args []string, out, errw io.Writer) int {
 	}
 
 	res := stations.Check(string(src), files)
-	report(out, *file, res)
+	stationfile.Report(out, *file, res)
 	if res.Errors() > 0 {
 		return 1
 	}
@@ -143,7 +139,7 @@ type matchFlags struct {
 func addMatchFlags(fs *flag.FlagSet) matchFlags {
 	return matchFlags{
 		dir:         fs.String("C", ".", "repo directory"),
-		file:        fs.String("file", defaultFile, "station file, relative to -C"),
+		file:        fs.String("file", stationfile.DefaultFile, "station file, relative to -C"),
 		base:        fs.String("base", "", "the branch or commit the PR merges into (required)"),
 		head:        fs.String("head", "HEAD", "the PR's last commit"),
 		stationsRev: fs.String("stations-rev", "", "commit to read the station file and file list from (default: -head)"),
@@ -534,7 +530,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	dir := fs.String("C", ".", "repo directory")
-	outFile := fs.String("out", defaultFile, "where to write the station file, relative to -C")
+	outFile := fs.String("out", stationfile.DefaultFile, "where to write the station file, relative to -C")
 	force := fs.Bool("force", false, "overwrite an existing station file")
 	backend := fs.String("backend", "auto", "auto, claude or api")
 	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+draft.DefaultModel+")")
@@ -660,7 +656,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	}
 	fmt.Fprintf(out, "Wrote %s: %d stations, %d edges (drafted with %s, %d repair rounds)\n",
 		written, len(r.Stations), len(r.Edges), b.Name(), outcome.Rounds)
-	report(out, written, r)
+	stationfile.Report(out, written, r)
 	if logPath != "" {
 		fmt.Fprintf(out, "Run log: %s\n", logPath)
 	}
@@ -770,33 +766,6 @@ func readList(path string) ([]string, error) {
 		}
 	}
 	return files, sc.Err()
-}
-
-func report(w io.Writer, name string, r stations.Result) {
-	fmt.Fprintf(w, "%s: %d errors, %d warnings, %d TODO(confirm)\n", name, r.Errors(), r.Warnings(), r.TodoCount)
-	shown := map[string]int{}
-	hidden := map[string]int{}
-	var order []string
-	for _, p := range r.Problems {
-		if shown[p.Code] == 0 && hidden[p.Code] == 0 {
-			order = append(order, p.Code)
-		}
-		if shown[p.Code] >= perCodeLimit {
-			hidden[p.Code]++
-			continue
-		}
-		shown[p.Code]++
-		loc := "       "
-		if p.Line > 0 {
-			loc = fmt.Sprintf("line %-3d", p.Line)
-		}
-		fmt.Fprintf(w, "%-7s %s %-20s %s\n", p.Level, loc, p.Code, p.Msg)
-	}
-	for _, code := range order {
-		if n := hidden[code]; n > 0 {
-			fmt.Fprintf(w, "        ...and %d more %s\n", n, code)
-		}
-	}
 }
 
 // ---- map ----
@@ -964,7 +933,7 @@ func runStats(args []string, out, errw io.Writer) int {
 	fs := flag.NewFlagSet("stats", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	dir := fs.String("C", ".", "repo directory")
-	file := fs.String("file", defaultFile, "station file, relative to -C")
+	file := fs.String("file", stationfile.DefaultFile, "station file, relative to -C")
 	asJSON := fs.Bool("json", false, "print the stats as JSON")
 	if err := fs.Parse(args); err != nil {
 		return 2

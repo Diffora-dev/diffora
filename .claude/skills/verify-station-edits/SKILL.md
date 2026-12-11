@@ -1,6 +1,6 @@
 ---
 name: verify-station-edits
-description: Check that an edit saved to .diffora/stations.yaml from the map page (Give an owner…, moving a file's claim, renaming, regrouping, adding/removing/relabelling lines) changes the station of exactly the files the author chose and no other. Use before merging any change to pkg/stationedit, the station checker (pkg/stations/check.go), glob matching (internal/glob), file placement (pkg/match Match) or the save path (cmd/diffora/stationsave.go).
+description: Check that an edit saved to .diffora/stations.yaml from the map page (Give an owner…, moving a file's claim, renaming, regrouping, adding/removing/relabelling lines) changes the station of exactly the files the author chose and no other. Use before merging any change to pkg/stationedit, the station checker (internal/stationfile/stations/check.go), glob matching (internal/stationfile/glob), file placement (pkg/match Match) or the save path (cmd/diffora/stationsave.go).
 ---
 
 # Verify station-file edits keep ownership
@@ -62,14 +62,14 @@ A mutation that makes `Apply` return an error (for example, the field splitter i
 | Check | Covers |
 | --- | --- |
 | `FuzzSavedEditKeepsOwnership` | `pkg/stationedit/stationedit.go`: `Apply`, `fields`, `get`, `unquote`, `stationAt`, `setStationField`, `setEdgeLabel`, `removeEdge`, `addEdge`, `moveFile`, `claimFiles`, `OKClaimPath`, `dropItem`, `quote` |
-| (as the save gate) | `pkg/stations/check.go` `Check` (in particular `double-claimed-file` and the other error codes), `internal/yamlsubset` |
-| (as the oracle) | `pkg/match/match.go` `Match`, `internal/glob/glob.go` `Compile`/`Match` |
+| (as the save gate) | `internal/stationfile/stations/check.go` `Check` (in particular `double-claimed-file` and the other error codes), `internal/stationfile/yamlsubset` |
+| (as the oracle) | `pkg/match/match.go` `Match`, `internal/stationfile/glob/glob.go` `Compile`/`Match` |
 | (reproduced, not called) | `cmd/diffora/stationsave.go` `editStationFile`: Apply → Check → write only with no errors |
 
 **Sync commit: `3b578f88cc5dd21e622058c5c0545380a15af8c8`.** At this commit the test was confirmed to describe the code above. To see whether it needs another look:
 
 ```bash
-git log --oneline 3b578f88cc5dd21e622058c5c0545380a15af8c8..HEAD -- pkg/stationedit pkg/stations/check.go pkg/match/match.go internal/glob cmd/diffora/stationsave.go internal/yamlsubset
+git log --oneline 3b578f88cc5dd21e622058c5c0545380a15af8c8..HEAD -- pkg/stationedit internal/stationfile/stations/check.go pkg/match/match.go internal/stationfile/glob cmd/diffora/stationsave.go internal/stationfile/yamlsubset
 ```
 
 If that lists commits, read their diffs against the "How it is checked" and "Reading a failure" sections: new edit kinds, a changed order in `Apply`, new checker errors, or changed placement rules need the generator or `expected` updated. Move the sync commit forward, in this file, only after you have confirmed the test describes the code at the new commit and the 60 s run passes.

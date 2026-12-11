@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/pkg/match"
 	"github.com/Diffora-dev/diffora/pkg/prurl"
 	"github.com/Diffora-dev/diffora/pkg/repo"
@@ -88,7 +89,7 @@ func runView(args []string, out, errw io.Writer) int {
 	dir := fs.String("C", ".", "a clone of the repository the PR belongs to")
 	remote := fs.String("remote", "origin", "the git remote that has the PR")
 	outFile := fs.String("out", "", "where to write the page (default diffora-pr-<number>.html)")
-	file := fs.String("file", defaultFile, "station file, relative to -C")
+	file := fs.String("file", stationfile.DefaultFile, "station file, relative to -C")
 	stationsRev := fs.String("stations-rev", "", "commit to read the station file and file list from (default: the PR's head)")
 	open := fs.Bool("open", false, "open the page in the default browser")
 	noStories := fs.Bool("no-stories", false, "do not ask an LLM to write the review route")

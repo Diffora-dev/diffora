@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 const draft = `stations:

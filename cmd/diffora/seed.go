@@ -9,7 +9,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/scan"
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 // seedFromCode completes a clean draft with what the code shows: the

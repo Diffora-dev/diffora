@@ -5,7 +5,7 @@ import (
 
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
 	"github.com/Diffora-dev/diffora/internal/scan"
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 func site(f string, l int) []symbols.Site { return []symbols.Site{{File: f, Line: l, Callee: "x"}} }

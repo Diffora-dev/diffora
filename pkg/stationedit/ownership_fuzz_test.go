@@ -19,11 +19,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/glob"
+	"github.com/Diffora-dev/diffora/internal/stationfile/glob"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/pkg/match"
 	"github.com/Diffora-dev/diffora/pkg/repo"
 	"github.com/Diffora-dev/diffora/pkg/stationedit"
-	"github.com/Diffora-dev/diffora/pkg/stations"
 )
 
 // The repo every generated station file is checked against.

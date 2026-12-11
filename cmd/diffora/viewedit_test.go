@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/pkg/prurl"
 )
 
@@ -50,7 +51,7 @@ func newLocalEdit(t *testing.T, dir string, rebuild func() error) (*localEdit, *
 	t.Helper()
 	page := filepath.Join(t.TempDir(), "pr.html")
 	os.WriteFile(page, []byte(`<html>page</html>`), 0o644)
-	l := &localEdit{dir: dir, file: defaultFile, head: "refs/diffora/pr/7/head", page: page, ref: prurl.Ref{Owner: "o", Repo: "r", Number: 7}, rebuild: rebuild}
+	l := &localEdit{dir: dir, file: stationfile.DefaultFile, head: "refs/diffora/pr/7/head", page: page, ref: prurl.Ref{Owner: "o", Repo: "r", Number: 7}, rebuild: rebuild}
 	ts := httptest.NewServer(l.handler())
 	t.Cleanup(ts.Close)
 	return l, ts

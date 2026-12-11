@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 func TestNormalizeQuotesCommasAndColons(t *testing.T) {

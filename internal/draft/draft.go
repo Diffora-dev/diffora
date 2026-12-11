@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/Diffora-dev/diffora/internal/prompts"
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 // Prompt is the drafting prompt.
