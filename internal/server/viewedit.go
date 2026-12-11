@@ -153,6 +153,7 @@ func serveLocal(l *localEdit, open bool, errw io.Writer) int {
 	return 0
 }
 
+// OpenFile opens path with the system's default app.
 func OpenFile(path string) error {
 	switch runtime.GOOS {
 	case "darwin":

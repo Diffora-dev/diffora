@@ -849,7 +849,7 @@ func serveBuild(view func(args []string, out, errw io.Writer) int, cache string,
 	}
 }
 
-// runServe starts the web server: the home page plus a map page at every
+// RunServe starts the web server: the home page plus a map page at every
 // GitHub pull request address. view is the `diffora view` command, passed in so
 // the server does not depend on the command code.
 func RunServe(args []string, out, errw io.Writer, view func(args []string, out, errw io.Writer) int) int {

@@ -89,9 +89,9 @@ one folder. Put new code in the folder of the station it belongs to.
 | Code parsers | `internal/parsers` | One parser per language, and import resolution. |
 | Git and GitHub access | `internal/gitaccess` | Every call to git and the `gh` tool, and pull request links. |
 
-Diffora has no public Go packages. Everything is under `internal/`, so it can
-change at any time. What we keep stable is the command line and the station
-file format.
+Diffora's supported interface is the command line and the station file
+format. Go packages outside `internal/` (`web/page`, `docs` and `docs/mdhtml`)
+are not a supported API and can change at any time.
 
 The one third-party Go dependency is `go-tree-sitter`; everything else is the
 standard library. Please open an issue before adding another.
@@ -137,7 +137,7 @@ Steps, using a language `foo`:
    `LoadWorkspace` (`internal/parsers/symbols/workspace.go`).
 6. **Comments.** `internal/prcheck/trace/trivial.go` skips changed lines that carry no
    code. Check that it reads your language's comments correctly.
-7. **Cache.** Bump `prCacheVersion` in `internal/server/prcache.go`, so saved results
+7. **Cache.** Bump `prCacheVersion` in `internal/prcheck/cache.go`, so saved results
    without your language are rebuilt.
 8. **Tests.** Parser tests beside the parser (see
    `internal/parsers/javasrc/javasrc_test.go`), resolver tests in
