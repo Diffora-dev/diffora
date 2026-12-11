@@ -189,13 +189,15 @@ nav.top{height:60px;border-bottom:1px solid var(--g200);display:flex;align-items
 .raw:hover{text-decoration:none;color:var(--g800);background:var(--g50)}
 .wrap{flex:1;display:grid;grid-template-columns:240px minmax(0,1fr) 200px;gap:40px;max-width:1280px;width:100%;margin:0 auto;padding:0 32px}
 aside{position:sticky;top:60px;align-self:start;max-height:calc(100vh - 60px);overflow:auto;padding:28px 0}
-.grp{margin-bottom:22px}
+.grp{margin-bottom:24px}
 .gl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--g500);margin-bottom:6px}
-.side a{display:block;font-size:13px;color:var(--g600);padding:6px 10px;margin-left:-10px;border-radius:8px}
-.side a:hover{background:var(--g50);color:var(--g800);text-decoration:none}
-.side a.on{background:var(--purple-light);color:var(--purple);font-weight:600}
-.toc a{display:block;font-size:12px;line-height:18px;color:var(--g500);padding:4px 0}
+.side .gl{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--g800);margin-bottom:8px}
+.side a{display:block;font-size:14px;line-height:20px;color:var(--g600);padding:6px 12px;border-left:2px solid var(--g200)}
+.side a:hover{color:var(--g800);border-left-color:var(--g500);text-decoration:none}
+.side a.on{background:var(--purple-light);color:var(--purple);font-weight:600;border-left-color:var(--purple);border-radius:0 8px 8px 0}
+.toc a{display:block;font-size:12px;line-height:18px;color:var(--g500);padding:4px 0 4px 12px;border-left:2px solid var(--g200)}
 .toc a:hover{color:var(--g800);text-decoration:none}
+.toc a.on{color:var(--purple);font-weight:600;border-left-color:var(--purple)}
 main{padding:40px 0 64px;min-width:0;max-width:760px}
 main h1{font-size:34px;line-height:42px;letter-spacing:-.01em;font-weight:600;margin:0 0 20px}
 main h2{font-size:22px;line-height:30px;font-weight:600;margin:40px 0 12px;padding-top:8px;scroll-margin-top:80px}
@@ -212,14 +214,18 @@ th{text-align:left;background:var(--g50);font-weight:600;color:var(--g800)}
 th,td{padding:9px 12px;border-bottom:1px solid var(--g100);vertical-align:top;line-height:20px}
 tr:last-child td{border-bottom:0}td{color:var(--g700)}
 blockquote{margin:0 0 16px;padding:2px 16px;border-left:3px solid var(--purple);background:var(--g50)}
-.pns{display:flex;justify-content:space-between;gap:16px;margin-top:48px}
-.pn{flex:1;max-width:48%;border:1px solid var(--g200);border-radius:10px;padding:12px 16px;font-size:14px;font-weight:600;color:var(--g800)}
-.pn span{display:block;font-size:11px;font-weight:500;color:var(--g500);margin-bottom:2px}
-.pn.nx{text-align:right;margin-left:auto}.pn:hover{background:var(--g50);text-decoration:none}
+.pns{display:flex;justify-content:space-between;gap:16px;margin-top:48px;padding-top:24px;border-top:1px solid var(--g200)}
+.pn{display:flex;flex-direction:column;gap:2px;min-width:200px;max-width:48%;padding:10px 16px;border:1px solid var(--g200);border-radius:10px;background:var(--white);box-shadow:0 1px 2px rgba(26,26,31,.04);font-size:14px;line-height:20px;font-weight:600;color:var(--g800);transition:border-color .15s,box-shadow .15s,transform .15s}
+.pn span{font-size:10px;line-height:14px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--g500);transition:color .15s}
+.pn span::before{content:"← "}
+.pn.nx{margin-left:auto;align-items:flex-end;text-align:right}.pn.nx span::before{content:none}.pn.nx span::after{content:" →"}
+.pn:hover{border-color:var(--purple);box-shadow:0 6px 20px rgba(91,91,214,.14);transform:translateY(-1px);color:var(--purple);text-decoration:none}
+.pn:hover span{color:var(--purple)}
+.pn:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
 footer{border-top:1px solid var(--g200);height:56px;padding:0 32px;display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--g500)}
 footer a{color:var(--g600)}
 @media(max-width:1020px){.wrap{grid-template-columns:200px minmax(0,1fr);gap:28px}.toc{display:none}}
-@media(max-width:720px){nav.top{padding:0 16px}.crumb{display:none}.wrap{display:block;padding:0 16px}aside{position:static;max-height:none;padding:16px 0 0;border-bottom:1px solid var(--g200)}.grp{margin-bottom:12px}main h1{font-size:28px;line-height:36px}footer{padding:0 16px}}
+@media(max-width:720px){nav.top{padding:0 16px}.crumb{display:none}.wrap{display:block;padding:0 16px}aside{position:static;max-height:none;padding:16px 0 0;border-bottom:1px solid var(--g200)}.grp{margin-bottom:12px}main h1{font-size:28px;line-height:36px}.pns{flex-direction:column}.pns>span:empty{display:none}.pn{max-width:none}footer{padding:0 16px}}
 </style>
 </head>
 <body>
@@ -239,6 +245,23 @@ __BODY__
   <aside class="toc"><div class="gl">On this page</div>__TOC__</aside>
 </div>
 <footer><span>Diffora documentation</span><span><a href="/llms.txt">llms.txt</a> · <a href="/llms-full.txt">llms-full.txt</a></span></footer>
+<script>
+// highlight the "On this page" link for the section being read
+(function(){
+  var links=[].slice.call(document.querySelectorAll('.toc a'));
+  if(!links.length)return;
+  var heads=links.map(function(a){return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)))});
+  function update(){
+    var i=0;
+    heads.forEach(function(h,j){if(h&&h.getBoundingClientRect().top<=100)i=j});
+    // the last sections may be too short to reach the top
+    if(innerHeight+scrollY>=document.documentElement.scrollHeight-2)i=heads.length-1;
+    links.forEach(function(a,j){a.classList.toggle('on',j===i)});
+  }
+  addEventListener('scroll',update,{passive:true});
+  update();
+})();
+</script>
 </body>
 </html>
 `
