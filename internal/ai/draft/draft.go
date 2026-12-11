@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Diffora-dev/diffora/internal/prompts"
+	"github.com/Diffora-dev/diffora/internal/ai/prompts"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 

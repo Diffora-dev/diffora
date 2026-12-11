@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/Diffora-dev/diffora/internal/ask"
+	"github.com/Diffora-dev/diffora/internal/ai/ask"
 	"io"
 	"log/slog"
 	"net/http"
