@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 	"github.com/Diffora-dev/diffora/pkg/stationedit"
 )
 

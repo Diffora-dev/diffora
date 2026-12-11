@@ -7,16 +7,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/pkg/prurl"
+	"github.com/Diffora-dev/diffora/internal/gitaccess"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 )
 
 // fakeGH stands in for gh: it answers the list endpoints and records the posts.
 func fakeGH(t *testing.T) (posts *[]string) {
 	t.Helper()
-	oldRun, oldIn := ghRun, ghRunIn
-	t.Cleanup(func() { ghRun, ghRunIn = oldRun, oldIn })
+	oldRun, oldIn := gitaccess.GHRun, gitaccess.GHRunIn
+	t.Cleanup(func() { gitaccess.GHRun, gitaccess.GHRunIn = oldRun, oldIn })
 	posts = &[]string{}
-	ghRun = func(_ string, args ...string) ([]byte, error) {
+	gitaccess.GHRun = func(_ string, args ...string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		switch {
 		case strings.HasPrefix(joined, "api user"):
@@ -33,7 +34,7 @@ func fakeGH(t *testing.T) (posts *[]string) {
 		t.Fatalf("unexpected gh call: %s", joined)
 		return nil, nil
 	}
-	ghRunIn = func(stdin []byte, args ...string) ([]byte, error) {
+	gitaccess.GHRunIn = func(stdin []byte, args ...string) ([]byte, error) {
 		*posts = append(*posts, strings.Join(args, " ")+" <- "+string(stdin))
 		return []byte("{}"), nil
 	}
@@ -140,9 +141,9 @@ func TestMultiLineCommentGoesToGitHubWithItsRange(t *testing.T) {
 }
 
 func TestMultiLineCommentsAreRead(t *testing.T) {
-	oldRun := ghRun
-	t.Cleanup(func() { ghRun = oldRun })
-	ghRun = func(_ string, args ...string) ([]byte, error) {
+	oldRun := gitaccess.GHRun
+	t.Cleanup(func() { gitaccess.GHRun = oldRun })
+	gitaccess.GHRun = func(_ string, args ...string) ([]byte, error) {
 		j := strings.Join(args, " ")
 		if strings.Contains(j, "/pulls/7/comments") {
 			return []byte(`{"id":10,"user":"bob","body":"x","created_at":"2026-01-01T12:00:00Z","path":"a.py","line":25,"start_line":22,"side":"RIGHT"}` + "\n" +

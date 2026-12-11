@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/pkg/prurl"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 )
 
 func postJSON(t *testing.T, url, origin, body string) (int, string) {

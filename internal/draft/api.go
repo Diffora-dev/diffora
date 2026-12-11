@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Diffora-dev/diffora/pkg/repo"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 )
 
 // DefaultModel is used when no model is given.

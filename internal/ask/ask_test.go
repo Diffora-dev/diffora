@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/Diffora-dev/diffora/internal/draft"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/pkg/match"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 type fake struct{ got, reply string }

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/story"
 	"github.com/Diffora-dev/diffora/pkg/match"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 func rep() match.Report {

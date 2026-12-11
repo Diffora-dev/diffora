@@ -1,40 +1,21 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/pkg/match"
-	"github.com/Diffora-dev/diffora/pkg/prurl"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
-
-// ghRun runs the GitHub CLI in dir. A variable so tests can stand in for it.
-var ghRun = func(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("gh", args...)
-	cmd.Dir = dir
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		var nf *exec.Error
-		if errors.As(err, &nf) {
-			return nil, errors.New("the GitHub CLI (gh) is not installed; install it from https://cli.github.com and run `gh auth login`")
-		}
-		return nil, fmt.Errorf("gh %s: %s", strings.Join(args, " "), strings.TrimSpace(stderr.String()))
-	}
-	return out, nil
-}
 
 // hasStationFile reports whether a station file is available for the PR: at rev
 // (when the PR or -stations-rev has one) or, as `map` itself allows, on disk.
@@ -112,7 +93,7 @@ func runView(args []string, out, errw io.Writer) int {
 	}
 
 	ghArgs := []string{"pr", "view", spec, "--json", "number,title,url,baseRefName,headRefName"}
-	raw, err := ghRun(*dir, ghArgs...)
+	raw, err := gitaccess.GHRun(*dir, ghArgs...)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: %v\n", err)
 		return 2
@@ -204,7 +185,7 @@ func runView(args []string, out, errw io.Writer) int {
 // trunk, and up through the PRs that target its head. It returns nil when the PR
 // stands alone or when gh cannot list the PRs (the stack is a nicety).
 func readStack(dir string, number int, title, base, head string) (stack []match.StackPR, trunk string) {
-	raw, err := ghRun(dir, "pr", "list", "--state", "all", "--limit", "200", "--json", "number,title,state,baseRefName,headRefName")
+	raw, err := gitaccess.GHRun(dir, "pr", "list", "--state", "all", "--limit", "200", "--json", "number,title,state,baseRefName,headRefName")
 	if err != nil {
 		return nil, ""
 	}

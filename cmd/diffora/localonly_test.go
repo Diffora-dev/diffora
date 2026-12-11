@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
-	"github.com/Diffora-dev/diffora/pkg/prurl"
 )
 
 // send makes a request to ts as a browser would after DNS rebinding: Host and

@@ -24,6 +24,9 @@ import (
 	"github.com/Diffora-dev/diffora/internal/ask"
 	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/filegraph"
+	"github.com/Diffora-dev/diffora/internal/gitaccess"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/home"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/scan"
@@ -33,8 +36,6 @@ import (
 	"github.com/Diffora-dev/diffora/internal/tour"
 	"github.com/Diffora-dev/diffora/pkg/match"
 	"github.com/Diffora-dev/diffora/pkg/page"
-	"github.com/Diffora-dev/diffora/pkg/prurl"
-	"github.com/Diffora-dev/diffora/pkg/repo"
 )
 
 // errPRNotFound means GitHub has no such public pull request. A private
@@ -756,14 +757,14 @@ func (s *server) run(ref prurl.Ref, k string, j *job) {
 // githubCheck asks GitHub, as the signed-in gh user, whether the PR is in a
 // public repository.
 func githubCheck(ref prurl.Ref) error {
-	raw, err := ghRun(".", "api", fmt.Sprintf("repos/%s/%s", ref.Owner, ref.Repo), "--jq", ".private")
+	raw, err := gitaccess.GHRun(".", "api", fmt.Sprintf("repos/%s/%s", ref.Owner, ref.Repo), "--jq", ".private")
 	if err != nil {
 		return ghErr(err)
 	}
 	if strings.TrimSpace(string(raw)) != "false" {
 		return errPRNotFound
 	}
-	if _, err := ghRun(".", "api", fmt.Sprintf("repos/%s/%s/pulls/%d", ref.Owner, ref.Repo, ref.Number), "--jq", ".number"); err != nil {
+	if _, err := gitaccess.GHRun(".", "api", fmt.Sprintf("repos/%s/%s/pulls/%d", ref.Owner, ref.Repo, ref.Number), "--jq", ".number"); err != nil {
 		return ghErr(err)
 	}
 	return nil
