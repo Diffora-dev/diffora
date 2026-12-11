@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/parsers"
+	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"testing"
 
@@ -627,5 +629,60 @@ func TestPickReviewer(t *testing.T) {
 	}
 	if _, _, err := pickReviewer("bogus", drafter, "", "codex", ok); err == nil {
 		t.Error("unknown name should fail")
+	}
+}
+
+func TestMapScansOncePerPRAndRescanForces(t *testing.T) {
+	old := parsers.New
+	parsers.New = func() lang.Parser { return fakeTS{} }
+	defer func() { parsers.New = old }()
+
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, "src/payments/refund.ts", "x")
+	write(t, dir, "src/ledger/book.ts", "x")
+	write(t, dir, ".diffora/stations.yaml", `stations:
+  - {id: payments, name: Payments, files: ["src/payments/**"]}
+  - {id: ledger, name: Ledger, files: ["src/ledger/**"]}
+edges:
+  - {from: payments, to: ledger}
+hide: [".diffora/**"]
+`)
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "base")
+	gitIn(t, dir, "checkout", "-q", "-b", "pr")
+	write(t, dir, "src/payments/refund.ts", "changed")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "pr")
+
+	target := filepath.Join(t.TempDir(), "pr.html")
+	args := []string{"map", "-C", dir, "-base", "main", "-no-stories", "-out", target}
+	var out, errw bytes.Buffer
+	if code := run(args, &out, &errw); code != 0 || strings.Contains(errw.String(), "saved result") {
+		t.Fatalf("first run: exit %d %q", code, errw.String())
+	}
+	first, _ := os.ReadFile(target)
+	if !strings.Contains(string(first), `"beforeKnown":true`) {
+		t.Errorf("the base commit was not scanned: %q", errw.String())
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, ".diffora", "cache", "*.json")); len(m) != 1 {
+		t.Fatalf("cache files = %v", m)
+	}
+	// Second run: no scan. A parser that fails proves it is not used.
+	parsers.New = func() lang.Parser { t.Error("the second run must not scan"); return fakeTS{} }
+	errw.Reset()
+	if code := run(args, &out, &errw); code != 0 || !strings.Contains(errw.String(), "saved result") {
+		t.Fatalf("second run: exit %d %q", code, errw.String())
+	}
+	second, _ := os.ReadFile(target)
+	if !strings.Contains(string(second), `"beforeKnown":true`) {
+		t.Error("the saved result lost the Before data")
+	}
+	// -rescan scans again.
+	scans := 0
+	parsers.New = func() lang.Parser { scans++; return fakeTS{} }
+	errw.Reset()
+	if code := run(append(args, "-rescan"), &out, &errw); code != 0 || scans == 0 || strings.Contains(errw.String(), "saved result") {
+		t.Fatalf("rescan: exit %d scans=%d %q", code, scans, errw.String())
 	}
 }

@@ -19,7 +19,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -59,7 +58,7 @@ func run(args []string, out, errw io.Writer) int {
 		case "view":
 			return runView(args[1:], out, errw)
 		case "serve":
-			return runServe(args[1:], out, errw)
+			return runServe(args[1:], out, errw, runView)
 		case "stats":
 			return runStats(args[1:], out, errw)
 		case "verify":
@@ -887,17 +886,6 @@ func addStories(rep *match.Report, dir, backend, model, claudeBin string, errw i
 		fmt.Fprintf(errw, "diffora: review route: %d steps (from .diffora/stories)\n", len(rep.Stories))
 	} else {
 		fmt.Fprintf(errw, "diffora: review route: %d steps written by %s in %s\n", len(rep.Stories), c.Name(), time.Since(began).Round(time.Second))
-	}
-}
-
-func openFile(path string) error {
-	switch runtime.GOOS {
-	case "darwin":
-		return exec.Command("open", path).Start()
-	case "windows":
-		return exec.Command("cmd", "/c", "start", "", path).Start()
-	default:
-		return exec.Command("xdg-open", path).Start()
 	}
 }
 
