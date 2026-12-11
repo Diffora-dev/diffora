@@ -21,9 +21,12 @@ import (
 	"time"
 
 	"github.com/Diffora-dev/diffora/docs"
-	"github.com/Diffora-dev/diffora/internal/ask"
+	"github.com/Diffora-dev/diffora/internal/ai"
+	"github.com/Diffora-dev/diffora/internal/ai/ask"
+	"github.com/Diffora-dev/diffora/internal/ai/draft"
+	"github.com/Diffora-dev/diffora/internal/ai/story"
+	"github.com/Diffora-dev/diffora/internal/ai/tour"
 	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
-	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/gitaccess"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
@@ -33,8 +36,6 @@ import (
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/internal/story"
-	"github.com/Diffora-dev/diffora/internal/tour"
 	"github.com/Diffora-dev/diffora/pkg/page"
 )
 
@@ -916,7 +917,7 @@ func runServe(args []string, out, errw io.Writer) int {
 	s.log = lg
 	s.check = githubCheck
 	s.build = serveBuild(dir, pass, s.repoLock, lg)
-	if b, err := pickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin); err != nil {
+	if b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin); err != nil {
 		lg.Warn("the PR chat is off", "reason", err.Error())
 	} else if c, ok := b.(draft.Completer); ok {
 		s.ask = func(ctx context.Context, in ask.Input) (string, error) { return ask.Answer(ctx, c, in, nil) }

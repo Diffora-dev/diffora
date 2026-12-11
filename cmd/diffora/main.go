@@ -13,7 +13,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -24,19 +23,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Diffora-dev/diffora/internal/ai"
+	"github.com/Diffora-dev/diffora/internal/ai/draft"
+	"github.com/Diffora-dev/diffora/internal/ai/metrics"
+	"github.com/Diffora-dev/diffora/internal/ai/story"
+	"github.com/Diffora-dev/diffora/internal/ai/tour"
 	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
 	"github.com/Diffora-dev/diffora/internal/config"
-	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
-	"github.com/Diffora-dev/diffora/internal/metrics"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/prcheck/filegraph"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/prcheck/trace"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/internal/story"
-	"github.com/Diffora-dev/diffora/internal/tour"
 	"github.com/Diffora-dev/diffora/pkg/page"
 )
 
@@ -554,7 +554,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 		fmt.Fprintf(errw, "diffora: %s is not a git repo with at least one commit: %v\n", *dir, err)
 		return 2
 	}
-	b, err := pickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
+	b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: %v\n", err)
 		return 2
@@ -724,32 +724,6 @@ func pickReviewer(name string, drafter draft.Backend, model, codexBin string, re
 	return nil, "", fmt.Errorf("unknown review backend %q (use auto, codex, same or none)", name)
 }
 
-// pickBackend chooses how to reach an LLM. In auto mode an API key wins when
-// ANTHROPIC_API_KEY is set; otherwise the claude command is used.
-func pickBackend(name, apiKey, model, claudeBin string) (draft.Backend, error) {
-	switch name {
-	case "api":
-		if apiKey == "" {
-			return nil, errors.New("the api backend needs ANTHROPIC_API_KEY to be set")
-		}
-		return draft.API{Key: apiKey, Model: model}, nil
-	case "claude":
-		if _, err := exec.LookPath(claudeBin); err != nil {
-			return nil, fmt.Errorf("cannot find %q; install Claude Code or use -backend api", claudeBin)
-		}
-		return draft.CLI{Bin: claudeBin}, nil
-	case "auto":
-		if apiKey != "" {
-			return draft.API{Key: apiKey, Model: model}, nil
-		}
-		if _, err := exec.LookPath(claudeBin); err == nil {
-			return draft.CLI{Bin: claudeBin}, nil
-		}
-		return nil, errors.New("no way to reach an LLM: install Claude Code (the claude command) or set ANTHROPIC_API_KEY")
-	}
-	return nil, fmt.Errorf("unknown backend %q (use auto, claude or api)", name)
-}
-
 // ---- shared ----
 
 func readList(path string) ([]string, error) {
@@ -788,7 +762,7 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 		return 2
 	}
 	f.repair = func(src string, files []string, w io.Writer) (string, string, bool) {
-		b, err := pickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
+		b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
 		if err != nil {
 			fmt.Fprintf(w, "diffora: cannot fix it automatically: %v\n", err)
 			return "", "", false
@@ -891,7 +865,7 @@ func addStories(rep *match.Report, dir, backend, model, claudeBin string, errw i
 	if rep.Total == 0 || rep.Diffs == nil {
 		return
 	}
-	b, err := pickBackend(backend, os.Getenv("ANTHROPIC_API_KEY"), model, claudeBin)
+	b, err := ai.PickBackend(backend, os.Getenv("ANTHROPIC_API_KEY"), model, claudeBin)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: note: no review route (%v); using one stop per station\n", err)
 		return

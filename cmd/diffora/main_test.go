@@ -13,7 +13,8 @@ import (
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/draft"
+	"github.com/Diffora-dev/diffora/internal/ai"
+	"github.com/Diffora-dev/diffora/internal/ai/draft"
 )
 
 const stationFile = `stations:
@@ -163,24 +164,24 @@ func TestInitWithBadDraftExits1(t *testing.T) {
 
 func TestPickBackend(t *testing.T) {
 	bin := fakeClaude(t, "x")
-	if _, err := pickBackend("api", "", "", bin); err == nil {
+	if _, err := ai.PickBackend("api", "", "", bin); err == nil {
 		t.Error("api without a key should fail")
 	}
-	if _, err := pickBackend("claude", "", "", "no-such-claude-binary"); err == nil {
+	if _, err := ai.PickBackend("claude", "", "", "no-such-claude-binary"); err == nil {
 		t.Error("claude with a missing binary should fail")
 	}
-	if _, err := pickBackend("auto", "", "", "no-such-claude-binary"); err == nil || !strings.Contains(err.Error(), "ANTHROPIC_API_KEY") {
+	if _, err := ai.PickBackend("auto", "", "", "no-such-claude-binary"); err == nil || !strings.Contains(err.Error(), "ANTHROPIC_API_KEY") {
 		t.Errorf("auto with nothing available: %v", err)
 	}
-	b, err := pickBackend("auto", "sk-x", "", bin)
+	b, err := ai.PickBackend("auto", "sk-x", "", bin)
 	if err != nil || b.Name() == (draftCLIName()) {
 		t.Errorf("auto with a key should use the API: %v %v", b, err)
 	}
-	b, err = pickBackend("auto", "", "", bin)
+	b, err = ai.PickBackend("auto", "", "", bin)
 	if err != nil || b.Name() != draftCLIName() {
 		t.Errorf("auto without a key should use the CLI: %v %v", b, err)
 	}
-	if _, err := pickBackend("nope", "", "", bin); err == nil {
+	if _, err := ai.PickBackend("nope", "", "", bin); err == nil {
 		t.Error("unknown backend should fail")
 	}
 }

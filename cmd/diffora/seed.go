@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Diffora-dev/diffora/internal/ai/draft"
 	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
-	"github.com/Diffora-dev/diffora/internal/draft"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )

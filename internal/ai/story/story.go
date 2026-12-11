@@ -17,10 +17,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/draft"
+	"github.com/Diffora-dev/diffora/internal/ai/draft"
+	"github.com/Diffora-dev/diffora/internal/ai/prompts"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
-	"github.com/Diffora-dev/diffora/internal/prompts"
 )
 
 // Prompt is the instruction part of the request.
