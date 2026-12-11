@@ -12,10 +12,10 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/draft"
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/prompts"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/internal/story"
-	"github.com/Diffora-dev/diffora/pkg/match"
 )
 
 const (

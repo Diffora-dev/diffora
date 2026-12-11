@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Diffora-dev/diffora/internal/filegraph"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
+	"github.com/Diffora-dev/diffora/internal/prcheck/filegraph"
 )
 
 func newTestServer(t *testing.T) (*server, *httptest.Server) {

@@ -7,7 +7,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
-	"github.com/Diffora-dev/diffora/pkg/match"
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 )
 
 func spec(n string) []lang.Spec { return []lang.Spec{{Imported: n, Local: n}} }

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/story"
-	"github.com/Diffora-dev/diffora/pkg/match"
 )
 
 func rep() match.Report {
