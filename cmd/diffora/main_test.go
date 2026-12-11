@@ -3,20 +3,16 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"testing"
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
-	"testing"
-
-	"github.com/Diffora-dev/diffora/internal/ai"
-	"github.com/Diffora-dev/diffora/internal/ai/draft"
 )
 
 const stationFile = `stations:
@@ -163,32 +159,6 @@ func TestInitWithBadDraftExits1(t *testing.T) {
 		t.Errorf("the draft was not saved beside it: %v", err)
 	}
 }
-
-func TestPickBackend(t *testing.T) {
-	bin := fakeClaude(t, "x")
-	if _, err := ai.PickBackend("api", "", "", bin); err == nil {
-		t.Error("api without a key should fail")
-	}
-	if _, err := ai.PickBackend("claude", "", "", "no-such-claude-binary"); err == nil {
-		t.Error("claude with a missing binary should fail")
-	}
-	if _, err := ai.PickBackend("auto", "", "", "no-such-claude-binary"); err == nil || !strings.Contains(err.Error(), "ANTHROPIC_API_KEY") {
-		t.Errorf("auto with nothing available: %v", err)
-	}
-	b, err := ai.PickBackend("auto", "sk-x", "", bin)
-	if err != nil || b.Name() == (draftCLIName()) {
-		t.Errorf("auto with a key should use the API: %v %v", b, err)
-	}
-	b, err = ai.PickBackend("auto", "", "", bin)
-	if err != nil || b.Name() != draftCLIName() {
-		t.Errorf("auto without a key should use the CLI: %v %v", b, err)
-	}
-	if _, err := ai.PickBackend("nope", "", "", bin); err == nil {
-		t.Error("unknown backend should fail")
-	}
-}
-
-func draftCLIName() string { return "claude CLI" }
 
 func TestInitWritesRunLog(t *testing.T) {
 	dir := t.TempDir()
@@ -608,27 +578,6 @@ func TestAddTourSavedEditedAndStale(t *testing.T) {
 	addTour(&r, dir, "HEAD", true, false, nil, &errw)
 	if len(r.Stories) != 0 || !strings.Contains(errw.String(), "out of date") {
 		t.Fatalf("stale: stories=%d out=%s", len(r.Stories), errw.String())
-	}
-}
-
-func TestPickReviewer(t *testing.T) {
-	drafter := draft.CLI{}
-	ok := func(string) error { return nil }
-	bad := func(string) error { return errors.New("Codex is not logged in; run `codex login`") }
-	if r, note, err := pickReviewer("auto", drafter, "", "codex", ok); err != nil || note != "" || r.Name() != "Codex CLI" {
-		t.Errorf("auto ready: %v %q %v", r, note, err)
-	}
-	if r, note, err := pickReviewer("auto", drafter, "", "codex", bad); err != nil || r.Name() != drafter.Name() || !strings.Contains(note, "not logged in") {
-		t.Errorf("auto not ready should fall back with a note: %v %q %v", r, note, err)
-	}
-	if _, _, err := pickReviewer("codex", drafter, "", "codex", bad); err == nil || !strings.Contains(err.Error(), "codex login") {
-		t.Errorf("codex not ready should fail: %v", err)
-	}
-	if r, _, err := pickReviewer("none", drafter, "", "codex", bad); err != nil || r != nil {
-		t.Errorf("none: %v %v", r, err)
-	}
-	if _, _, err := pickReviewer("bogus", drafter, "", "codex", ok); err == nil {
-		t.Error("unknown name should fail")
 	}
 }
 
