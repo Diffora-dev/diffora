@@ -13,7 +13,7 @@ go test ./...
 
 Call tracing uses tree-sitter, which needs cgo, so building needs a C compiler. `go build -tags notreesitter ./cmd/diffora` builds without one; every command except `scan` still works.
 
-The map page's source is in `web/`. After changing it, run `npm run build` there: it writes both `web/dist/template.html` and the copy the binary embeds, `pkg/page/template.html`.
+The map page's source is in `web/`. After changing it, run `npm run build` there: it writes both `web/dist/template.html` and the copy the binary embeds, `web/page/template.html`.
 
 ## Code layout
 

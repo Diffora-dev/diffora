@@ -2,7 +2,7 @@
 // and turns features on from the answer; a saved page (file://) has no server and
 // shows none of them. Names the page does not know are kept in `extra`, so a newer
 // server (a hosted one, say) can announce features such as comments or an agent
-// panel without the public page changing. The Go side is pkg/page.Capabilities.
+// panel without the public page changing. The Go side is web/page.Capabilities.
 
 export interface Capabilities {
   /** The Edit button: the review and the diagram. */

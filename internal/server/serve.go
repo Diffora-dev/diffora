@@ -36,7 +36,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/pkg/page"
+	"github.com/Diffora-dev/diffora/web/page"
 )
 
 // errPRNotFound means GitHub has no such public pull request. A private

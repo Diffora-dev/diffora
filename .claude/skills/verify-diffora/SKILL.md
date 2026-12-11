@@ -1,6 +1,6 @@
 ---
 name: verify-diffora
-description: Drive the real diffora binary and its map page the way a user does, to prove a change works. Builds diffora from this checkout, creates an offline Acme fixture repo with a PR branch, runs the CLI (check, match, map), opens the generated map page and the `diffora serve` home/docs in headless Chrome, and saves screenshots and transcripts as evidence. Use after changing cmd/, pkg/, internal/, web/ or docs/, or whenever you need proof beyond `go test`.
+description: Drive the real diffora binary and its map page the way a user does, to prove a change works. Builds diffora from this checkout, creates an offline Acme fixture repo with a PR branch, runs the CLI (check, match, map), opens the generated map page and the `diffora serve` home/docs in headless Chrome, and saves screenshots and transcripts as evidence. Use after changing cmd/, internal/, web/ or docs/, or whenever you need proof beyond `go test`.
 ---
 
 # Verify diffora
@@ -45,7 +45,7 @@ $S/doctor.sh
 
 Read-only. Run it first, and again whenever anything looks off. Every line must say `ok`; a `FAIL` line names the fix. It checks the binary was built from the current `HEAD` with no Go file changed since, the embedded page template is not behind uncommitted `web/src` changes, the fixture has `main` and `pr` and passes `check`, Playwright and Chrome are present, and (if started) the server's pid is our `diffora serve` and answers.
 
-If you changed `web/src`, run `npm run build` in `web/` first: the binary embeds `pkg/page/template.html`, not `web/src`. Then rerun `launch.sh`.
+If you changed `web/src`, run `npm run build` in `web/` first: the binary embeds `web/page/template.html`, not `web/src`. Then rerun `launch.sh`.
 
 ## Drive
 
