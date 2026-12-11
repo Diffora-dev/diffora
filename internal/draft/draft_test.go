@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/verify"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
-	"github.com/Diffora-dev/diffora/internal/verify"
 )
 
 const goodYAML = `stations:

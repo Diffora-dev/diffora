@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/verify"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/internal/verify"
 )
 
 // ReviewPrompt is the prompt for the second agent, the reviewer.
