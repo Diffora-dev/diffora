@@ -137,7 +137,7 @@ Steps, using a language `foo`:
    `LoadWorkspace` (`internal/parsers/symbols/workspace.go`).
 6. **Comments.** `internal/prcheck/trace/trivial.go` skips changed lines that carry no
    code. Check that it reads your language's comments correctly.
-7. **Cache.** Bump `prCacheVersion` in `internal/server/prcache.go`, so saved results
+7. **Cache.** Bump `prCacheVersion` in `internal/prcheck/cache.go`, so saved results
    without your language are rebuilt.
 8. **Tests.** Parser tests beside the parser (see
    `internal/parsers/javasrc/javasrc_test.go`), resolver tests in

@@ -31,6 +31,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/config"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers"
+	"github.com/Diffora-dev/diffora/internal/prcheck"
 	"github.com/Diffora-dev/diffora/internal/prcheck/filegraph"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/prcheck/trace"
@@ -231,12 +232,12 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 	useCache := cmd == "map" && parsers.New != nil
 	if useCache {
 		var kok bool
-		if key, kok = server.PRCacheKey(dir, *f.base, *f.head, *f.stationsRev, src, *f.noTrace); !kok {
+		if key, kok = prcheck.CacheKey(dir, *f.base, *f.head, *f.stationsRev, src, *f.noTrace); !kok {
 			useCache = false
 		}
 	}
 	if useCache && !*f.rescan {
-		if saved, ok := server.LoadPRCache(dir, key); ok {
+		if saved, ok := prcheck.LoadCache(dir, key); ok {
 			saved.Base, saved.Head = *f.base, *f.head
 			fmt.Fprintf(errw, "diffora: scan: saved result for this PR (.diffora/cache/%s.json); use -rescan to scan again\n", key)
 			return saved, 0, true
@@ -244,7 +245,7 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 	}
 	enrichReport(&rep, f, res, errw)
 	if useCache && rep.Verified && rep.Diffs != nil {
-		server.SavePRCache(dir, key, rep)
+		prcheck.SaveCache(dir, key, rep)
 	}
 	return rep, 0, true
 }
