@@ -32,6 +32,6 @@ Preconditions:
 ## Gotchas
 
 - Forgetting `-no-stories` makes `map` call the Claude CLI or API for the route (~15 s, uses the user's login, different text each run) and writes `.diffora/reviews/<sha>.yaml` into the fixture. With `-no-stories` the route is one stop per station plus the fixed stops, so there are 5.
-- The page is built from `pkg/page/template.html`, embedded at build time. A change to `web/src` shows only after `npm run build` in `web/` and `launch.sh`.
+- The page is built from `web/page/template.html`, embedded at build time. A change to `web/src` shows only after `npm run build` in `web/` and `launch.sh`.
 - `Next` and `Back` are matched by accessible name; the visible labels carry arrows (`Next →`, `← Back`).
 - With no changed files `map` writes no file and exits 0; a missing HTML file is then correct, not a failure.

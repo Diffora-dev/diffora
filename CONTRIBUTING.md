@@ -57,7 +57,7 @@ node build.mjs      # or: npm run build
 ```
 
 `build.mjs` bundles the page into `web/dist/template.html`, copies it to
-`pkg/page/template.html` (the copy the Go binary embeds), and rebuilds the demo
+`web/page/template.html` (the copy the Go binary embeds), and rebuilds the demo
 pages in `web/dist/`. **Commit those generated files with your change**, so that
 `go install` works without Node. Never edit them by hand.
 

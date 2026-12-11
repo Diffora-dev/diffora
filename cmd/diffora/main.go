@@ -37,7 +37,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/server"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
-	"github.com/Diffora-dev/diffora/pkg/page"
+	"github.com/Diffora-dev/diffora/web/page"
 )
 
 // repairs is how many times init asks the model to fix its own draft.
