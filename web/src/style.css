@@ -193,6 +193,7 @@ ol.route { list-style: none; margin: 0; padding: 0; }
 .zv .tile.sel .tr { stroke: var(--route); stroke-width: 3; }
 .zv .tile .tn { font: 600 13px var(--f-sans); fill: var(--ink-3); }
 .zv .tile.lit .tn { fill: var(--ink); }
+.zv .tile .tn .cmk { fill: var(--incident-ink); }
 .zv .fq { fill: var(--line); stroke: var(--line-2); stroke-width: .4; cursor: pointer; }
 .zv .fc { fill: var(--modified-soft); stroke: var(--modified); stroke-width: .8; cursor: pointer; }
 .zv .fc.add { fill: var(--added-soft); stroke: var(--added); }
