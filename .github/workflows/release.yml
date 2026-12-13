@@ -41,6 +41,74 @@ jobs:
           path: dist/diffora-${{ matrix.platform }}.tar.gz
           if-no-files-found: error
 
+  # Each arch builds on its own runner (cgo under QEMU is slow); image-publish
+  # joins them under one tag. Pull requests build without pushing.
+  image:
+    strategy:
+      matrix:
+        include:
+          - {platform: linux/amd64, runner: ubuntu-24.04}
+          - {platform: linux/arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=ghcr.io/diffora-dev/diffora,push-by-digest=true,name-canonical=true,push=${{ github.event_name == 'push' }}
+
+      - name: Save digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: mkdir digests && touch "digests/${DIGEST#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ strategy.job-index }}
+          path: digests/*
+          if-no-files-found: error
+
+  image-publish:
+    needs: [build, image]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Tag the version and latest
+        run: |
+          set -euo pipefail
+          image=ghcr.io/diffora-dev/diffora
+          refs=()
+          for d in digests/*; do refs+=("$image@sha256:${d#digests/}"); done
+          docker buildx imagetools create -t "$image:$GITHUB_REF_NAME" -t "$image:latest" "${refs[@]}"
+
   publish:
     needs: build
     if: github.event_name == 'push'
@@ -52,6 +120,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          pattern: diffora-*
           path: dist
           merge-multiple: true
 

@@ -18,7 +18,7 @@ git clone https://github.com/Diffora-dev/diffora.git && cd diffora
 GH_TOKEN=$(gh auth token) ANTHROPIC_API_KEY=sk-ant-… docker compose up
 ```
 
-Open `http://localhost:8080`, paste a PR link, public or private, and you get the page [`diffora serve`](/docs/viewing-a-pr#diffora-serve-the-web-page) gives: review, route, map, comments, chat and map editing. The first build of an image takes a few minutes.
+Open `http://localhost:8080`, paste a PR link, public or private, and you get the page [`diffora serve`](/docs/viewing-a-pr#diffora-serve-the-web-page) gives: review, route, map, comments, chat and map editing. The first start pulls the image `ghcr.io/diffora-dev/diffora:latest`. To build it from your checkout instead, run `docker compose up --build`.
 
 Clones, built pages and logs are kept in the Docker volume `diffora-cache`, so a restart does not clone again or call the LLM again. Add `?refresh=1` to a PR address to build it again.
 

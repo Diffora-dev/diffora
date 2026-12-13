@@ -2,7 +2,8 @@
 # then open http://localhost:8080. See docs/self-hosting.md.
 services:
   diffora:
-    build: .
+    image: ghcr.io/diffora-dev/diffora:latest
+    build: . # docker compose up --build builds from this checkout instead
     ports:
       - "127.0.0.1:8080:8080" # your machine only: never publish this port further
     volumes:
