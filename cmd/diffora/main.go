@@ -213,6 +213,7 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 		fmt.Fprintf(errw, "diffora: %v\n", err)
 		return rep, 2, false
 	}
+	conflictsOK := true
 	if cmd == "map" {
 		if d, err := repo.DiffText(dir, *f.base, *f.head); err != nil {
 			fmt.Fprintf(errw, "diffora: note: could not read the changed code (%v); the page will not show it\n", err)
@@ -220,8 +221,10 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 			rep.Diffs = d
 		}
 		c, err := repo.FindConflicts(dir, *f.base, *f.head)
-		if err != nil {
+		if conflictsOK = err == nil; !c.Checked {
 			fmt.Fprintf(errw, "diffora: note: could not check for conflicts (%v)\n", err)
+		} else if err != nil {
+			fmt.Fprintf(errw, "diffora: note: %v; the page lists the conflicting files without their lines\n", err)
 		}
 		rep.Conflicts = &c
 		if n, err := repo.LineCounts(dir, *f.head); err != nil {
@@ -248,7 +251,7 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 		}
 	}
 	enrichReport(&rep, f, res, errw)
-	if useCache && rep.Verified && rep.Diffs != nil {
+	if useCache && rep.Verified && rep.Diffs != nil && conflictsOK {
 		prcheck.SaveCache(dir, key, rep)
 	}
 	return rep, 0, true

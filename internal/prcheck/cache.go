@@ -15,10 +15,7 @@ import (
 
 // prCacheVersion changes when a scan or trace result would come out differently
 // for the same inputs, so older saved results are not used.
-// 2: Python, Java and Go files are read too, so a saved result from before has no calls for them.
-// 3: a cover says where its function begins and ends, so the page can colour all of its lines.
-// 4: the result holds the PR's conflicts with the base tip.
-const prCacheVersion = "4"
+const prCacheVersion = "5"
 
 const prCacheDir = ".diffora/cache"
 
