@@ -46,8 +46,10 @@ check_template() {
 
 check_docker() {
 	step "docker: build the image and start it with docker compose"
-	# Stand-in credentials: the smoke test never reaches GitHub or an LLM.
-	export GH_TOKEN=smoke ANTHROPIC_API_KEY=smoke
+	# Stand-in credentials: the smoke test never reaches GitHub or an LLM. Only
+	# the subscription token, so -backend auto must pick Claude Code.
+	export GH_TOKEN=smoke CLAUDE_CODE_OAUTH_TOKEN=smoke
+	unset ANTHROPIC_API_KEY
 	trap 'docker compose -p diffora-smoke down -v' EXIT
 	docker compose -p diffora-smoke up -d --build
 	step "docker: GET / at localhost:8080 answers 200"
@@ -60,6 +62,10 @@ check_docker() {
 	step "docker: a foreign Host is refused"
 	code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test:8080' http://localhost:8080/)
 	[ "$code" = 421 ] || { echo "foreign Host: got $code, want 421" >&2; return 1; }
+	step "docker: Claude Code runs and serve uses it"
+	docker compose -p diffora-smoke exec -T diffora claude --version
+	docker compose -p diffora-smoke logs | grep -q 'backend="claude CLI"' ||
+		{ echo "serve did not pick Claude Code" >&2; docker compose -p diffora-smoke logs; return 1; }
 }
 
 groups=("$@")
