@@ -16,6 +16,8 @@ things.
 - `map` checks whether the pull request conflicts with the latest base branch
   (git 2.38 or later), and the page shows a banner such as "3 files conflict
   with main (as of abc1234)", or "could not check for conflicts".
+  On the map, each station that owns a conflicting file, and the Unowned area,
+  shows a ⚠ before its name.
 - A chat panel in `serve` for asking an agent about the pull request.
 - `init` has a second agent review its draft before saving it (`-review-backend`,
   `-review-model`, `-codex-bin`, and `review` in `.diffora/config.yaml`).
