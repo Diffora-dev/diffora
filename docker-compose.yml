@@ -1,0 +1,15 @@
+# GH_TOKEN=$(gh auth token) ANTHROPIC_API_KEY=… docker compose up
+# then open http://localhost:8080. See docs/self-hosting.md.
+services:
+  diffora:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080" # your machine only: never publish this port further
+    volumes:
+      - diffora-cache:/cache
+    environment:
+      GH_TOKEN: ${GH_TOKEN:?set GH_TOKEN to a GitHub token, for example GH_TOKEN=$$(gh auth token)}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY to your Anthropic API key}
+
+volumes:
+  diffora-cache:

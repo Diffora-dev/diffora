@@ -27,6 +27,7 @@ type Page struct {
 var Pages = []Page{
 	{"overview", "Overview", "What Diffora is: a code review experience for the era of coding agents, and what it gives you for a pull request.", "Getting started"},
 	{"quickstart", "Quickstart", "Install Diffora, draft a station file and open your first pull request.", "Getting started"},
+	{"self-hosting", "Self-hosting", "Run Diffora in Docker on your own machine and review PRs in your private repositories.", "Getting started"},
 	{"station-file", "Station file", "The .diffora/stations.yaml format: stations, globs, edges, ownership and every check code.", "Concepts"},
 	{"reading-a-review", "Reading a review", "What the review panel, the route and the map on a Diffora page show, and how to read them.", "Concepts"},
 	{"viewing-a-pr", "Viewing a pull request", "Open a branch or GitHub PR as a map with map, view or serve, and fix unowned files from the page.", "Guides"},
