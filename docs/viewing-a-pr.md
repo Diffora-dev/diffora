@@ -39,7 +39,7 @@ diffora serve -addr 127.0.0.1:9000 -cache ~/.diffora/serve -no-stories
 
 The home page has a box for a GitHub pull request link. A PR also has an address of its own: replace `github.com` with the server's host and keep the path (`/owner/repo/pull/123`).
 
-- **Public repositories only.** The server asks GitHub, through your `gh` login, whether the repository is public and the PR exists. A private repository gets the same "could not find" page as a missing one, so it never confirms that a private repository exists.
+- **Public repositories only, unless you pass `-private`.** The server asks GitHub, through your `gh` login, whether the PR exists and whether its repository is private. Without `-private`, a private repository gets the same "could not find" page as a missing one, so it never confirms that a private repository exists. With `-private`, it opens private PRs your `gh` login can read; use it on your own machine only, since anyone who reaches the server can read them.
 - **The first visit** shows an opening state while the server clones the repository into its cache (once), builds the page, and reloads into the review. The page is kept in the cache. Add `?refresh=1` to the address to build it again.
 - **Local only by default.** The server listens on `127.0.0.1`, because opening a PR uses your `gh` login and your LLM backend. It is not set up to be hosted for other people.
 - **Other GitHub tabs.** `/files` and `/commits/<sha>` open the same page. Other tabs, such as `/checks`, redirect to the PR.
@@ -48,7 +48,7 @@ The home page has a box for a GitHub pull request link. A PR also has an address
 
 ### Any file, its callers and its callees
 
-A saved page holds only the changed files and the ones around them. Through `serve`, the code view opens every file of the PR's head commit: the server reads it from its clone (`/api/file/<owner>/<repo>/<number>?path=<path>`). This works for public repositories the server has already opened; binary files and files over 1 MB are refused.
+A saved page holds only the changed files and the ones around them. Through `serve`, the code view opens every file of the PR's head commit: the server reads it from its clone (`/api/file/<owner>/<repo>/<number>?path=<path>`). This works for any repository the server has already opened; binary files and files over 1 MB are refused.
 
 The first time you open a file the PR did not change, the server reads the whole repository at the PR's head once (about 5 seconds for a 4,000-file Python repository), keeps the file graph in memory, and answers every later file at once (`/api/graph/<owner>/<repo>/<number>?path=<path>`). The graph covers imports, re-exports and calls through an import, tests included. A file with more than 24 of either shows the first 24 and says so. Changed files keep using the graph in the page, which has the traced calls.
 

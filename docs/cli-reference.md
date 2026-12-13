@@ -121,6 +121,7 @@ Serves the home page and GitHub-style PR addresses. See [Viewing a pull request]
 | `-backend`, `-model`, `-claude-bin` | as for `init` | How to reach an LLM |
 | `-no-stories` | off | Do not ask an LLM for the review route |
 | `-no-trace` | off | Match files to stations only |
+| `-private` | off | Also open PRs in private repositories your `gh` login can read. For your own machine only: anyone who reaches the server can read them |
 | `-log-dir dir` | `<cache>/logs` | Where the daily log files go |
 | `-no-log` | off | Write the log to the terminal only |
 | `-v` | off | Also log status polls and every line a build prints |

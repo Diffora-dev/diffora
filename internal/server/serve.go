@@ -39,9 +39,9 @@ import (
 	"github.com/Diffora-dev/diffora/web/page"
 )
 
-// errPRNotFound means GitHub has no such public pull request. A private
-// repository counts too: for now Diffora only opens public ones, and it says
-// the same thing either way so it never confirms that a private repo exists.
+// errPRNotFound means GitHub has no such pull request the gh login can read.
+// Without -private a private repository says the same, so the server never
+// confirms that a private repo exists.
 var errPRNotFound = errors.New("pull request not found")
 
 // job is one pull request being prepared.
@@ -56,9 +56,11 @@ type job struct {
 type server struct {
 	cache string
 
-	// check reports whether the public PR exists. build writes its page to out.
-	// Both are variables so tests can stand in for GitHub and the LLM.
-	check func(ref prurl.Ref) error
+	// check reports whether the PR exists and whether its repo is private. build
+	// writes its page to out. Both are variables so tests can stand in for GitHub and the LLM.
+	check func(ref prurl.Ref) (private bool, err error)
+	// private lets the server open PRs in private repositories (serve -private).
+	private bool
 	build func(ref prurl.Ref, out string, step func(string)) error
 
 	// log gets one line per request and per step of a job. Tests leave it silent.
@@ -558,7 +560,7 @@ func okFilePath(p string) bool {
 
 // file gives the text of any file in a pull request's head commit, for the
 // page's code view. Only pull requests this server has already opened are
-// served (so only public repositories), and the file is read from the clone.
+// served, and the file is read from the clone.
 // /api/file/<owner>/<repo>/<number>?path=<path in the repo>
 func (s *server) file(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/file/"), "/")
@@ -715,13 +717,17 @@ func (s *server) finish(ref prurl.Ref, j *job, started time.Time, state, msg str
 	s.log.Log(context.Background(), level, "job "+state, "pr", ref.Key(), "seconds", int(time.Since(started).Seconds()), "reason", msg)
 }
 
-// run prepares one PR: confirm it is public, then build its page.
+// run prepares one PR: confirm it may be opened, then build its page.
 func (s *server) run(ref prurl.Ref, k string, j *job) {
 	started := time.Now()
 	s.log.Info("job started", "pr", ref.Key())
-	if err := s.check(ref); err != nil {
+	private, err := s.check(ref)
+	if err == nil && private && !s.private {
+		err = errPRNotFound
+	}
+	if err != nil {
 		if errors.Is(err, errPRNotFound) {
-			s.finish(ref, j, started, "notfound", "not a public pull request")
+			s.finish(ref, j, started, "notfound", "no such pull request the server may open")
 		} else {
 			s.finish(ref, j, started, "failed", "Could not reach GitHub: "+err.Error())
 		}
@@ -755,20 +761,18 @@ func (s *server) run(ref prurl.Ref, k string, j *job) {
 
 // ---- real GitHub, git and diffora behind check and build ----
 
-// githubCheck asks GitHub, as the signed-in gh user, whether the PR is in a
-// public repository.
-func githubCheck(ref prurl.Ref) error {
+// githubCheck asks GitHub, as the signed-in gh user, whether the PR exists and
+// whether its repository is private.
+func githubCheck(ref prurl.Ref) (bool, error) {
 	raw, err := gitaccess.GHRun(".", "api", fmt.Sprintf("repos/%s/%s", ref.Owner, ref.Repo), "--jq", ".private")
 	if err != nil {
-		return ghErr(err)
+		return false, ghErr(err)
 	}
-	if strings.TrimSpace(string(raw)) != "false" {
-		return errPRNotFound
-	}
+	private := strings.TrimSpace(string(raw)) != "false"
 	if _, err := gitaccess.GHRun(".", "api", fmt.Sprintf("repos/%s/%s/pulls/%d", ref.Owner, ref.Repo, ref.Number), "--jq", ".number"); err != nil {
-		return ghErr(err)
+		return false, ghErr(err)
 	}
-	return nil
+	return private, nil
 }
 
 func ghErr(err error) error {
@@ -864,6 +868,7 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	noTrace := fs.Bool("no-trace", false, "match files to stations only")
 	logDir := fs.String("log-dir", "", "where the daily log files go (default <cache>/logs)")
 	noLog := fs.Bool("no-log", false, "write the log to the terminal only, not to a file")
+	private := fs.Bool("private", false, "also open PRs in private repositories your gh login can read (for your own machine only)")
 	verbose := fs.Bool("v", false, "log the status polls and every line of build output too")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -917,6 +922,7 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	s := newServer(dir)
 	s.log = lg
 	s.check = githubCheck
+	s.private = *private
 	s.build = serveBuild(view, dir, pass, s.repoLock, lg)
 	if b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin); err != nil {
 		lg.Warn("the PR chat is off", "reason", err.Error())
@@ -924,7 +930,7 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 		s.ask = func(ctx context.Context, in ask.Input) (string, error) { return ask.Answer(ctx, c, in, nil) }
 	}
 	srv := &http.Server{Addr: *addr, Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
-	lg.Info("serving", "url", "http://"+*addr, "public_only", true, "cache", dir, "log", logPath)
+	lg.Info("serving", "url", "http://"+*addr, "private", *private, "cache", dir, "log", logPath)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(errw, "diffora: %v\n", err)
 		return 2

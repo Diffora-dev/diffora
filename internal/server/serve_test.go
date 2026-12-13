@@ -26,7 +26,7 @@ import (
 func newTestServer(t *testing.T) (*server, *httptest.Server) {
 	t.Helper()
 	s := newServer(t.TempDir())
-	s.check = func(prurl.Ref) error { return nil }
+	s.check = func(prurl.Ref) (bool, error) { return false, nil }
 	s.build = func(ref prurl.Ref, out string, step func(string)) error {
 		return os.WriteFile(out, []byte("<html>the map for "+ref.Key()+"</html>"), 0o644)
 	}
@@ -103,7 +103,7 @@ func TestPROpensThenServesTheMap(t *testing.T) {
 func TestMissingPublicPRShowsNotFoundOnceThenRetries(t *testing.T) {
 	s, ts := newTestServer(t)
 	calls := 0
-	s.check = func(prurl.Ref) error { calls++; return errPRNotFound }
+	s.check = func(prurl.Ref) (bool, error) { calls++; return false, errPRNotFound }
 	get(t, ts.URL+"/o/r/pull/9")
 	waitFor(t, "notfound", func() bool {
 		_, b := get(t, ts.URL+"/api/status/o/r/9")
@@ -118,6 +118,30 @@ func TestMissingPublicPRShowsNotFoundOnceThenRetries(t *testing.T) {
 		t.Fatalf("retry: %d %.200s", code, body)
 	}
 	_ = calls
+}
+
+func TestPrivatePRIsNotFoundWithoutTheFlag(t *testing.T) {
+	s, ts := newTestServer(t)
+	s.check = func(prurl.Ref) (bool, error) { return true, nil }
+	get(t, ts.URL+"/o/secret/pull/1")
+	waitFor(t, "notfound", func() bool {
+		_, b := get(t, ts.URL+"/api/status/o/secret/1")
+		return strings.Contains(b, `"notfound"`)
+	})
+}
+
+func TestPrivatePROpensWithTheFlag(t *testing.T) {
+	s, ts := newTestServer(t)
+	s.private = true
+	s.check = func(prurl.Ref) (bool, error) { return true, nil }
+	get(t, ts.URL+"/o/secret/pull/1")
+	waitFor(t, "done", func() bool {
+		_, b := get(t, ts.URL+"/api/status/o/secret/1")
+		return strings.Contains(b, `"done"`)
+	})
+	if code, body := get(t, ts.URL+"/o/secret/pull/1"); code != 200 || !strings.Contains(body, "the map for o/secret#1") {
+		t.Fatalf("map: %d %q", code, body)
+	}
 }
 
 func TestBuildFailureIsReported(t *testing.T) {
