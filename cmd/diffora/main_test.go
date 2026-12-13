@@ -635,3 +635,94 @@ hide: [".diffora/**"]
 		t.Fatalf("rescan: exit %d scans=%d %q", code, scans, errw.String())
 	}
 }
+
+// pageReport reads the report embedded in a written page.
+func pageReport(t *testing.T, path string) match.Report {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	const open = `<script id="diffora-data" type="application/json">`
+	i := strings.Index(s, open)
+	j := strings.Index(s[i:], "</script>")
+	var rep match.Report
+	if i < 0 || j < 0 || json.Unmarshal([]byte(s[i+len(open):i+j]), &rep) != nil {
+		t.Fatalf("no report in %s", path)
+	}
+	return rep
+}
+
+func TestMapFindsConflictsWithTheBaseTip(t *testing.T) {
+	old := parsers.New
+	parsers.New = func() lang.Parser { return fakeTS{} }
+	defer func() { parsers.New = old }()
+
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, "src/payments/refund.ts", "a\nb\nc\n")
+	write(t, dir, "src/ledger/book.ts", "keep\n")
+	write(t, dir, ".diffora/notes.txt", "n\n")
+	write(t, dir, ".diffora/stations.yaml", `stations:
+  - {id: payments, name: Payments, files: ["src/payments/**"]}
+  - {id: ledger, name: Ledger, files: ["src/ledger/**"]}
+edges:
+  - {from: payments, to: ledger}
+hide: [".diffora/**"]
+`)
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "base")
+	gitIn(t, dir, "tag", "start")
+	gitIn(t, dir, "checkout", "-q", "-b", "pr")
+	write(t, dir, "src/payments/refund.ts", "a\nPR\nc\n")
+	write(t, dir, "src/ledger/book.ts", "pr\n")
+	write(t, dir, ".diffora/notes.txt", "pr\n")
+	gitIn(t, dir, "commit", "-q", "-am", "pr")
+	gitIn(t, dir, "checkout", "-q", "main")
+	write(t, dir, "src/payments/refund.ts", "a\nMAIN\nc\n")
+	write(t, dir, ".diffora/notes.txt", "main\n")
+	gitIn(t, dir, "rm", "-q", "src/ledger/book.ts")
+	gitIn(t, dir, "commit", "-q", "-am", "main moves on")
+	gitIn(t, dir, "checkout", "-q", "pr")
+	mainTip, _ := repo.Git(dir, "rev-parse", "main")
+
+	target := filepath.Join(t.TempDir(), "pr.html")
+	args := []string{"map", "-C", dir, "-base", "main", "-no-stories", "-out", target}
+	want := &repo.Conflicts{Base: strings.TrimSpace(string(mainTip)), Checked: true, Files: []repo.ConflictFile{
+		{Path: ".diffora/notes.txt", Kind: "contents", Hunks: []repo.ConflictHunk{{Ours: []string{"pr"}, Theirs: []string{"main"}}}},
+		{Path: "src/ledger/book.ts", Kind: "modify/delete"},
+		{Path: "src/payments/refund.ts", Kind: "contents", Hunks: []repo.ConflictHunk{{Ours: []string{"PR"}, Theirs: []string{"MAIN"}}}},
+	}}
+	for _, run1 := range []string{"first", "saved"} {
+		var out, errw bytes.Buffer
+		if code := run(args, &out, &errw); code != 0 {
+			t.Fatalf("%s run: exit %d %q", run1, code, errw.String())
+		}
+		if run1 == "saved" && !strings.Contains(errw.String(), "saved result") {
+			t.Fatalf("second run did not use the saved result: %q", errw.String())
+		}
+		got := pageReport(t, target).Conflicts
+		if gb, _ := json.Marshal(got); string(gb) != mustJSON(t, want) {
+			t.Errorf("%s run: conflicts = %s\nwant %s", run1, gb, mustJSON(t, want))
+		}
+	}
+
+	// Against the commit the PR branched from it merges cleanly.
+	var out, errw bytes.Buffer
+	if code := run([]string{"map", "-C", dir, "-base", "start", "-no-stories", "-out", target}, &out, &errw); code != 0 {
+		t.Fatalf("clean run: exit %d %q", code, errw.String())
+	}
+	if c := pageReport(t, target).Conflicts; c == nil || !c.Checked || len(c.Files) != 0 {
+		t.Errorf("clean PR: conflicts = %+v", c)
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}

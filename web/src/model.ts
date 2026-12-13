@@ -184,6 +184,16 @@ export function summaryText(r: Report, a: Analysis): string {
   return parts.join(" · ");
 }
 
+/** The conflict banner: "3 files conflict with main (as of abc1234)", or null when there is nothing to say. */
+export function conflictText(r: Report): string | null {
+  const c = r.conflicts;
+  if (!c) return null;
+  if (!c.checked) return "could not check for conflicts";
+  const n = c.files?.length ?? 0;
+  if (!n) return null;
+  return `${plural(n, "file")} ${n === 1 ? "conflicts" : "conflict"} with ${r.base} (as of ${c.base.slice(0, 7)})`;
+}
+
 /** Connections of one station, for the side panel. */
 export function connections(r: Report, id: string, withGaps = false): { dir: "out" | "in"; other: string; label?: string; edge: EdgeData }[] {
   const out: { dir: "out" | "in"; other: string; label?: string; edge: EdgeData }[] = [];
@@ -235,6 +245,7 @@ export function parseReport(text: string): Report {
     missing: o.missing ?? [],
     covers: o.covers ?? [],
     diffs: o.diffs ?? {},
+    conflicts: o.conflicts,
     lines: o.lines ?? {},
     graph: o.graph,
     stories: Array.isArray(o.stories) ? o.stories : undefined,

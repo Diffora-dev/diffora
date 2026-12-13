@@ -172,6 +172,13 @@ export interface Ambiguous {
 /** One pull request of a stack, bottom first. */
 export interface StackPR { number: number; title: string; state: "merged" | "open" | "closed"; current?: boolean }
 
+/** A Conflict check against the base tip. checked is false when it could not run. */
+export interface Conflicts {
+  base: string;
+  checked: boolean;
+  files?: { path: string; kind: string; hunks?: { ours: string[]; theirs: string[] }[] }[];
+}
+
 export interface Report {
   base: string;
   head: string;
@@ -195,6 +202,8 @@ export interface Report {
   covers?: Cover[];
   /** Diff text per changed file. Only `diffora map` fills it. */
   diffs?: Record<string, FileDiff>;
+  /** What merging the PR into the base tip would leave to resolve. Only `diffora map` fills it. */
+  conflicts?: Conflicts;
   /** The file-level graph around the changed code. Only `diffora map` fills it. */
   graph?: FileEdge[];
   /** The review route an LLM wrote. Only `diffora map` fills it. */
