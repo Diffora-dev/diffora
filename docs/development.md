@@ -20,7 +20,7 @@ The map page's source is in `web/`. After changing it, run `npm run build` there
 Diffora's code is split into 12 stations, and each station owns one folder:
 
 - `cmd/diffora` (Command line): the `diffora` command and its subcommands.
-- `internal/server` (Local server): `diffora serve` and `view -edit`, comments, the PR cache and saved station file edits (`internal/server/stationedit`).
+- `internal/server` (Local server): `diffora serve` and `view -edit`, comments, merging, the PR cache and saved station file edits (`internal/server/stationedit`).
 - `web` (Review page): the map page's TypeScript source in `web/src`, and `web/page`, the Go code that builds the page. `page.Capabilities` tells a page what the server behind it can do.
 - `docs` (Documentation): this documentation as Markdown, plus `docs.go`, which embeds it and renders it with `docs/mdhtml`. `diffora serve` publishes it at `/docs`, with `/llms.txt` and `/llms-full.txt` for agents. A new file is published only once it is listed in `docs.go`.
 - `internal/home` (Home page): the page where you paste a pull request link.
@@ -42,3 +42,4 @@ Diffora's supported interface is the command line and the station file format. G
 - The drafting prompt used by `init` is `internal/ai/prompts/station-draft.md`. `docs/draft-station-file-prompt.md` is the same prompt for running by hand in Claude Code.
 - PR links are read by `internal/gitaccess/prurl`. The home page repeats the same rules in its script for live feedback, and the server checks again.
 - GitHub comments are handled in `internal/server/comments.go` and rendered by `web/src/markdown.ts`.
+- Merging is handled in `internal/server/merge.go`, with its dialog in `web/src/merge.ts`.

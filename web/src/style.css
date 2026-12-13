@@ -772,7 +772,7 @@ select.edadd { height: 28px; padding: 0 28px 0 10px; background-position: calc(1
 .mbanner[hidden] { display: none; }
 .mbanner.blocked { background: var(--panel-2); border-bottom-color: var(--line); color: var(--ink-2); font-weight: 500; }
 .mbanner.blocked a { color: var(--route); }
-.sbtn.primary:disabled { opacity: .45; cursor: not-allowed; }
+.sbtn.primary[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .merged .write, .merged .pbanner, .merged .cl-plus, .merged .cm-comp, .merged .cm-reply { display: none !important; }
 .pbanner-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--modified); }
 .pbanner-t { min-width: 0; }

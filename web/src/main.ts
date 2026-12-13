@@ -495,15 +495,15 @@ async function show(full: Report): Promise<void> {
     const take = (s: MergeState): OpenMergeState | null => {
       if (s.state === "merged") markMerged(s.base);
       head ||= s.head;
+      if (banner.classList.contains("blocked")) banner.hidden = true;
       if (s.state !== "open" || !s.canMerge) {
         mb.hidden = true;
-        if (banner.classList.contains("blocked")) banner.hidden = true;
         return null;
       }
       mb.hidden = false;
-      mb.disabled = !!s.blocked;
-      mb.title = mb.disabled ? s.blocked : "";
-      if (mb.disabled) {
+      mb.setAttribute("aria-disabled", String(!!s.blocked));
+      mb.title = s.blocked;
+      if (s.blocked) {
         const link = h("a", "", "Open on GitHub");
         link.href = s.url;
         link.target = "_blank";
@@ -520,7 +520,7 @@ async function show(full: Report): Promise<void> {
         const s = take(await readMergeState(at));
         if (!s) return;
         const done = await openMergeDialog(at, s, head);
-        if (done?.state === "merged") markMerged(done.base);
+        if (done?.state === "merged") markMerged(s.base);
       } catch (e) {
         toast((e as Error).message);
       }

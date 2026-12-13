@@ -68,6 +68,17 @@ Comments are shown as GitHub-flavoured Markdown, including the HTML that bots pu
 
 The API is `GET` and `POST` on `/api/comments/<owner>/<repo>/<number>`, with `/pr` and `/review` beneath it. Writes are accepted only from the page the server itself served.
 
+## Merging the PR
+
+A page served by `serve` has a **Merge** button in the toolbar when your `gh` login has write access to the repository. It merges as that login.
+
+- **Merge** opens a dialog with the methods the repository allows (merge commit, squash, rebase) and the commit message GitHub would write, which you can edit. Rebase keeps each commit's own message.
+- **Greyed out** means GitHub won't merge it yet. A banner says why (a draft, conflicts, a failing or unfinished required check, a missing review, a merge queue) and links to the PR on GitHub.
+- **New commits.** The merge is pinned to the commit the page was built from. If the PR has moved on, GitHub refuses and the page asks you to reload.
+- **After a merge** the page says "Merged into <base>" and turns off review and comment actions. The map and the route stay.
+
+The API is `GET` (the merge state) and `POST` (`{"method", "head", "title", "message"}`) on `/api/merge/<owner>/<repo>/<number>`. Writes are accepted only from the page the server itself served.
+
 ## Giving unowned files an owner
 
 The Unowned zone lists changed files that no station owns. When the page is served (`view -edit`, or `serve`), you can fix that without leaving the page:

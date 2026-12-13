@@ -32,6 +32,7 @@ type commitMessage struct {
 	Body  string `json:"body"`
 }
 
+// shortcut: reads the first 100 checks only, page through if a required check can sit past them.
 const mergeFactsQuery = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     viewerPermission
@@ -109,18 +110,19 @@ func fetchMergeState(ref prurl.Ref) (mergeState, error) {
 	if pr.Merged {
 		s.State = "merged"
 	}
-	if s.State == "open" {
-		var f mergeFacts
-		raw, err = gitaccess.GHRun(".", "api", "graphql", "-F", "owner="+ref.Owner, "-F", "repo="+ref.Repo, "-F", fmt.Sprintf("number=%d", ref.Number), "-f", "query="+mergeFactsQuery, "--jq", mergeFactsJQ)
-		if err != nil {
-			return s, err
-		}
-		if err := json.Unmarshal(raw, &f); err != nil {
-			return s, fmt.Errorf("could not read GitHub's merge state: %v", err)
-		}
-		s.CanMerge = slices.Contains([]string{"WRITE", "MAINTAIN", "ADMIN"}, f.Permission)
-		s.Blocked, s.URL = f.blockedReason(s.Base), f.URL
+	if s.State != "open" {
+		return s, nil
 	}
+	var f mergeFacts
+	raw, err = gitaccess.GHRun(".", "api", "graphql", "-F", "owner="+ref.Owner, "-F", "repo="+ref.Repo, "-F", fmt.Sprintf("number=%d", ref.Number), "-f", "query="+mergeFactsQuery, "--jq", mergeFactsJQ)
+	if err != nil {
+		return s, err
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return s, fmt.Errorf("could not read GitHub's merge state: %v", err)
+	}
+	s.CanMerge = slices.Contains([]string{"WRITE", "MAINTAIN", "ADMIN"}, f.Permission)
+	s.Blocked, s.URL = f.blockedReason(s.Base), f.URL
 	// GitHub hides these settings (null) from people without write access; then let GitHub decide.
 	var repo struct {
 		Merge       *bool  `json:"allow_merge_commit"`
@@ -203,7 +205,7 @@ func fetchMergeState(ref prurl.Ref) (mergeState, error) {
 	return s, nil
 }
 
-func handleMerge(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) bool) {
+func handleMerge(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) bool, built func(prurl.Ref) (string, error)) {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, mergePath), "/"), "/")
 	ref, ok := servedRef(parts, allow)
 	if !ok || len(parts) != 3 {
@@ -213,6 +215,13 @@ func handleMerge(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) b
 	fail := func(err error) { writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()}) }
 	switch r.Method {
 	case http.MethodGet:
+		s, err := fetchMergeState(ref)
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, s)
+		return
 	case http.MethodPost:
 		if !sameOrigin(r) {
 			http.Error(w, "bad merge address", http.StatusBadRequest)
@@ -222,22 +231,22 @@ func handleMerge(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) b
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	s, err := fetchMergeState(ref)
-	if err != nil {
-		fail(err)
-		return
-	}
-	if r.Method == http.MethodGet || s.State == "merged" {
-		writeJSON(w, http.StatusOK, s)
-		return
-	}
 	var q struct{ Method, Head, Title, Message string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&q); err != nil || q.Head == "" || !slices.Contains([]string{"merge", "squash", "rebase"}, q.Method) {
 		fail(errors.New("could not read the merge request"))
 		return
 	}
-	// sha makes GitHub refuse the merge if commits arrived since the page loaded.
-	body := map[string]string{"merge_method": q.Method, "sha": q.Head}
+	head, err := built(ref)
+	if err != nil {
+		fail(err)
+		return
+	}
+	if q.Head != head {
+		fail(errNewCommits)
+		return
+	}
+	// sha makes GitHub refuse the merge if commits arrived since the page was built.
+	body := map[string]string{"merge_method": q.Method, "sha": head}
 	if q.Method != "rebase" {
 		body["commit_message"] = q.Message
 		if q.Title != "" {
@@ -245,12 +254,16 @@ func handleMerge(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) b
 		}
 	}
 	if err := ghSendJSON("PUT", fmt.Sprintf("repos/%s/%s/pulls/%d/merge", ref.Owner, ref.Repo, ref.Number), body); err != nil {
-		fail(mergeRefusal(err))
-		return
+		var pr struct{ Merged bool }
+		if raw, gerr := gitaccess.GHRun(".", "api", fmt.Sprintf("repos/%s/%s/pulls/%d", ref.Owner, ref.Repo, ref.Number), "--jq", "{merged}"); gerr != nil || json.Unmarshal(raw, &pr) != nil || !pr.Merged {
+			fail(mergeRefusal(err))
+			return
+		}
 	}
-	s.State = "merged"
-	writeJSON(w, http.StatusOK, s)
+	writeJSON(w, http.StatusOK, map[string]string{"state": "merged"})
 }
+
+var errNewCommits = errors.New("New commits arrived, reload to see them")
 
 // mergeRefusal puts GitHub's answer in plain words. gh ends an HTTP error with
 // "gh: <GitHub's message> (HTTP <code>)"; anything else (gh missing, signed out) passes as is.
@@ -261,7 +274,7 @@ func mergeRefusal(err error) error {
 	case i < 0 || j < i:
 		return err
 	case strings.HasSuffix(msg, "(HTTP 409)"):
-		return errors.New("New commits arrived, reload to see them")
+		return errNewCommits
 	}
 	return fmt.Errorf("GitHub refused the merge: %s", msg[i+4:j])
 }
