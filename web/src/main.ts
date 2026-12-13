@@ -1,4 +1,4 @@
-import { analyze, buildStops, connChange, deriveReport, edgeClasses, focusReport, groupsOf, onlyNewFiles, parseReport, UNOWNED_ID, visibleEdges, type Analysis, type Stop } from "./model.ts";
+import { analyze, buildStops, conflictText, connChange, deriveReport, edgeClasses, focusReport, groupsOf, onlyNewFiles, parseReport, UNOWNED_ID, visibleEdges, type Analysis, type Stop } from "./model.ts";
 import { createClassic } from "./classic.ts";
 import { createStore } from "./comments.ts";
 import { openPRComments, openVerdict, paintPendingBanner, toast, type PanelHandle, type VerdictRow } from "./review.ts";
@@ -361,7 +361,13 @@ async function show(full: Report): Promise<void> {
   const paintUnsent = (): void => { if (comments) paintPendingBanner(unsent, comments, () => void submitReview()); else unsent.hidden = true; };
   paintUnsent();
   comments?.subscribe(paintUnsent);
-  main.append(tb, tabs, unsent, stage);
+  // The PR's conflicts with the base tip, checked at scan time, also sit above every view.
+  const conflict = h("div", "pbanner cbanner");
+  const ct = conflictText(full);
+  conflict.hidden = !ct;
+  conflict.setAttribute("role", "status");
+  if (ct) conflict.append(h("span", "pbanner-dot"), h("span", "pbanner-t", ct));
+  main.append(tb, tabs, conflict, unsent, stage);
   wrap.append(panel, main);
   app.replaceChildren(wrap);
   const stationNameOf = (path: string): string => {

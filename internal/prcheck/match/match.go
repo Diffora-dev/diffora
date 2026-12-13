@@ -122,6 +122,10 @@ type Report struct {
 	// Diffs holds each changed file's diff text, for the page. Only `map` fills it.
 	Diffs map[string]repo.FileDiff `json:"diffs,omitempty"`
 
+	// Conflicts is what merging the PR into the base tip would leave to resolve.
+	// Only `map` fills it.
+	Conflicts *repo.Conflicts `json:"conflicts,omitempty"`
+
 	// Lines is every text file's line count at the PR's head, for sizing the map.
 	// Only `map` fills it.
 	Lines map[string]int `json:"lines,omitempty"`

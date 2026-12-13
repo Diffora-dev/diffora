@@ -219,6 +219,11 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 		} else {
 			rep.Diffs = d
 		}
+		c, err := repo.FindConflicts(dir, *f.base, *f.head)
+		if err != nil {
+			fmt.Fprintf(errw, "diffora: note: could not check for conflicts (%v)\n", err)
+		}
+		rep.Conflicts = &c
 		if n, err := repo.LineCounts(dir, *f.head); err != nil {
 			fmt.Fprintf(errw, "diffora: note: could not count lines (%v); the page will size files evenly\n", err)
 		} else {
