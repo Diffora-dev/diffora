@@ -174,10 +174,17 @@ export interface StackPR { number: number; title: string; state: "merged" | "ope
 
 /** A Conflict check against the base tip. checked is false when it could not run. */
 export interface Conflicts {
-  base: string;
+  /** The base branch commit checked against. */
+  tip: string;
   checked: boolean;
-  files?: { path: string; kind: string; hunks?: { ours: string[]; theirs: string[] }[] }[];
+  files?: ConflictFile[];
 }
+
+/** One file git cannot merge on its own. kind is git's conflict type: "contents", "binary", "modify/delete", ... */
+export interface ConflictFile { path: string; kind: string; hunks?: ConflictHunk[] }
+
+/** One stretch both sides changed: ours is the PR's lines, theirs the base branch's. */
+export interface ConflictHunk { ours: string[]; theirs: string[] }
 
 export interface Report {
   base: string;

@@ -4,7 +4,8 @@
 import { rowsDiff, splitRows, type Row } from "./filerows.ts";
 import { countFor, sideOf, type Store } from "./comments.ts";
 import { createCommenter } from "./linecomments.ts";
-import type { Change, Cover, Report } from "./types.ts";
+import { baseName } from "./model.ts";
+import type { Change, ConflictFile, ConflictHunk, Cover, Report } from "./types.ts";
 
 export interface Classic {
   el: HTMLElement;
@@ -29,6 +30,7 @@ function btn(cls: string, text: string, on: () => void): HTMLButtonElement {
 const untested = (c: Cover): boolean => !(c.tests && c.tests.length) && !(c.via && c.via.length);
 
 type Zone = "owned" | "unowned" | "hidden";
+type Section = { change: Change; head: HTMLElement; body: HTMLElement; open: boolean; chevron: HTMLElement; hidden: HTMLElement };
 
 /** The files to list: every changed file once, hidden files last, code before tests, in path order. */
 export function classicFiles(r: Report): { change: Change; zone: Zone }[] {
@@ -46,16 +48,13 @@ export function classicFiles(r: Report): { change: Change; zone: Zone }[] {
   return out.sort((a, b) => last(a) - last(b) || Number(!!a.change.test) - Number(!!b.change.test) || a.change.path.localeCompare(b.change.path));
 }
 
-type Hunk = { ours: string[]; theirs: string[] };
-
 /** A file's Conflict with the base tip: its conflicts' lines, or a plain reason when git has no lines to show. */
-export function conflictOf(r: Report, c: Change): { hunks: Hunk[] } | { reason: string } | null {
+export function conflictOf(r: Report, c: Change): { hunks: ConflictHunk[] } | { reason: string } | null {
   const f = r.conflicts?.files?.find((x) => x.path === c.path);
   if (!f) return null;
   if (f.hunks?.length) return { hunks: f.hunks };
-  const base = r.base;
+  const base = baseName(r);
   switch (f.kind) {
-    // the PR's own diff says which side deleted the file
     case "modify/delete": return { reason: c.status === "D" ? `This PR deleted this file; ${base} changed it.` : `${base} deleted this file; this PR changed it.` };
     case "binary": return { reason: `This PR and ${base} both changed this binary file.` };
     case "rename/delete": return { reason: "One side renamed this file and the other deleted it." };
@@ -64,13 +63,42 @@ export function conflictOf(r: Report, c: Change): { hunks: Hunk[] } | { reason: 
   }
 }
 
+/** Conflicting paths that are not among the changed files, such as a file git followed through a rename. */
+export function extraConflicts(r: Report): ConflictFile[] {
+  const changed = new Set(classicFiles(r).map((f) => f.change.path));
+  return (r.conflicts?.files ?? []).filter((f) => !changed.has(f.path));
+}
+
+/** The Conflict above a file's diff: one block per conflict, this PR's lines then the base branch's, or the plain reason. */
+export function conflictBlocks(r: Report, c: Change): HTMLElement[] {
+  const cf = conflictOf(r, c);
+  if (!cf) return [];
+  if ("reason" in cf) return [h("p", "cl-note cl-why", `Conflict: ${cf.reason}`)];
+  return cf.hunks.map((hk, i) => {
+    const box = h("div", "cl-conf");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", `Conflict ${i + 1} of ${cf.hunks.length}`);
+    const side = (label: string, lines: string[]) => {
+      box.append(h("div", "cl-hunk", label));
+      for (const l of lines) {
+        const line = h("div", "cl-line");
+        line.append(h("span", "cl-c", l));
+        box.append(line);
+      }
+    };
+    side("This PR", hk.ours);
+    side(baseName(r), hk.theirs);
+    return box;
+  });
+}
+
 /** `store` and `onSubmit` are set when a server can sync comments with GitHub: lines then take comments and the footer sends the review. */
 export function createClassic(report: Report, onBack: () => void, store?: Store, onSubmit?: () => void): Classic {
   const el = h("section", "classic");
   el.setAttribute("aria-label", "Classic diff");
   const files = classicFiles(report);
   const state = { split: false };
-  const sections = new Map<string, { head: HTMLElement; body: HTMLElement; open: boolean; chevron: HTMLElement; hidden: HTMLElement }>();
+  const sections = new Map<string, Section>();
 
   // ---- toolbar
   const bar = h("div", "cl-bar");
@@ -99,38 +127,15 @@ export function createClassic(report: Report, onBack: () => void, store?: Store,
   el.append(bar, body, foot);
 
   function setAll(open: boolean): void {
-    for (const [p, s] of sections) setOpen(p, s, open);
+    for (const s of sections.values()) setOpen(s, open);
   }
-  function setOpen(path: string, s: { head: HTMLElement; body: HTMLElement; open: boolean; chevron: HTMLElement; hidden: HTMLElement }, open: boolean): void {
+  function setOpen(s: Section, open: boolean): void {
     s.open = open;
     s.chevron.textContent = open ? "▾" : "▸";
     s.body.hidden = !open;
     s.hidden.hidden = open;
-    if (open && !s.body.firstChild) s.body.append(...conflictBlocks(path), diffTable(path));
+    if (open && !s.body.firstChild) s.body.append(...conflictBlocks(report, s.change), diffTable(s.change.path));
     s.head.setAttribute("aria-expanded", String(open));
-  }
-
-  // The Conflict sits above the diff: one block per conflict, this PR's lines then the base branch's.
-  function conflictBlocks(path: string): HTMLElement[] {
-    const cf = conflictOf(report, files.find((f) => f.change.path === path)!.change);
-    if (!cf) return [];
-    if ("reason" in cf) return [h("p", "cl-note cl-why", `Conflict: ${cf.reason}`)];
-    return cf.hunks.map((hk, i) => {
-      const box = h("div", "cl-conf");
-      box.setAttribute("role", "group");
-      box.setAttribute("aria-label", `Conflict ${i + 1} of ${cf.hunks.length}`);
-      const side = (label: string, lines: string[]) => {
-        box.append(h("div", "cl-hunk", label));
-        for (const l of lines) {
-          const line = h("div", "cl-line");
-          line.append(h("span", "cl-c", l));
-          box.append(line);
-        }
-      };
-      side("This PR", hk.ours);
-      side(report.base, hk.theirs);
-      return box;
-    });
   }
 
   function diffTable(path: string): HTMLElement {
@@ -187,6 +192,13 @@ export function createClassic(report: Report, onBack: () => void, store?: Store,
     body.replaceChildren();
     sections.clear();
     if (files.length === 0) body.append(h("p", "cl-note", "No files changed between these revisions."));
+    const extra = extraConflicts(report);
+    if (extra.length) {
+      const box = h("section", "cl-extra");
+      box.append(h("p", "cl-note cl-why", `Also in conflict with ${baseName(report)}, though not among this PR's changed files:`));
+      for (const f of extra) box.append(h("p", "cl-note cl-name", f.path), ...conflictBlocks(report, { path: f.path, status: "M" }));
+      body.append(box);
+    }
     files.forEach(({ change: c, zone }, i) => {
       const d = report.diffs?.[c.path];
       const sec = h("section", "cl-file");
@@ -210,10 +222,10 @@ export function createClassic(report: Report, onBack: () => void, store?: Store,
       }
       const bodyEl = h("div", "cl-fbody");
       sec.append(head, bodyEl);
-      const s = { head, body: bodyEl, open: false, chevron, hidden };
+      const s = { change: c, head, body: bodyEl, open: false, chevron, hidden };
       sections.set(c.path, s);
-      head.addEventListener("click", () => setOpen(c.path, s, !s.open));
-      setOpen(c.path, s, openNow.size ? openNow.has(c.path) : i === 0);
+      head.addEventListener("click", () => setOpen(s, !s.open));
+      setOpen(s, openNow.size ? openNow.has(c.path) : i === 0);
       body.append(sec);
     });
   }
@@ -231,7 +243,7 @@ export function createClassic(report: Report, onBack: () => void, store?: Store,
     show(path) {
       const s = sections.get(path);
       if (!s) return;
-      setOpen(path, s, true);
+      setOpen(s, true);
       s.head.scrollIntoView({ block: "start" });
     },
   };

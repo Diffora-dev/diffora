@@ -3,6 +3,7 @@
 // Either pane can fill the overlay. Clicking a file in the graph opens it.
 
 import { NONE, type Capabilities } from "./caps.ts";
+import { classicFiles, conflictBlocks } from "./classic.ts";
 import { labels, neighbours, rowsDiff, rowsFull, splitRows, type Neighbour, type Row } from "./filerows.ts";
 import { sideOf, type Store } from "./comments.ts";
 import { createCommenter, type Commenter } from "./linecomments.ts";
@@ -215,6 +216,9 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
     const sec = h("section", "opane pf");
     const bar = h("div", "osh");
     bar.append(h("h4", "", "File"));
+    const change = classicFiles(report).find((f) => f.change.path === p)?.change;
+    const conflict = change ? conflictBlocks(report, change) : [];
+    if (conflict.length) bar.append(h("span", "tag2 red", "CONFLICT"));
     if (d && !d.binary) {
       const st = h("span", "ostat");
       st.append(h("b", "add", `+${d.add}`), " ", h("b", "del", `−${d.del}`));
@@ -238,6 +242,7 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
     sec.append(bar);
 
     const body = h("div", "obody code");
+    body.append(...conflict);
     const full = mode === "full" ? textOf(p) : {};
     const rows = mode === "diff" ? rowsDiff(d) : rowsFull(full.text, d);
     if (d?.binary) {
