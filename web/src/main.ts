@@ -7,7 +7,7 @@ import { openEditor } from "./editor.ts";
 import { openAssign, showSavedNote } from "./assign.ts";
 import { capabilities } from "./caps.ts";
 import { h, prWhere } from "./dom.ts";
-import { mergeView, openMergeDialog, readMergeState } from "./merge.ts";
+import { mergeView, openMergeDialog, readMergeState, type MergeState } from "./merge.ts";
 import { createChat } from "./chat.ts";
 import { reloadAfterSave, setReloader, setViewStateProvider, takeView } from "./viewstate.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
@@ -480,18 +480,32 @@ async function show(full: Report): Promise<void> {
       merged = true;
       wrap.classList.add("merged");
       mb.remove();
+      banner.className = "mbanner";
       banner.textContent = `Merged into ${base}`;
       banner.hidden = false;
       overlay?.close();
       renderPanel();
     };
-    const take = (s: Awaited<ReturnType<typeof readMergeState>>): boolean => {
+    let blocked = false;
+    const take = (s: MergeState): boolean => {
       const v = mergeView(s, shown);
       if (v.merged) markMerged(s.base);
       stale = v.button === "reload";
+      blocked = v.button === "blocked";
       mb.textContent = stale ? "Reload to merge" : "Merge";
       mb.title = stale ? "New commits arrived since this page was built" : "";
       mb.hidden = !v.button;
+      mb.disabled = blocked;
+      if (blocked) {
+        const link = h("a", "", "Open on GitHub");
+        link.href = s.url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        mb.title = s.blocked;
+        banner.className = "mbanner blocked";
+        banner.replaceChildren(`Can't merge: ${s.blocked.replace(/\.$/, "")}. `, link);
+        banner.hidden = false;
+      } else if (banner.classList.contains("blocked")) banner.hidden = true;
       return v.button === "merge";
     };
     readMergeState(at).then(take, () => { mb.hidden = false; });
@@ -509,7 +523,7 @@ async function show(full: Report): Promise<void> {
       } catch (e) {
         toast((e as Error).message);
       } finally {
-        mb.disabled = false;
+        mb.disabled = blocked;
       }
     });
   }
