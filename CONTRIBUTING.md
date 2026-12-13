@@ -57,7 +57,7 @@ node build.mjs      # or: npm run build
 ```
 
 `build.mjs` bundles the page into `web/dist/template.html`, copies it to
-`pkg/page/template.html` (the copy the Go binary embeds), and rebuilds the demo
+`web/page/template.html` (the copy the Go binary embeds), and rebuilds the demo
 pages in `web/dist/`. **Commit those generated files with your change**, so that
 `go install` works without Node. Never edit them by hand.
 
@@ -69,32 +69,29 @@ test and a reason.
 There is no CI that runs the tests yet (the only workflow publishes releases), so
 please run them before opening a pull request.
 
-## `pkg/` and `internal/`
+## Where code lives
 
-| Folder | Who may import it | What we promise |
+Diffora's own station file splits the code into 12 stations. Each station owns
+one folder. Put new code in the folder of the station it belongs to.
+
+| Station | Folder | What it does |
 | --- | --- | --- |
-| `pkg/` | Other programs | Kept stable |
-| `internal/` | Only this module (Go enforces it) | Nothing: it can change at any time |
+| Command line | `cmd/diffora` | The `diffora` command and its subcommands. |
+| Local server | `internal/server` | `diffora serve` and `view -edit`: pages, comments, the PR cache and saved station file edits. |
+| Review page | `web` | The map page: TypeScript in `web/src`, and the Go code that builds the page in `web/page`. |
+| Documentation | `docs` | These docs, embedded by `docs.go` and rendered by `docs/mdhtml`. |
+| Home page | `internal/home` | The page where you paste a pull request link. |
+| Configuration | `internal/config` | Reads `.diffora/config.yaml`. |
+| AI features | `internal/ai` | Every model call: drafting the station file, prompts, review stories, tours, chat and draft metrics. |
+| Station file checker | `internal/stationfile` | Reads and checks the station file, with its glob matching and YAML reader. |
+| Pull request analysis | `internal/prcheck` | Places a PR's changed files on stations, traces the edges they cross and builds the file graph. |
+| Code analysis | `internal/codeanalysis` | `scan` and `verify`: compares the station file with what the code does. |
+| Code parsers | `internal/parsers` | One parser per language, and import resolution. |
+| Git and GitHub access | `internal/gitaccess` | Every call to git and the `gh` tool, and pull request links. |
 
-`pkg/` holds `stations` (the station file format and checker), `stationedit`,
-`match` (the PR report), `page` (the map page and its capabilities), `prurl` and
-`repo`.
-
-What "stable" means when you change `pkg/`:
-
-- Adding things is fine: new functions, new fields, new optional station file
-  keys, new JSON fields.
-- Removing or renaming an exported name, changing a signature or the meaning of
-  a value, changing JSON field names in the `match` report, or rejecting a
-  station file that used to pass is a breaking change. Open an issue before
-  writing it, and add it to [CHANGELOG.md](CHANGELOG.md).
-- Diffora is still before 1.0, so breaking changes can happen, but never
-  silently.
-- Don't put an `internal/` type in an exported `pkg/` signature or field: other
-  programs could not name it.
-
-If you are unsure where new code belongs, put it in `internal/`. Moving it to
-`pkg/` later is easy; moving it back breaks people.
+Diffora's supported interface is the command line and the station file
+format. Go packages outside `internal/` (`web/page`, `docs` and `docs/mdhtml`)
+are not a supported API and can change at any time.
 
 The one third-party Go dependency is `go-tree-sitter`; everything else is the
 standard library. Please open an issue before adding another.
@@ -104,7 +101,7 @@ standard library. Please open an issue before adding another.
 A parser turns one source file into a `lang.File`: its imports, exports,
 definitions, calls and mentions of imported names. A resolver then maps each
 import to a file in the repo. The types are in
-[`internal/lang/lang.go`](internal/lang/lang.go).
+[`internal/parsers/lang/lang.go`](internal/parsers/lang/lang.go).
 
 ```go
 type Parser interface {
@@ -121,30 +118,30 @@ includes many languages, so you usually need no new dependency.
 
 Steps, using a language `foo`:
 
-1. **Parser.** Create `internal/foosrc/foosrc.go`, starting with
-   `//go:build !notreesitter`. `internal/javasrc` and `internal/gosrc` are good
-   models, and `internal/treeutil` has the shared helpers. Write at the top of
+1. **Parser.** Create `internal/parsers/foosrc/foosrc.go`, starting with
+   `//go:build !notreesitter`. `internal/parsers/javasrc` and `internal/parsers/gosrc` are good
+   models, and `internal/parsers/treeutil` has the shared helpers. Write at the top of
    the package how the language maps onto `lang.File`.
-2. **Register it** in `newParser` in `cmd/diffora/parser_ts.go`.
+2. **Register it** in `New` in `internal/parsers/parser_ts.go`.
 3. **Resolve imports.** Add a case for the extension in `ResolveModule`
-   (`internal/symbols/symbols.go`), with the resolver and its lookup tables in
-   `internal/symbols/langs.go`. Return `Internal` (a file in this repo),
+   (`internal/parsers/symbols/symbols.go`), with the resolver and its lookup tables in
+   `internal/parsers/symbols/langs.go`. Return `Internal` (a file in this repo),
    `Unresolved` (looks like this repo, but nothing matches) or `External`.
    Don't skip this: an extension with no case falls through to the TypeScript
    rules. If the language lets code use names without importing them, see
    `javaImplicit`, `lookupLang` and `addLangLocals`.
-4. **Test files.** Teach `IsTest` (`internal/symbols/symbols.go`) the language's
+4. **Test files.** Teach `IsTest` (`internal/parsers/symbols/symbols.go`) the language's
    naming habits.
 5. **Manifest files.** If resolving needs one (as Go needs `go.mod`), add it to
-   the files `RunAt` reads in `internal/scan/scan.go` and load it in
-   `LoadWorkspace` (`internal/symbols/workspace.go`).
-6. **Comments.** `internal/trace/trivial.go` skips changed lines that carry no
+   the files `RunAt` reads in `internal/codeanalysis/scan/scan.go` and load it in
+   `LoadWorkspace` (`internal/parsers/symbols/workspace.go`).
+6. **Comments.** `internal/prcheck/trace/trivial.go` skips changed lines that carry no
    code. Check that it reads your language's comments correctly.
-7. **Cache.** Bump `prCacheVersion` in `cmd/diffora/prcache.go`, so saved results
+7. **Cache.** Bump `prCacheVersion` in `internal/prcheck/cache.go`, so saved results
    without your language are rebuilt.
 8. **Tests.** Parser tests beside the parser (see
-   `internal/javasrc/javasrc_test.go`), resolver tests in
-   `internal/symbols/langs_test.go`, and an end-to-end case in
+   `internal/parsers/javasrc/javasrc_test.go`), resolver tests in
+   `internal/parsers/symbols/langs_test.go`, and an end-to-end case in
    `cmd/diffora/langs_test.go`.
 9. **Docs.** Update the language table in `README.md` and
    `docs/cli-reference.md`, the language lists in `docs/overview.md` and

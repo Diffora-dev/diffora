@@ -6,15 +6,17 @@ import (
 	"io"
 	"sort"
 
-	"github.com/Diffora-dev/diffora/internal/scan"
-	"github.com/Diffora-dev/diffora/internal/symbols"
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
+	"github.com/Diffora-dev/diffora/internal/parsers"
+	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
+	"github.com/Diffora-dev/diffora/internal/stationfile"
 )
 
 func runScan(args []string, out, errw io.Writer) int {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	dir := fs.String("C", ".", "repo directory")
-	file := fs.String("file", defaultFile, "station file, relative to -C")
+	file := fs.String("file", stationfile.DefaultFile, "station file, relative to -C")
 	sites := fs.Int("sites", 3, "call sites to show per station pair")
 	unresolved := fs.Bool("unresolved", false, "list imports that point into the repo but match no file")
 	from := fs.String("from", "", "trace the calls in this file (repo-relative); use with -name")
@@ -22,11 +24,11 @@ func runScan(args []string, out, errw io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if newParser == nil {
+	if parsers.New == nil {
 		fmt.Fprintln(errw, "diffora: this build leaves out tree-sitter (built with -tags notreesitter), so scan is unavailable")
 		return 2
 	}
-	r, err := scan.Run(*dir, *file, newParser())
+	r, err := scan.Run(*dir, *file, parsers.New())
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: %v\n", err)
 		return 2

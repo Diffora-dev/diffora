@@ -13,21 +13,32 @@ go test ./...
 
 Call tracing uses tree-sitter, which needs cgo, so building needs a C compiler. `go build -tags notreesitter ./cmd/diffora` builds without one; every command except `scan` still works.
 
-The map page's source is in `web/`. After changing it, run `npm run build` there: it writes both `web/dist/template.html` and the copy the binary embeds, `pkg/page/template.html`.
+The map page's source is in `web/`. After changing it, run `npm run build` there: it writes both `web/dist/template.html` and the copy the binary embeds, `web/page/template.html`.
 
 ## Code layout
 
-- `cmd/diffora`: the command.
-- `pkg/`: the packages other programs can build on, kept stable: `stations` (the station file format and checker), `stationedit` (editing it in place), `match` (the PR report), `page` (the map page, and `page.Capabilities`, which tells a page what the server behind it can do), `prurl` (pull request links) and `repo` (git).
-- `internal/`: everything else, such as language parsers, call tracing, the LLM backends and prompts. It can change at any time.
-- `web/`: the map page's source.
-- `docs/`: this documentation as Markdown, plus `docs.go`, which embeds and renders it. `diffora serve` publishes it at `/docs`, with `/llms.txt` and `/llms-full.txt` for agents. A new file is published only once it is listed in `docs.go`.
-- `internal/mdhtml`: the small Markdown-to-HTML renderer the docs use.
-- `site/`: the demo pages published to GitHub Pages, together with `web/dist/demo-*.html`.
+Diffora's code is split into 12 stations, and each station owns one folder:
+
+- `cmd/diffora` (Command line): the `diffora` command and its subcommands.
+- `internal/server` (Local server): `diffora serve` and `view -edit`, comments, the PR cache and saved station file edits (`internal/server/stationedit`).
+- `web` (Review page): the map page's TypeScript source in `web/src`, and `web/page`, the Go code that builds the page. `page.Capabilities` tells a page what the server behind it can do.
+- `docs` (Documentation): this documentation as Markdown, plus `docs.go`, which embeds it and renders it with `docs/mdhtml`. `diffora serve` publishes it at `/docs`, with `/llms.txt` and `/llms-full.txt` for agents. A new file is published only once it is listed in `docs.go`.
+- `internal/home` (Home page): the page where you paste a pull request link.
+- `internal/config` (Configuration): reads `.diffora/config.yaml`.
+- `internal/ai` (AI features): every model call, with the prompts, review stories, tours, chat and draft metrics.
+- `internal/stationfile` (Station file checker): reads and checks the station file, with its glob matching and YAML reader.
+- `internal/prcheck` (Pull request analysis): places a PR's changed files on stations, traces the edges they cross and builds the file graph.
+- `internal/codeanalysis` (Code analysis): `scan` and `verify`.
+- `internal/parsers` (Code parsers): one parser per language, and import resolution.
+- `internal/gitaccess` (Git and GitHub access): every call to git and the `gh` tool, and pull request links.
+
+Diffora's supported interface is the command line and the station file format. Go packages outside `internal/` (`web/page`, `docs` and `docs/mdhtml`) are not a supported API and can change at any time.
+
+`site/` holds the demo pages published to GitHub Pages, together with `web/dist/demo-*.html`. No station owns it.
 
 ## Notes
 
-- The one third-party dependency is [go-tree-sitter](https://github.com/smacker/go-tree-sitter). The station file is read by a small strict YAML parser in `internal/yamlsubset`, which supports only the subset the format needs.
-- The drafting prompt used by `init` is `internal/prompts/station-draft.md`. `docs/draft-station-file-prompt.md` is the same prompt for running by hand in Claude Code.
-- PR links are read by `pkg/prurl`. The home page repeats the same rules in its script for live feedback, and the server checks again.
-- GitHub comments are handled in `cmd/diffora/comments.go` and rendered by `web/src/markdown.ts`.
+- The one third-party dependency is [go-tree-sitter](https://github.com/smacker/go-tree-sitter). The station file is read by a small strict YAML parser in `internal/stationfile/yamlsubset`, which supports only the subset the format needs.
+- The drafting prompt used by `init` is `internal/ai/prompts/station-draft.md`. `docs/draft-station-file-prompt.md` is the same prompt for running by hand in Claude Code.
+- PR links are read by `internal/gitaccess/prurl`. The home page repeats the same rules in its script for live feedback, and the server checks again.
+- GitHub comments are handled in `internal/server/comments.go` and rendered by `web/src/markdown.ts`.

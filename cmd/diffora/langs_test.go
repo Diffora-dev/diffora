@@ -10,9 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/scan"
-	"github.com/Diffora-dev/diffora/pkg/repo"
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/parsers"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 // A repo with a Python, a Java and a Go part, each calling into a library
@@ -76,7 +77,7 @@ edges: []
 	if sres.Errors() > 0 {
 		t.Fatalf("station file: %+v", sres)
 	}
-	res, err := scan.Build(all, func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }, sres, newParser())
+	res, err := scan.Build(all, func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }, sres, parsers.New())
 	if err != nil {
 		t.Fatal(err)
 	}

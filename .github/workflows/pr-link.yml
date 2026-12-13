@@ -1,0 +1,22 @@
+name: pr-link
+
+on:
+  # pull_request_target so fork PRs get a write token. Safe here: no checkout, no PR code runs.
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comment the Diffora link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR" --edit-last --create-if-none \
+            --body "🗺️ Review this PR on Diffora: https://diffora.dev/${GH_REPO}/pull/${PR}"

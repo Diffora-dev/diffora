@@ -38,5 +38,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: pkg/page/template.html matches web/dist/template.html
+      - name: web/page/template.html matches web/dist/template.html
         run: scripts/verify.sh template

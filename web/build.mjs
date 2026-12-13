@@ -1,7 +1,7 @@
 // Bundles src/ into dist/template.html (one self-contained file with a data
 // placeholder) and, when testdata/*.json exist, a demo page per sample.
 import { build } from "esbuild";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 const out = await build({
   entryPoints: ["src/main.ts"],
@@ -22,7 +22,7 @@ const page = readFileSync("template.html", "utf8")
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/template.html", page);
 // The Go command embeds a copy, so keep it in step.
-if (existsSync("../pkg/page")) writeFileSync("../pkg/page/template.html", page);
+writeFileSync("page/template.html", page);
 console.log(`dist/template.html  ${(page.length / 1024).toFixed(0)} KB`);
 
 for (const f of readdirSync("testdata").filter((n) => n.endsWith(".json"))) {

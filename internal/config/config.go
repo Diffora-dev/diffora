@@ -22,7 +22,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/yamlsubset"
+	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
 )
 
 // File is the config path relative to the repo root.

@@ -36,8 +36,8 @@ check_web() {
 }
 
 check_template() {
-	step "template: pkg/page/template.html matches web/dist/template.html"
-	if ! cmp pkg/page/template.html web/dist/template.html; then
+	step "template: web/page/template.html matches web/dist/template.html"
+	if ! cmp web/page/template.html web/dist/template.html; then
 		echo "The two template.html copies differ. Run 'npm run build' in web/ and commit both." >&2
 		return 1
 	fi

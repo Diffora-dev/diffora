@@ -48,7 +48,25 @@ _Avoid_: claim, assign
 To leave files out of the map entirely because they are not part of the system.
 _Avoid_: ignore, exclude
 
+### Scanning
+
+**Scan**:
+One run that a user starts to draw the map for a pull request.
+_Avoid_: job, analysis
+
+**Map result**:
+The map drawn for one base commit, one head commit and one station file. The same three always give the same map result, so many scans can share one.
+_Avoid_: report, output, snapshot
+
 ### Reviewing
+
+**Draft**:
+The map, route, decisions and recommendation of a pull request while its author can still change them. Diffora writes the first draft; a new commit replaces it with a fresh one.
+_Avoid_: first pass, LLM version
+
+**Publish**:
+To hand a draft to reviewers. After publishing, reviewers can only comment.
+_Avoid_: send, submit, share
 
 **Route**:
 The ordered walk through a pull request that the review sidebar offers.

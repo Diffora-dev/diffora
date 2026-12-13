@@ -1,0 +1,57 @@
+stations:
+  - {id: cli,        name: "Command line",           group: App,      files: ["cmd/diffora/**"]}
+  - {id: server,     name: "Local server",           group: App,      files: ["internal/server/**"]}
+  - {id: review,     name: "Review page",            group: App,      files: ["web/**"], packages: ["esbuild", "typescript"]}
+  - {id: docs,       name: Documentation,            group: App,      files: ["docs/**"]}
+  - {id: home,       name: "Home page",              group: App,      files: ["internal/home/**"]}
+  - {id: config,     name: Configuration,            group: Core,     files: ["internal/config/**"]}
+  - {id: stationfile, name: "Station file checker",  group: Core,     files: ["internal/stationfile/**"]}
+  - {id: git,        name: "Git and GitHub access",  group: Core,     files: ["internal/gitaccess/**"]}
+  - {id: parsers,    name: "Code parsers",           group: Analysis, files: ["internal/parsers/**"]}
+  - {id: prcheck,    name: "Pull request analysis",  group: Analysis, files: ["internal/prcheck/**"]}
+  - {id: analysis,   name: "Code analysis",          group: Analysis, files: ["internal/codeanalysis/**"]}
+  - {id: ai,         name: "AI features",            group: AI,       files: ["internal/ai/**"]}
+  - {id: gitcli,     name: "Git",                    group: External}
+  - {id: ghcli,      name: "GitHub (gh CLI)",        group: External}
+  - {id: claude,     name: "Claude CLI",             group: External}
+  - {id: codex,      name: "Codex CLI",              group: External}
+  - {id: anthropic,  name: "Anthropic API",          group: External}
+
+edges:
+  - {from: cli, to: server, label: starts the local server}
+  - {from: cli, to: review, label: builds the review page}
+  - {from: cli, to: config, label: loads settings}
+  - {from: cli, to: stationfile, label: loads and checks the file}
+  - {from: cli, to: git, label: reads diffs and PRs}
+  - {from: cli, to: parsers, label: picks language parsers}
+  - {from: cli, to: prcheck, label: matches PR files}
+  - {from: cli, to: analysis, label: scans and verifies}
+  - {from: cli, to: ai, label: drafts and reviews}
+  - {from: server, to: docs, label: serves the docs}
+  - {from: server, to: home, label: serves the home page}
+  - {from: server, to: review, label: serves the review page}
+  - {from: server, to: stationfile, label: saves station edits}
+  - {from: server, to: git, label: posts PR comments}
+  - {from: server, to: prcheck, label: matches PR files}
+  - {from: server, to: parsers, label: reads symbols}
+  - {from: server, to: analysis, label: scans for edits}
+  - {from: server, to: ai, label: tells stories and answers chat}
+  - {from: ai, to: stationfile, label: validates drafts}
+  - {from: ai, to: git, label: reads repo context}
+  - {from: ai, to: prcheck, label: groups diff by station}
+  - {from: ai, to: analysis, label: verifies draft edges}
+  - {from: prcheck, to: parsers, label: reads symbols}
+  - {from: prcheck, to: stationfile, label: reads station globs}
+  - {from: prcheck, to: git, label: reads changed files}
+  - {from: analysis, to: parsers, label: parses source files}
+  - {from: analysis, to: stationfile, label: checks the station file}
+  - {from: analysis, to: git, label: lists tracked files}
+  - {from: config, to: stationfile, label: uses station types}
+  - {from: review, to: prcheck, label: renders match result}
+  - {from: git, to: gitcli, label: runs git, prov: inferred}
+  - {from: git, to: ghcli, label: runs gh, prov: inferred}
+  - {from: ai, to: claude, label: runs claude -p, prov: inferred}
+  - {from: ai, to: codex, label: runs codex, prov: inferred}
+  - {from: ai, to: anthropic, label: calls messages API, prov: inferred}
+
+hide: [".diffora/**", ".github/**", ".claude/**", ".agents/**", "site/**", "scripts/**", "packaging/**", "*.md", "go.mod", "go.sum", "LICENSE", "NOTICE", ".gitignore"]

@@ -13,35 +13,32 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
+	"github.com/Diffora-dev/diffora/internal/ai"
+	"github.com/Diffora-dev/diffora/internal/ai/draft"
+	"github.com/Diffora-dev/diffora/internal/ai/metrics"
+	"github.com/Diffora-dev/diffora/internal/ai/story"
+	"github.com/Diffora-dev/diffora/internal/ai/tour"
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
 	"github.com/Diffora-dev/diffora/internal/config"
-	"github.com/Diffora-dev/diffora/internal/draft"
-	"github.com/Diffora-dev/diffora/internal/filegraph"
-	"github.com/Diffora-dev/diffora/internal/metrics"
-	"github.com/Diffora-dev/diffora/internal/scan"
-	"github.com/Diffora-dev/diffora/internal/story"
-	"github.com/Diffora-dev/diffora/internal/tour"
-	"github.com/Diffora-dev/diffora/internal/trace"
-	"github.com/Diffora-dev/diffora/pkg/match"
-	"github.com/Diffora-dev/diffora/pkg/page"
-	"github.com/Diffora-dev/diffora/pkg/repo"
-	"github.com/Diffora-dev/diffora/pkg/stations"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/parsers"
+	"github.com/Diffora-dev/diffora/internal/prcheck"
+	"github.com/Diffora-dev/diffora/internal/prcheck/filegraph"
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
+	"github.com/Diffora-dev/diffora/internal/prcheck/trace"
+	"github.com/Diffora-dev/diffora/internal/server"
+	"github.com/Diffora-dev/diffora/internal/stationfile"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
+	"github.com/Diffora-dev/diffora/web/page"
 )
-
-const defaultFile = ".diffora/stations.yaml"
-
-// perCodeLimit caps how many problems of one code are printed.
-const perCodeLimit = 20
 
 // repairs is how many times init asks the model to fix its own draft.
 const repairs = 2
@@ -62,7 +59,7 @@ func run(args []string, out, errw io.Writer) int {
 		case "view":
 			return runView(args[1:], out, errw)
 		case "serve":
-			return runServe(args[1:], out, errw)
+			return server.RunServe(args[1:], out, errw, runView)
 		case "stats":
 			return runStats(args[1:], out, errw)
 		case "verify":
@@ -81,7 +78,7 @@ func runCheck(args []string, out, errw io.Writer) int {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	dir := fs.String("C", ".", "repo directory")
-	file := fs.String("file", defaultFile, "station file, relative to -C")
+	file := fs.String("file", stationfile.DefaultFile, "station file, relative to -C")
 	sha := fs.String("sha", "HEAD", "commit whose files are checked; when set, the station file is read from that commit too")
 	filesFrom := fs.String("files-from", "", "read the repo file list from this text file (one path per line) instead of git")
 	if err := fs.Parse(args); err != nil {
@@ -118,7 +115,7 @@ func runCheck(args []string, out, errw io.Writer) int {
 	}
 
 	res := stations.Check(string(src), files)
-	report(out, *file, res)
+	stationfile.Report(out, *file, res)
 	if res.Errors() > 0 {
 		return 1
 	}
@@ -142,7 +139,7 @@ type matchFlags struct {
 func addMatchFlags(fs *flag.FlagSet) matchFlags {
 	return matchFlags{
 		dir:         fs.String("C", ".", "repo directory"),
-		file:        fs.String("file", defaultFile, "station file, relative to -C"),
+		file:        fs.String("file", stationfile.DefaultFile, "station file, relative to -C"),
 		base:        fs.String("base", "", "the branch or commit the PR merges into (required)"),
 		head:        fs.String("head", "HEAD", "the PR's last commit"),
 		stationsRev: fs.String("stations-rev", "", "commit to read the station file and file list from (default: -head)"),
@@ -231,15 +228,15 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 	// A PR's scan and trace are saved, so running map again on the same commits
 	// and station file costs neither a scan nor an LLM call (-rescan forces one).
 	var key string
-	useCache := cmd == "map" && newParser != nil
+	useCache := cmd == "map" && parsers.New != nil
 	if useCache {
 		var kok bool
-		if key, kok = prCacheKey(dir, *f.base, *f.head, *f.stationsRev, src, *f.noTrace); !kok {
+		if key, kok = prcheck.CacheKey(dir, *f.base, *f.head, *f.stationsRev, src, *f.noTrace); !kok {
 			useCache = false
 		}
 	}
 	if useCache && !*f.rescan {
-		if saved, ok := loadPRCache(dir, key); ok {
+		if saved, ok := prcheck.LoadCache(dir, key); ok {
 			saved.Base, saved.Head = *f.base, *f.head
 			fmt.Fprintf(errw, "diffora: scan: saved result for this PR (.diffora/cache/%s.json); use -rescan to scan again\n", key)
 			return saved, 0, true
@@ -247,7 +244,7 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 	}
 	enrichReport(&rep, f, res, errw)
 	if useCache && rep.Verified && rep.Diffs != nil {
-		savePRCache(dir, key, rep)
+		prcheck.SaveCache(dir, key, rep)
 	}
 	return rep, 0, true
 }
@@ -255,7 +252,7 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 // addBefore scans the base commit with the head's station file and records how
 // each connection stood there, so the page can show the map before the PR.
 func addBefore(rep *match.Report, f matchFlags, res stations.Result, errw io.Writer) {
-	sc, err := scan.RunAt(*f.dir, *f.base, res, newParser())
+	sc, err := scan.RunAt(*f.dir, *f.base, res, parsers.New())
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: note: could not scan the base commit (%v); the Before view is off\n", err)
 		return
@@ -277,11 +274,11 @@ func addBefore(rep *match.Report, f matchFlags, res stations.Result, errw io.Wri
 // station file, and the lines the file lacks. When it cannot (no parser in this
 // build, or the scan fails) it says so and leaves the station-level match as it was.
 func enrichReport(rep *match.Report, f matchFlags, res stations.Result, errw io.Writer) {
-	if newParser == nil {
+	if parsers.New == nil {
 		fmt.Fprintln(errw, "diffora: note: this build has no parser, so changed lines were not traced (stations only)")
 		return
 	}
-	sc, err := scan.RunAt(*f.dir, *f.head, res, newParser())
+	sc, err := scan.RunAt(*f.dir, *f.head, res, parsers.New())
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: note: could not scan the code (%v); showing stations only\n", err)
 		return
@@ -533,7 +530,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	dir := fs.String("C", ".", "repo directory")
-	outFile := fs.String("out", defaultFile, "where to write the station file, relative to -C")
+	outFile := fs.String("out", stationfile.DefaultFile, "where to write the station file, relative to -C")
 	force := fs.Bool("force", false, "overwrite an existing station file")
 	backend := fs.String("backend", "auto", "auto, claude or api")
 	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+draft.DefaultModel+")")
@@ -557,7 +554,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 		fmt.Fprintf(errw, "diffora: %s is not a git repo with at least one commit: %v\n", *dir, err)
 		return 2
 	}
-	b, err := pickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
+	b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: %v\n", err)
 		return 2
@@ -581,7 +578,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	if *reviewModel != "" {
 		rvModel = *reviewModel
 	}
-	reviewer, rnote, rerr := pickReviewer(rvName, b, rvModel, *codexBin, codexReady)
+	reviewer, rnote, rerr := ai.PickReviewer(rvName, b, rvModel, *codexBin, ai.CodexReady)
 	if rerr != nil {
 		fmt.Fprintf(errw, "diffora: %v\n", rerr)
 		return 2
@@ -659,7 +656,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	}
 	fmt.Fprintf(out, "Wrote %s: %d stations, %d edges (drafted with %s, %d repair rounds)\n",
 		written, len(r.Stations), len(r.Edges), b.Name(), outcome.Rounds)
-	report(out, written, r)
+	stationfile.Report(out, written, r)
 	if logPath != "" {
 		fmt.Fprintf(out, "Run log: %s\n", logPath)
 	}
@@ -690,69 +687,6 @@ func openLog(ld string) (*os.File, string, error) {
 	return f, p, err
 }
 
-// codexReady reports why Codex cannot be used, or nil when it is installed
-// and logged in.
-func codexReady(bin string) error {
-	if _, err := exec.LookPath(bin); err != nil {
-		return fmt.Errorf("cannot find %q; install Codex", bin)
-	}
-	if err := exec.Command(bin, "login", "status").Run(); err != nil {
-		return fmt.Errorf("Codex is not logged in; run `%s login`", bin)
-	}
-	return nil
-}
-
-// pickReviewer chooses the agent that reviews the draft, and checks it is
-// usable before any drafting starts. It should be a different provider from
-// the drafter: auto uses Codex when it is ready and otherwise falls back to
-// the drafter's backend, with a note saying so. codex insists on Codex and
-// fails if it is not ready. It returns a nil reviewer to skip the review.
-func pickReviewer(name string, drafter draft.Backend, model, codexBin string, ready func(string) error) (draft.Backend, string, error) {
-	switch name {
-	case "none":
-		return nil, "", nil
-	case "same":
-		return drafter, "the reviewer is the same provider as the drafter, so it may share its blind spots.", nil
-	case "codex":
-		if err := ready(codexBin); err != nil {
-			return nil, "", fmt.Errorf("%v (or use -review-backend same)", err)
-		}
-		return draft.Codex{Bin: codexBin, Model: model}, "", nil
-	case "auto", "":
-		if err := ready(codexBin); err != nil {
-			return drafter, fmt.Sprintf("%v. %s will review its own draft, so it may share its blind spots.", err, drafter.Name()), nil
-		}
-		return draft.Codex{Bin: codexBin, Model: model}, "", nil
-	}
-	return nil, "", fmt.Errorf("unknown review backend %q (use auto, codex, same or none)", name)
-}
-
-// pickBackend chooses how to reach an LLM. In auto mode an API key wins when
-// ANTHROPIC_API_KEY is set; otherwise the claude command is used.
-func pickBackend(name, apiKey, model, claudeBin string) (draft.Backend, error) {
-	switch name {
-	case "api":
-		if apiKey == "" {
-			return nil, errors.New("the api backend needs ANTHROPIC_API_KEY to be set")
-		}
-		return draft.API{Key: apiKey, Model: model}, nil
-	case "claude":
-		if _, err := exec.LookPath(claudeBin); err != nil {
-			return nil, fmt.Errorf("cannot find %q; install Claude Code or use -backend api", claudeBin)
-		}
-		return draft.CLI{Bin: claudeBin}, nil
-	case "auto":
-		if apiKey != "" {
-			return draft.API{Key: apiKey, Model: model}, nil
-		}
-		if _, err := exec.LookPath(claudeBin); err == nil {
-			return draft.CLI{Bin: claudeBin}, nil
-		}
-		return nil, errors.New("no way to reach an LLM: install Claude Code (the claude command) or set ANTHROPIC_API_KEY")
-	}
-	return nil, fmt.Errorf("unknown backend %q (use auto, claude or api)", name)
-}
-
 // ---- shared ----
 
 func readList(path string) ([]string, error) {
@@ -769,33 +703,6 @@ func readList(path string) ([]string, error) {
 		}
 	}
 	return files, sc.Err()
-}
-
-func report(w io.Writer, name string, r stations.Result) {
-	fmt.Fprintf(w, "%s: %d errors, %d warnings, %d TODO(confirm)\n", name, r.Errors(), r.Warnings(), r.TodoCount)
-	shown := map[string]int{}
-	hidden := map[string]int{}
-	var order []string
-	for _, p := range r.Problems {
-		if shown[p.Code] == 0 && hidden[p.Code] == 0 {
-			order = append(order, p.Code)
-		}
-		if shown[p.Code] >= perCodeLimit {
-			hidden[p.Code]++
-			continue
-		}
-		shown[p.Code]++
-		loc := "       "
-		if p.Line > 0 {
-			loc = fmt.Sprintf("line %-3d", p.Line)
-		}
-		fmt.Fprintf(w, "%-7s %s %-20s %s\n", p.Level, loc, p.Code, p.Msg)
-	}
-	for _, code := range order {
-		if n := hidden[code]; n > 0 {
-			fmt.Fprintf(w, "        ...and %d more %s\n", n, code)
-		}
-	}
 }
 
 // ---- map ----
@@ -818,7 +725,7 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 		return 2
 	}
 	f.repair = func(src string, files []string, w io.Writer) (string, string, bool) {
-		b, err := pickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
+		b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
 		if err != nil {
 			fmt.Fprintf(w, "diffora: cannot fix it automatically: %v\n", err)
 			return "", "", false
@@ -854,7 +761,7 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 	}
 	fmt.Fprintf(out, "wrote %s (%d files changed, %d stations touched)\n", *outFile, rep.Total, len(rep.Lit()))
 	if *open {
-		if err := openFile(*outFile); err != nil {
+		if err := server.OpenFile(*outFile); err != nil {
 			fmt.Fprintf(errw, "diffora: could not open the page: %v (open %s yourself)\n", err, *outFile)
 		}
 	}
@@ -921,7 +828,7 @@ func addStories(rep *match.Report, dir, backend, model, claudeBin string, errw i
 	if rep.Total == 0 || rep.Diffs == nil {
 		return
 	}
-	b, err := pickBackend(backend, os.Getenv("ANTHROPIC_API_KEY"), model, claudeBin)
+	b, err := ai.PickBackend(backend, os.Getenv("ANTHROPIC_API_KEY"), model, claudeBin)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: note: no review route (%v); using one stop per station\n", err)
 		return
@@ -946,24 +853,13 @@ func addStories(rep *match.Report, dir, backend, model, claudeBin string, errw i
 	}
 }
 
-func openFile(path string) error {
-	switch runtime.GOOS {
-	case "darwin":
-		return exec.Command("open", path).Start()
-	case "windows":
-		return exec.Command("cmd", "/c", "start", "", path).Start()
-	default:
-		return exec.Command("xdg-open", path).Start()
-	}
-}
-
 // ---- stats ----
 
 func runStats(args []string, out, errw io.Writer) int {
 	fs := flag.NewFlagSet("stats", flag.ContinueOnError)
 	fs.SetOutput(errw)
 	dir := fs.String("C", ".", "repo directory")
-	file := fs.String("file", defaultFile, "station file, relative to -C")
+	file := fs.String("file", stationfile.DefaultFile, "station file, relative to -C")
 	asJSON := fs.Bool("json", false, "print the stats as JSON")
 	if err := fs.Parse(args); err != nil {
 		return 2

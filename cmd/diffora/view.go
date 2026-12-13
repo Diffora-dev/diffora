@@ -1,39 +1,22 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/pkg/match"
-	"github.com/Diffora-dev/diffora/pkg/prurl"
-	"github.com/Diffora-dev/diffora/pkg/repo"
+	"github.com/Diffora-dev/diffora/internal/gitaccess"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/prcheck/match"
+	"github.com/Diffora-dev/diffora/internal/server"
+	"github.com/Diffora-dev/diffora/internal/stationfile"
 )
-
-// ghRun runs the GitHub CLI in dir. A variable so tests can stand in for it.
-var ghRun = func(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("gh", args...)
-	cmd.Dir = dir
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		var nf *exec.Error
-		if errors.As(err, &nf) {
-			return nil, errors.New("the GitHub CLI (gh) is not installed; install it from https://cli.github.com and run `gh auth login`")
-		}
-		return nil, fmt.Errorf("gh %s: %s", strings.Join(args, " "), strings.TrimSpace(stderr.String()))
-	}
-	return out, nil
-}
 
 // hasStationFile reports whether a station file is available for the PR: at rev
 // (when the PR or -stations-rev has one) or, as `map` itself allows, on disk.
@@ -88,7 +71,7 @@ func runView(args []string, out, errw io.Writer) int {
 	dir := fs.String("C", ".", "a clone of the repository the PR belongs to")
 	remote := fs.String("remote", "origin", "the git remote that has the PR")
 	outFile := fs.String("out", "", "where to write the page (default diffora-pr-<number>.html)")
-	file := fs.String("file", defaultFile, "station file, relative to -C")
+	file := fs.String("file", stationfile.DefaultFile, "station file, relative to -C")
 	stationsRev := fs.String("stations-rev", "", "commit to read the station file and file list from (default: the PR's head)")
 	open := fs.Bool("open", false, "open the page in the default browser")
 	noStories := fs.Bool("no-stories", false, "do not ask an LLM to write the review route")
@@ -111,7 +94,7 @@ func runView(args []string, out, errw io.Writer) int {
 	}
 
 	ghArgs := []string{"pr", "view", spec, "--json", "number,title,url,baseRefName,headRefName"}
-	raw, err := ghRun(*dir, ghArgs...)
+	raw, err := gitaccess.GHRun(*dir, ghArgs...)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: %v\n", err)
 		return 2
@@ -189,13 +172,12 @@ func runView(args []string, out, errw io.Writer) int {
 	}
 	// A rebuild after a save reads the review file kept for this commit and never asks an LLM again.
 	rebuildArgs := append(append([]string{}, mapArgs...), "-reviewer")
-	l := &localEdit{dir: *dir, file: *file, head: headRef, page: page, ref: ref, rebuild: func() error {
+	return server.ServeLocalEdit(*dir, *file, headRef, page, ref, func() error {
 		if c := runMapPR(rebuildArgs, io.Discard, io.Discard, pr); c != 0 {
 			return fmt.Errorf("building the page failed (exit %d)", c)
 		}
 		return nil
-	}}
-	return serveLocal(l, true, errw)
+	}, errw)
 }
 
 // readStack finds the PRs stacked around one PR: each PR whose head branch is the
@@ -203,7 +185,7 @@ func runView(args []string, out, errw io.Writer) int {
 // trunk, and up through the PRs that target its head. It returns nil when the PR
 // stands alone or when gh cannot list the PRs (the stack is a nicety).
 func readStack(dir string, number int, title, base, head string) (stack []match.StackPR, trunk string) {
-	raw, err := ghRun(dir, "pr", "list", "--state", "all", "--limit", "200", "--json", "number,title,state,baseRefName,headRefName")
+	raw, err := gitaccess.GHRun(dir, "pr", "list", "--state", "all", "--limit", "200", "--json", "number,title,state,baseRefName,headRefName")
 	if err != nil {
 		return nil, ""
 	}

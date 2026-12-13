@@ -9,7 +9,7 @@ mkdir -p "$RUN/bin" "$RUN/work" "$RUN/evidence"
 
 (cd "$REPO" && go build -o "$RUN/bin/diffora" ./cmd/diffora) >&2
 git -C "$REPO" rev-parse HEAD > "$RUN/bin/BUILT_FROM"
-git -C "$REPO" status --porcelain -- cmd pkg internal web/dist | wc -l | tr -d ' ' > "$RUN/bin/DIRTY_FILES"
+git -C "$REPO" status --porcelain -- cmd internal web/dist web/page | wc -l | tr -d ' ' > "$RUN/bin/DIRTY_FILES"
 
 FX="$RUN/work/acme"
 rm -rf "$FX"; mkdir -p "$FX"
