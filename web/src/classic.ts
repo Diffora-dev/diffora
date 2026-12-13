@@ -119,7 +119,7 @@ export function createClassic(report: Report, onBack: () => void, store?: Store,
   foot.append(h("span", "", `Classic diff view · ${files.length === 1 ? "1 file" : `all ${files.length} files`}`), h("span", "grow"));
   if (store) foot.append(pendingText);
   foot.append(btn("sbtn", "Back to map", onBack));
-  if (store && onSubmit) foot.append(btn("sbtn primary", "Submit review", onSubmit));
+  if (store && onSubmit) foot.append(btn("sbtn primary write", "Submit review", onSubmit));
   const paintPending = (): void => {
     const n = store?.state.pending.length ?? 0;
     pendingText.textContent = n ? `${n} pending ${n === 1 ? "comment" : "comments"} · syncs to GitHub` : "";

@@ -394,7 +394,7 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
       foot.append(h("span", "grow"));
       if (n) foot.append(h("span", "cl-pend", `${n} pending ${n === 1 ? "comment" : "comments"} · syncs to GitHub`));
       foot.append(btn("sbtn", "Close", close));
-      if (onSubmit) foot.append(btn("sbtn primary", "Submit review", onSubmit));
+      if (onSubmit) foot.append(btn("sbtn primary write", "Submit review", onSubmit));
       card.append(foot);
     }
     const first = fp.querySelector<HTMLElement>("tr.add, tr.del, td.add, td.del");

@@ -1,0 +1,93 @@
+import type { Where } from "./comments.ts";
+
+export type Method = "merge" | "squash" | "rebase";
+export interface MergeState { state: "open" | "merged" | "closed"; methods: Method[]; defaultMethod: Method; head: string; base: string }
+
+async function call(w: Where, init?: RequestInit): Promise<MergeState> {
+  const r = await fetch(`/api/merge/${w.owner}/${w.repo}/${w.number}`, { cache: "no-store", ...init });
+  const j = (await r.json().catch(() => ({}))) as { error?: string };
+  if (!r.ok) throw new Error(j.error || `GitHub did not accept that (${r.status})`);
+  return j as MergeState;
+}
+
+export const readMergeState = (w: Where): Promise<MergeState> => call(w);
+
+const LABELS: Record<Method, { title: string; sub: string }> = {
+  merge: { title: "Create a merge commit", sub: "Every commit is kept, joined by a merge commit" },
+  squash: { title: "Squash and merge", sub: "All commits become one commit" },
+  rebase: { title: "Rebase and merge", sub: "Every commit is replayed on top, no merge commit" },
+};
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<MergeState | null> {
+  return new Promise((resolve) => {
+    let choice = s.defaultMethod;
+    const scrim = h("div", "scrim");
+    const card = h("div", "vd");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-modal", "true");
+    card.setAttribute("aria-label", "Merge pull request");
+    const target = h("div", "vd-sync");
+    target.append(h("i"), `PR #${w.number} into ${s.base}`);
+    const opts = h("div", "vd-opts");
+    const paintOpts = (): void => {
+      opts.replaceChildren();
+      for (const m of s.methods) {
+        const b = h("button", `vd-opt method${m === choice ? " on" : ""}`);
+        b.type = "button";
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-checked", String(m === choice));
+        const t = h("div", "vd-opt-t");
+        t.append(h("div", "vd-opt-n", LABELS[m].title), h("div", "vd-opt-s", LABELS[m].sub));
+        b.append(h("span", "vd-radio"), t);
+        b.addEventListener("click", () => { choice = m; paintOpts(); });
+        opts.append(b);
+      }
+    };
+    const err = h("div", "cm-err");
+    err.hidden = true;
+    const cancel = h("button", "cbtn lg", "Cancel");
+    const send = h("button", "cbtn lg success grow", `Merge into ${s.base}`);
+    cancel.type = send.type = "button";
+    cancel.addEventListener("click", () => done(null));
+    send.addEventListener("click", () => void go());
+    async function go(): Promise<void> {
+      err.hidden = true;
+      send.disabled = cancel.disabled = true;
+      send.textContent = "Merging…";
+      try {
+        done(await call(w, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: choice, head }) }));
+      } catch (e) {
+        err.textContent = (e as Error).message;
+        err.hidden = false;
+        send.disabled = cancel.disabled = false;
+        send.textContent = `Merge into ${s.base}`;
+      }
+    }
+    const actions = h("div", "vd-actions");
+    actions.append(cancel, send);
+    card.append(h("h2", "vd-title", "Merge pull request"), target, h("div", "vd-eyebrow", "MERGE METHOD"), opts, err, actions);
+    scrim.append(card);
+    scrim.addEventListener("mousedown", (e) => { if (e.target === scrim && !send.disabled) done(null); });
+    const onKey = (e: KeyboardEvent): void => {
+      if (send.disabled) return;
+      if (e.key === "Escape") done(null);
+      else if (e.key === "Enter") { e.preventDefault(); void go(); }
+    };
+    window.addEventListener("keydown", onKey);
+    function done(v: MergeState | null): void {
+      window.removeEventListener("keydown", onKey);
+      scrim.remove();
+      resolve(v);
+    }
+    paintOpts();
+    document.body.append(scrim);
+    send.focus();
+  });
+}
