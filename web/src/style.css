@@ -386,6 +386,8 @@ body { padding: 0; background: var(--page); font-size: 13px; }
 .tag2 { padding: 2px 6px; border-radius: 3px; font: 700 9.5px/12px var(--f-cond); letter-spacing: .3px; background: var(--gray-100); color: var(--ink-2); }
 .tag2.red { background: var(--incident-soft); color: var(--incident-ink); }
 .cl-code { font: 12px/18px var(--f-mono); }
+.cl-conf { margin: 8px 16px; border: 1px solid color-mix(in srgb, var(--incident) 35%, var(--line)); border-radius: 4px; overflow: hidden; font: 12px/18px var(--f-mono); }
+.cl-why { color: var(--incident-ink); }
 .cl-hunk { padding: 3px 16px; background: var(--route-soft); color: var(--route); font: 11px/16px var(--f-mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .cl-line { display: flex; gap: 10px; align-items: center; min-height: 22px; padding: 0 16px; }
 .cl-line.add { background: var(--diff-add); } .cl-line.del { background: var(--diff-del); }
