@@ -12,9 +12,10 @@ import (
 	"strings"
 )
 
-// Git runs git in dir and returns its standard output.
+// Git runs git in dir and returns its standard output. Paths come back
+// unquoted, so é.go stays é.go rather than "\303\251.go".
 func Git(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "core.quotepath=off"}, args...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -87,7 +88,7 @@ var hunkRE = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
 // new version, from `git diff base...head`. A pure deletion is reported as the
 // single line just before it.
 func DiffLines(dir, base, head string) (map[string][]Range, error) {
-	out, err := Git(dir, "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color", base+"..."+head)
+	out, err := Git(dir, "diff", "-U0", "--no-renames", "--no-color", base+"..."+head)
 	if err != nil {
 		return nil, err
 	}
