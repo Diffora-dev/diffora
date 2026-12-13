@@ -927,6 +927,7 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	if b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin); err != nil {
 		lg.Warn("the PR chat is off", "reason", err.Error())
 	} else if c, ok := b.(draft.Completer); ok {
+		lg.Info("chat", "backend", b.Name())
 		s.ask = func(ctx context.Context, in ask.Input) (string, error) { return ask.Answer(ctx, c, in, nil) }
 	}
 	srv := &http.Server{Addr: *addr, Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}

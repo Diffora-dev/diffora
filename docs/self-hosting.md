@@ -5,7 +5,7 @@ Run Diffora in Docker on your own machine, for yourself, and review PRs in your 
 ```
 browser ──127.0.0.1:8080──▶ [container: diffora serve -private]
                                ├─ gh (GH_TOKEN) ──▶ github.com
-                               ├─ ANTHROPIC_API_KEY ──▶ Anthropic
+                               ├─ API key or Claude Code ──▶ Anthropic
                                └─ /cache (volume diffora-cache)
 ```
 
@@ -18,20 +18,29 @@ git clone https://github.com/Diffora-dev/diffora.git && cd diffora
 GH_TOKEN=$(gh auth token) ANTHROPIC_API_KEY=sk-ant-… docker compose up
 ```
 
+With a Claude subscription instead of an API key, pass `CLAUDE_CODE_OAUTH_TOKEN` in place of `ANTHROPIC_API_KEY`. See [Credentials](#credentials).
+
 Open `http://localhost:8080`, paste a PR link, public or private, and you get the page [`diffora serve`](/docs/viewing-a-pr#diffora-serve-the-web-page) gives: review, route, map, comments, chat and map editing. The first start pulls the image `ghcr.io/diffora-dev/diffora:latest`. To build it from your checkout instead, run `docker compose up --build`.
 
 Clones, built pages and logs are kept in the Docker volume `diffora-cache`, so a restart does not clone again or call the LLM again. Add `?refresh=1` to a PR address to build it again.
 
 ## Credentials
 
-Both are environment variables. `docker compose up` stops and names the one that is missing.
+All are environment variables. Set `GH_TOKEN` and one of the other two. `docker compose up` stops if `GH_TOKEN` is missing.
 
 | Variable | What it is for |
 |---|---|
 | `GH_TOKEN` | A GitHub token. Diffora reads PRs, clones and comments as this login. `gh auth token` prints the one you already have; or make a token that can read your repositories |
 | `ANTHROPIC_API_KEY` | An Anthropic API key, for the review, the route, the station file draft and the chat |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Instead of an API key: a token for your paid Claude plan. The image runs Claude Code with it |
 
-The image has no Claude Code, so a Claude subscription login does not work here yet.
+To get the subscription token, run this once on a machine with Claude Code and a browser:
+
+```sh
+claude setup-token
+```
+
+It prints a token that lasts a year. Copy it and start the container with `CLAUDE_CODE_OAUTH_TOKEN=<token>`. If both are set, the API key wins. With neither, reviews fail with Claude Code's `Not logged in`.
 
 ## Don't expose this port
 
