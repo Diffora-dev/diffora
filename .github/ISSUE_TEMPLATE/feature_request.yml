@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest an idea or share feedback
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the open issues and [ROADMAP.md](https://github.com/Diffora-dev/diffora/blob/main/ROADMAP.md) first: add a reaction to an existing idea instead of opening another.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task or problem, not the solution yet.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Diffora to do?
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Workarounds you use today, examples, screenshots.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to build this
