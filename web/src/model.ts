@@ -194,6 +194,15 @@ export function conflictText(r: Report): string | null {
   return `${plural(n, "file")} ${n === 1 ? "conflicts" : "conflict"} with ${r.base} (as of ${c.base.slice(0, 7)})`;
 }
 
+/** The stations that own a conflicting file, plus UNOWNED_ID for an unowned one. Hidden files are not drawn, so they mark nothing. */
+export function conflictStations(r: Report): Set<string> {
+  const paths = new Set((r.conflicts?.files ?? []).map((f) => f.path));
+  const out = new Set<string>();
+  for (const s of r.stations) if (s.changes.some((c) => paths.has(c.path))) out.add(s.id);
+  if (r.unowned.some((c) => paths.has(c.path))) out.add(UNOWNED_ID);
+  return out;
+}
+
 /** Connections of one station, for the side panel. */
 export function connections(r: Report, id: string, withGaps = false): { dir: "out" | "in"; other: string; label?: string; edge: EdgeData }[] {
   const out: { dir: "out" | "in"; other: string; label?: string; edge: EdgeData }[] = [];

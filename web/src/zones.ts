@@ -3,7 +3,7 @@
 // between tiles: the lines this PR crosses in orange, the rest grey. Pan and
 // zoom move one camera; what is drawn depends on how far in it is.
 
-import { connChange, edgeClasses, onlyNewFiles, statusText, UNOWNED_ID, type Analysis } from "./model.ts";
+import { conflictStations, conflictText, connChange, edgeClasses, onlyNewFiles, statusText, UNOWNED_ID, type Analysis } from "./model.ts";
 import type { Cover, EdgeData, Report, StationData } from "./types.ts";
 import type { MiniSource } from "./minimap.ts";
 import { HEAD, LABEL, LABEL_MAX, PAD, dotPlan, labelChars, labelFits, labelText, layoutTile, layoutZones, namedInside, leaderPath, placeLabels as placeLabelBoxes, roadPath, roundPath, routeRoads, type Box, type FileBox, type FileItem, type StationIn } from "./zones-layout.ts";
@@ -176,12 +176,17 @@ export function createZones(container: HTMLElement, o: ZonesOpts): MapView {
   const fileAt = new Map<string, { st: string; b: Box }>();
   const tileEls = new Map<string, SVGGElement>();
   const tileLayer = el("g", {});
+  const conflicted = conflictStations(report);
   for (const s of stations) {
     const t = L.tiles.get(s.id)!;
     const isLit = s.changes.length > 0;
     const g = el("g", { class: "tile" + (isLit ? " lit" : "") + (s.outside ? " outside" : ""), "data-id": s.id, style: `--z:${hueOf(t.zone)}` }, tileLayer);
     el("rect", { x: t.x, y: t.y, width: t.w, height: t.h, rx: 10, class: "tr" }, g);
-    stationNames.push({ el: el("text", { x: t.x + 10, y: t.y + 20, class: "tn" }, g, s.name), t, len: s.name.length });
+    const tn = el("text", { x: t.x + 10, y: t.y + 20, class: "tn" }, g);
+    // A Conflict mark: a warning sign before the name, so it reads without its colour.
+    if (conflicted.has(s.id)) el("title", {}, el("tspan", { class: "cmk" }, tn, "\u26A0\uFE0E "), conflictText(report) ?? "");
+    tn.append(s.name);
+    stationNames.push({ el: tn, t, len: s.name.length + (conflicted.has(s.id) ? 2 : 0) });
     tileEls.set(s.id, g);
 
     const code = s.changes.filter((c) => !isLocale(c.path));
