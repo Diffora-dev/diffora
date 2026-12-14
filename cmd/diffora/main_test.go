@@ -125,6 +125,9 @@ func TestInitWritesAndChecksDraft(t *testing.T) {
 	if !strings.Contains(out.String(), "Wrote .diffora/stations.yaml: 2 stations, 1 edges") {
 		t.Errorf("summary:\n%s", out.String())
 	}
+	if !strings.Contains(errw.String(), "diffora: stage: layout\n") {
+		t.Errorf("no layout stage line: %q", errw.String())
+	}
 
 	// A second run refuses to overwrite, unless forced.
 	out.Reset()
@@ -445,6 +448,13 @@ func TestMapWritesStoriesFromAnLLM(t *testing.T) {
 	if !strings.Contains(string(b), `"tour":{"file":".diffora/reviews/`) || !strings.Contains(errw.String(), "wrote the review") {
 		t.Errorf("review file not reported: %q", errw.String())
 	}
+	if r, w := strings.Index(errw.String(), "diffora: stage: reading\n"), strings.Index(errw.String(), "diffora: stage: route\n"); r < 0 || w < r {
+		t.Errorf("want stage reading then route: %q", errw.String())
+	}
+	errw.Reset()
+	if code := run(append(args, "-reviewer"), &out, &errw); code != 0 || strings.Contains(errw.String(), "stage: route") {
+		t.Errorf("reviewer run: exit %d %q", code, errw.String())
+	}
 	// A second run reads the review file, so a broken claude command does not matter.
 	os.WriteFile(script, []byte("#!/bin/sh\nexit 1\n"), 0o755)
 	errw.Reset()
@@ -620,7 +630,7 @@ hide: [".diffora/**"]
 	// Second run: no scan. A parser that fails proves it is not used.
 	parsers.New = func() lang.Parser { t.Error("the second run must not scan"); return fakeTS{} }
 	errw.Reset()
-	if code := run(args, &out, &errw); code != 0 || !strings.Contains(errw.String(), "saved result") {
+	if code := run(args, &out, &errw); code != 0 || !strings.Contains(errw.String(), "saved result") || !strings.Contains(errw.String(), "diffora: stage: reading\n") {
 		t.Fatalf("second run: exit %d %q", code, errw.String())
 	}
 	second, _ := os.ReadFile(target)

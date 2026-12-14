@@ -49,6 +49,8 @@ Agents put more code into a pull request than a person can read line by line, an
 
 ## Contributing
 
+Have an idea or feedback? [Open an issue](https://github.com/Diffora-dev/diffora/issues/new/choose) or start a [discussion](https://github.com/Diffora-dev/diffora/discussions).
+
 See [CONTRIBUTING.md](CONTRIBUTING.md). A new language parser is the easiest place to start. Report security problems privately: [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
