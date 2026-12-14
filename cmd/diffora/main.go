@@ -43,6 +43,9 @@ import (
 // repairs is how many times init asks the model to fix its own draft.
 const repairs = 2
 
+// stagePrefix starts the lines the scanner reads to show a scan's stage.
+const stagePrefix = "diffora: stage: "
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, out, errw io.Writer) int {
@@ -195,7 +198,7 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 		return rep, 2, false
 	}
 	if cmd == "map" {
-		fmt.Fprintln(errw, "diffora: stage: reading")
+		fmt.Fprintln(errw, stagePrefix+"reading")
 	}
 	changes, err := repo.Changes(dir, *f.base, *f.head)
 	if err != nil {
@@ -615,7 +618,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	}
 
 	started := time.Now()
-	fmt.Fprintln(errw, "diffora: stage: layout")
+	fmt.Fprintln(errw, stagePrefix+"layout")
 	outcome, err := draft.Run(ctx, b, *dir, files, repairs, errw, lg)
 	if err == nil {
 		if reviewer == nil {
@@ -757,7 +760,7 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 		rep.PR, rep.Base, rep.Head = pr, pr.Base, pr.Head
 	}
 	addTour(&rep, *f.dir, *f.head, *reviewer, *noStories, func() {
-		fmt.Fprintln(errw, "diffora: stage: route")
+		fmt.Fprintln(errw, stagePrefix+"route")
 		addStories(&rep, *f.dir, *backend, *model, *claudeBin, errw)
 	}, errw)
 	html, err := page.Render(rep)

@@ -451,7 +451,6 @@ func TestMapWritesStoriesFromAnLLM(t *testing.T) {
 	if r, w := strings.Index(errw.String(), "diffora: stage: reading\n"), strings.Index(errw.String(), "diffora: stage: route\n"); r < 0 || w < r {
 		t.Errorf("want stage reading then route: %q", errw.String())
 	}
-	// A reviewer's run never writes a route, so it has no route stage.
 	errw.Reset()
 	if code := run(append(args, "-reviewer"), &out, &errw); code != 0 || strings.Contains(errw.String(), "stage: route") {
 		t.Errorf("reviewer run: exit %d %q", code, errw.String())
