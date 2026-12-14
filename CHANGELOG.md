@@ -17,7 +17,9 @@ things.
   (git 2.38 or later), and the page shows a banner such as "3 files conflict
   with main (as of abc1234)", or "could not check for conflicts".
   On the map, each station that owns a conflicting file, and the Unowned area,
-  shows a ⚠ before its name.
+  shows a ⚠ before its name. In the Classic Diff tab each conflicting file is
+  marked, with this PR's lines and the base branch's lines above its diff, or a
+  plain reason such as "main deleted this file; this PR changed it".
 - A chat panel in `serve` for asking an agent about the pull request.
 - `init` has a second agent review its draft before saving it (`-review-backend`,
   `-review-model`, `-codex-bin`, and `review` in `.diffora/config.yaml`).
