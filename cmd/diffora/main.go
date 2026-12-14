@@ -194,6 +194,9 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 		fmt.Fprint(errw, explainProblems(file, res))
 		return rep, 2, false
 	}
+	if cmd == "map" {
+		fmt.Fprintln(errw, "diffora: stage: reading")
+	}
 	changes, err := repo.Changes(dir, *f.base, *f.head)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: cannot list changed files: %v\n", err)
@@ -612,6 +615,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	}
 
 	started := time.Now()
+	fmt.Fprintln(errw, "diffora: stage: layout")
 	outcome, err := draft.Run(ctx, b, *dir, files, repairs, errw, lg)
 	if err == nil {
 		if reviewer == nil {
@@ -753,6 +757,7 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 		rep.PR, rep.Base, rep.Head = pr, pr.Base, pr.Head
 	}
 	addTour(&rep, *f.dir, *f.head, *reviewer, *noStories, func() {
+		fmt.Fprintln(errw, "diffora: stage: route")
 		addStories(&rep, *f.dir, *backend, *model, *claudeBin, errw)
 	}, errw)
 	html, err := page.Render(rep)
