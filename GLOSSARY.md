@@ -54,6 +54,10 @@ _Avoid_: ignore, exclude
 One run that a user starts to draw the map for a pull request.
 _Avoid_: job, analysis
 
+**Stage**:
+One part of a scan, such as downloading the code or writing the review route. The user watches a scan move through its stages.
+_Avoid_: phase, step, status
+
 **Map result**:
 The map drawn for one base commit, one head commit and one station file. The same three always give the same map result, so many scans can share one.
 _Avoid_: report, output, snapshot
@@ -64,9 +68,9 @@ _Avoid_: report, output, snapshot
 The map, route, decisions and recommendation of a pull request while its author can still change them. Diffora writes the first draft; a new commit replaces it with a fresh one.
 _Avoid_: first pass, LLM version
 
-**Publish**:
-To hand a draft to reviewers. After publishing, reviewers can only comment.
-_Avoid_: send, submit, share
+**PR page**:
+The one page for a pull request. It shows that pull request's latest scan while it runs, then its draft.
+_Avoid_: scan page, job page
 
 **Route**:
 The ordered walk through a pull request that the review sidebar offers.
@@ -75,3 +79,11 @@ _Avoid_: tour, stories, walkthrough
 **Stop**:
 One step of a route.
 _Avoid_: story, step
+
+**Merge**:
+To land a pull request in its base branch from Diffora. GitHub decides who may merge and when; Diffora adds no rules of its own.
+_Avoid_: land, ship, close
+
+**Conflict**:
+A file that the pull request and its base branch both changed in ways git cannot merge on its own.
+_Avoid_: clash, merge issue
