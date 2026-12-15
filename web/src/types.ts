@@ -176,6 +176,8 @@ export interface StackPR { number: number; title: string; state: "merged" | "ope
 export interface Conflicts {
   /** The base branch commit checked against. */
   tip: string;
+  /** The same commit in reports saved before diffora #58 renamed it to tip; drafts on diffora.dev still hold it. */
+  base?: string;
   checked: boolean;
   files?: ConflictFile[];
 }

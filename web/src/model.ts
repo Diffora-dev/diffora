@@ -193,7 +193,7 @@ export function conflictText(r: Report): string | null {
   if (!c.checked) return "could not check for conflicts";
   const n = c.files?.length ?? 0;
   if (!n) return null;
-  return `${plural(n, "file")} ${n === 1 ? "conflicts" : "conflict"} with ${baseName(r)} (as of ${c.tip.slice(0, 7)})`;
+  return `${plural(n, "file")} ${n === 1 ? "conflicts" : "conflict"} with ${baseName(r)} (as of ${(c.tip ?? c.base ?? "").slice(0, 7)})`;
 }
 
 export function conflictStations(r: Report): Set<string> {
