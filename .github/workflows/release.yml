@@ -41,8 +41,7 @@ jobs:
           path: dist/diffora-${{ matrix.platform }}.tar.gz
           if-no-files-found: error
 
-  # Each arch builds on its own runner (cgo under QEMU is slow); image-publish
-  # joins them under one tag. Pull requests build without pushing.
+  # Each arch builds on its own runner: cgo under QEMU is slow.
   image:
     strategy:
       matrix:

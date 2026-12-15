@@ -5,8 +5,7 @@
 #   scripts/verify.sh              run the go, web and template checks
 #   scripts/verify.sh go web       run only the named groups
 #
-# Groups: go, web, template, docker. CI runs each group as its own job. docker
-# needs Docker and port 8080 free, so it runs only when named.
+# Groups: go, web, template, docker.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -45,9 +44,7 @@ check_template() {
 }
 
 check_docker() {
-	step "docker: build the image and start it with docker compose"
-	# Stand-in credentials: the smoke test never reaches GitHub or an LLM. Only
-	# the subscription token, so -backend auto must pick Claude Code.
+	step "docker: build the image and start it with stand-in credentials, a subscription token only"
 	export GH_TOKEN=smoke CLAUDE_CODE_OAUTH_TOKEN=smoke
 	unset ANTHROPIC_API_KEY
 	trap 'docker compose -p diffora-smoke down -v' EXIT

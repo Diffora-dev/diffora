@@ -132,7 +132,7 @@ func TestPrivatePRIsNotFoundWithoutTheFlag(t *testing.T) {
 
 func TestPrivatePROpensWithTheFlag(t *testing.T) {
 	s, ts := newTestServer(t)
-	s.private = true
+	s.allowPrivate = true
 	s.check = func(prurl.Ref) (bool, error) { return true, nil }
 	get(t, ts.URL+"/o/secret/pull/1")
 	waitFor(t, "done", func() bool {
