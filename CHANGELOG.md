@@ -21,6 +21,8 @@ things.
   marked, with this PR's lines and the base branch's lines above its diff, or a
   plain reason such as "main deleted this file; this PR changed it".
 - A chat panel in `serve` for asking an agent about the pull request.
+- A Merge button on `serve` pages for people with write access: pick a method,
+  edit the commit message, and see why GitHub won't merge yet.
 - `init` has a second agent review its draft before saving it (`-review-backend`,
   `-review-model`, `-codex-bin`, and `review` in `.diffora/config.yaml`).
 - The sidebar shows the pull request stack, and stacked pull requests open in

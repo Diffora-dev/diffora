@@ -212,8 +212,7 @@ func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref
 		http.Error(w, "bad comments address", http.StatusBadRequest)
 		return
 	}
-	reply := func(code int, v any) { writeJSON(w, code, v) }
-	fail := func(err error) { reply(http.StatusUnprocessableEntity, map[string]string{"error": err.Error()}) }
+	fail := func(err error) { writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()}) }
 
 	if len(parts) == 3 {
 		if r.Method != http.MethodGet {
@@ -225,7 +224,7 @@ func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref
 			fail(err)
 			return
 		}
-		reply(http.StatusOK, rep)
+		writeJSON(w, http.StatusOK, rep)
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -256,7 +255,7 @@ func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref
 			fail(err)
 			return
 		}
-		reply(http.StatusOK, rep)
+		writeJSON(w, http.StatusOK, rep)
 	case "line":
 		// One comment on code, posted at once (GitHub's "Add single comment"), or a reply in a thread.
 		var q struct {
@@ -305,7 +304,7 @@ func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref
 			fail(err)
 			return
 		}
-		reply(http.StatusOK, rep)
+		writeJSON(w, http.StatusOK, rep)
 	case "review":
 		var q reviewRequest
 		if err := json.NewDecoder(body).Decode(&q); err != nil {
@@ -333,7 +332,7 @@ func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref
 			fail(err)
 			return
 		}
-		reply(http.StatusOK, rep)
+		writeJSON(w, http.StatusOK, rep)
 	default:
 		http.NotFound(w, r)
 	}

@@ -17,7 +17,7 @@ import (
 type fakeMerge struct {
 	pr, repo, commits, gql string
 	mergeErr               error
-	puts                   []string
+	gets, puts             []string
 }
 
 func fakeMergeGH(t *testing.T, f *fakeMerge) *fakeMerge {
@@ -26,6 +26,7 @@ func fakeMergeGH(t *testing.T, f *fakeMerge) *fakeMerge {
 	t.Cleanup(func() { gitaccess.GHRun, gitaccess.GHRunIn = oldRun, oldIn })
 	gitaccess.GHRun = func(_ string, args ...string) ([]byte, error) {
 		joined := strings.Join(args, " ")
+		f.gets = append(f.gets, joined)
 		switch {
 		case strings.HasPrefix(joined, "api repos/o/r/pulls/7/commits"):
 			return []byte(cmp.Or(f.commits, "[]") + "\n"), nil
@@ -34,9 +35,6 @@ func fakeMergeGH(t *testing.T, f *fakeMerge) *fakeMerge {
 		case strings.HasPrefix(joined, "api repos/o/r "):
 			return []byte(f.repo + "\n"), nil
 		case strings.HasPrefix(joined, "api graphql ") && strings.Contains(joined, "-F owner=o -F repo=r -F number=7 "):
-			if f.gql == "" {
-				f.gql = factsJSON(nil)
-			}
 			return []byte(f.gql + "\n"), nil
 		}
 		t.Fatalf("unexpected gh call: %s", joined)
@@ -44,12 +42,20 @@ func fakeMergeGH(t *testing.T, f *fakeMerge) *fakeMerge {
 	}
 	gitaccess.GHRunIn = func(stdin []byte, args ...string) ([]byte, error) {
 		f.puts = append(f.puts, strings.Join(args, " ")+" <- "+string(stdin))
+		var pr struct{ Head string }
+		var sent struct{ Sha string }
+		_ = json.Unmarshal([]byte(f.pr), &pr)
+		_ = json.Unmarshal(stdin, &sent)
+		if sent.Sha != pr.Head {
+			return nil, errors.New("gh api --method PUT repos/o/r/pulls/7/merge --input -: gh: Head branch was modified. Review and try the merge again. (HTTP 409)")
+		}
 		return []byte("{}"), f.mergeErr
 	}
 	return f
 }
 
 const (
+	pageHead = "abc123"
 	openPR   = `{"state":"open","merged":false,"head":"abc123","base":"main","title":"Add login","body":"Why we need it","branch":"ann/login"}`
 	mergedPR = `{"state":"closed","merged":true,"head":"abc123","base":"main"}`
 	allThree = `{"allow_merge_commit":true,"allow_squash_merge":true,"allow_rebase_merge":true}`
@@ -62,7 +68,7 @@ func doMerge(method, path, body string, sameOrigin bool, allow func(prurl.Ref) b
 		req.Header.Set("Origin", "http://127.0.0.1:1")
 	}
 	w := httptest.NewRecorder()
-	handleMerge(w, req, allow)
+	handleMerge(w, req, allow, func(prurl.Ref) (string, error) { return pageHead, nil })
 	return w
 }
 
@@ -79,7 +85,7 @@ func readState(t *testing.T, w *httptest.ResponseRecorder) mergeState {
 }
 
 func TestMergeStateListsAllowedMethodsInGitHubsOrder(t *testing.T) {
-	fakeMergeGH(t, &fakeMerge{pr: openPR, repo: `{"allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":true}`})
+	fakeMergeGH(t, &fakeMerge{pr: openPR, repo: `{"allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":true}`, gql: canMerge})
 	s := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR))
 	if s.State != "open" || s.Head != "abc123" || s.Base != "main" {
 		t.Errorf("got %+v", s)
@@ -90,14 +96,17 @@ func TestMergeStateListsAllowedMethodsInGitHubsOrder(t *testing.T) {
 }
 
 func TestMergeStateSaysMergedForAPRMergedOnGitHub(t *testing.T) {
-	fakeMergeGH(t, &fakeMerge{pr: mergedPR, repo: allThree})
+	f := fakeMergeGH(t, &fakeMerge{pr: mergedPR})
 	if s := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR)); s.State != "merged" {
 		t.Errorf("got %+v", s)
+	}
+	if len(f.gets) != 1 {
+		t.Errorf("read more than the PR: %v", f.gets)
 	}
 }
 
 func TestMergeStateLeavesHiddenSettingsToGitHub(t *testing.T) {
-	fakeMergeGH(t, &fakeMerge{pr: openPR, repo: `{"allow_merge_commit":null,"allow_squash_merge":null,"allow_rebase_merge":null}`})
+	fakeMergeGH(t, &fakeMerge{pr: openPR, repo: `{"allow_merge_commit":null,"allow_squash_merge":null,"allow_rebase_merge":null}`, gql: canMerge})
 	s := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR))
 	if strings.Join(s.Methods, ",") != "merge,squash,rebase" || s.DefaultMethod != "merge" {
 		t.Errorf("methods %v default %q", s.Methods, s.DefaultMethod)
@@ -109,8 +118,8 @@ func TestMergeSendsMethodAndHead(t *testing.T) {
 	if s := readState(t, doMerge("POST", "/api/merge/o/r/7", `{"method":"squash","head":"abc123"}`, true, anyPR)); s.State != "merged" {
 		t.Errorf("got %+v", s)
 	}
-	if len(f.puts) != 1 {
-		t.Fatalf("puts: %v", f.puts)
+	if len(f.puts) != 1 || len(f.gets) != 0 {
+		t.Fatalf("gets %v puts %v", f.gets, f.puts)
 	}
 	for _, want := range []string{"--method PUT repos/o/r/pulls/7/merge", `"merge_method":"squash"`, `"sha":"abc123"`} {
 		if !strings.Contains(f.puts[0], want) {
@@ -120,12 +129,9 @@ func TestMergeSendsMethodAndHead(t *testing.T) {
 }
 
 func TestMergeOfAPRSomeoneJustMergedSaysMerged(t *testing.T) {
-	f := fakeMergeGH(t, &fakeMerge{pr: mergedPR, repo: allThree})
+	fakeMergeGH(t, &fakeMerge{pr: mergedPR, mergeErr: errors.New("gh api --method PUT repos/o/r/pulls/7/merge --input -: gh: Pull Request is not mergeable (HTTP 405)")})
 	if s := readState(t, doMerge("POST", "/api/merge/o/r/7", `{"method":"merge","head":"abc123"}`, true, anyPR)); s.State != "merged" {
 		t.Errorf("got %+v", s)
-	}
-	if len(f.puts) != 0 {
-		t.Errorf("merged twice: %v", f.puts)
 	}
 }
 
@@ -139,10 +145,13 @@ func mergeError(t *testing.T, w *httptest.ResponseRecorder) string {
 	return e.Error
 }
 
-func TestMergeOnAMovedHeadIsRefusedWithTheReloadMessage(t *testing.T) {
-	fakeMergeGH(t, &fakeMerge{pr: openPR, repo: allThree, mergeErr: errors.New("gh api --method PUT repos/o/r/pulls/7/merge --input -: gh: Head branch was modified. Review and try the merge again. (HTTP 409)")})
-	if got := mergeError(t, doMerge("POST", "/api/merge/o/r/7", `{"method":"merge","head":"old999"}`, true, anyPR)); got != "New commits arrived, reload to see them" {
-		t.Errorf("got %q", got)
+func TestMergeOfAPageOlderThanGitHubsHeadIsRefused(t *testing.T) {
+	fakeMergeGH(t, &fakeMerge{pr: strings.Replace(openPR, pageHead, "new456", 1), repo: allThree, gql: canMerge})
+	head := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR)).Head
+	for _, h := range []string{head, pageHead} {
+		if got := mergeError(t, doMerge("POST", "/api/merge/o/r/7", `{"method":"merge","head":"`+h+`"}`, true, anyPR)); got != "New commits arrived, reload to see them" {
+			t.Errorf("head %s: got %q", h, got)
+		}
 	}
 }
 
@@ -179,6 +188,8 @@ func TestMergeNeedsTheServedPageAndTheServedPR(t *testing.T) {
 	}
 }
 
+var canMerge = factsJSON(nil)
+
 func factsJSON(over map[string]any) string {
 	m := map[string]any{
 		"permission": "WRITE", "url": "https://github.com/o/r/pull/7", "draft": false, "mergeable": "MERGEABLE",
@@ -193,7 +204,7 @@ func factsJSON(over map[string]any) string {
 }
 
 func TestMergeStateOfAPRThatCanMergeHasNoBlockedReason(t *testing.T) {
-	fakeMergeGH(t, &fakeMerge{pr: openPR, repo: allThree})
+	fakeMergeGH(t, &fakeMerge{pr: openPR, repo: allThree, gql: canMerge})
 	s := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR))
 	if s.Blocked != "" || s.URL != "https://github.com/o/r/pull/7" {
 		t.Errorf("got %+v", s)
@@ -257,7 +268,7 @@ func TestMergeMessagesFollowTheRepoSettings(t *testing.T) {
 			commitMessage{"Add login (#7)", "* Add form\n\nThe fields\n\n* Fix typo"}, commitMessage{"Merge pull request #7 from ann/login", "Add login"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			fakeMergeGH(t, &fakeMerge{pr: openPR, repo: `{"allow_merge_commit":true,"allow_squash_merge":true,"allow_rebase_merge":true,` + c.settings + `}`, commits: c.commits})
+			fakeMergeGH(t, &fakeMerge{pr: openPR, repo: `{"allow_merge_commit":true,"allow_squash_merge":true,"allow_rebase_merge":true,` + c.settings + `}`, commits: c.commits, gql: canMerge})
 			s := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR))
 			if s.Messages["squash"] != c.squash || s.Messages["merge"] != c.merge {
 				t.Errorf("squash %+v merge %+v", s.Messages["squash"], s.Messages["merge"])

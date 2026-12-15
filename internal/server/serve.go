@@ -175,7 +175,7 @@ func (s *server) route() http.Handler {
 			return
 		}
 		if strings.HasPrefix(p, mergePath) {
-			handleMerge(w, r, served)
+			handleMerge(w, r, served, func(ref prurl.Ref) (string, error) { return builtHead(repoDir(s.cache, ref), ref.Number) })
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -527,11 +527,10 @@ func saveReviewIn(dir string, number int, rep match.Report, body io.Reader) (str
 	if res.Review != nil {
 		res.Review.By = "the author"
 	}
-	out, err := repo.Git(dir, "rev-parse", fmt.Sprintf("refs/diffora/pr/%d/head", number))
+	sha, err := builtHead(dir, number)
 	if err != nil {
 		return "", errors.New("the repository is not available to save into")
 	}
-	sha := strings.TrimSpace(string(out))
 	if len(sha) > 12 {
 		sha = sha[:12]
 	}
@@ -540,6 +539,11 @@ func saveReviewIn(dir string, number int, rep match.Report, body io.Reader) (str
 		return "", err
 	}
 	return filepath.ToSlash(filepath.Join(tour.Dir, sha+".yaml")), nil
+}
+
+func builtHead(dir string, number int) (string, error) {
+	out, err := repo.Git(dir, "rev-parse", fmt.Sprintf("refs/diffora/pr/%d/head", number))
+	return strings.TrimSpace(string(out)), err
 }
 
 // repoDir is where the clone of a repository is kept.
