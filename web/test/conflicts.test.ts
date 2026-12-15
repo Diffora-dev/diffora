@@ -56,3 +56,8 @@ test("conflicts: a clean PR, or a check that could not run, marks nothing", () =
   assert.equal(conflictStations(r({ tip: "", checked: false })).size, 0);
   assert.equal(conflictStations(r(undefined)).size, 0);
 });
+
+test("conflicts: a report saved before the commit field was renamed (base, no tip) still shows its banner", () => {
+  const r = page({ base: tip, checked: true, files: [{ path: "a", kind: "binary" }] });
+  assert.equal(conflictText(r), "1 file conflicts with main (as of 0123456)");
+});
