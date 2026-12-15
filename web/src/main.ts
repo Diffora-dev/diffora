@@ -361,7 +361,6 @@ async function show(full: Report): Promise<void> {
   const paintUnsent = (): void => { if (comments) paintPendingBanner(unsent, comments, () => void submitReview()); else unsent.hidden = true; };
   paintUnsent();
   comments?.subscribe(paintUnsent);
-  // The PR's conflicts with the base tip, checked at scan time, also sit above every view.
   const conflict = h("div", "pbanner cbanner");
   const ct = conflictText(full);
   conflict.hidden = !ct;

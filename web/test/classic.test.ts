@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classicFiles, conflictOf } from "../src/classic.ts";
+import { classicFiles, conflictOf, extraConflicts } from "../src/classic.ts";
 import type { Change, Report } from "../src/types.ts";
 
 test("classic: hidden files are listed last, after owned and unowned ones", () => {
@@ -19,7 +19,7 @@ test("classic: hidden files are listed last, after owned and unowned ones", () =
 test("classic: a conflicting file gets one block per conflict, or a plain reason when there are no lines", () => {
   const r = {
     base: "main",
-    conflicts: { base: "0123456", checked: true, files: [
+    conflicts: { tip: "0123456", checked: true, files: [
       { path: "a.go", kind: "contents", hunks: [{ ours: ["pr 1"], theirs: ["main 1"] }, { ours: ["pr 2"], theirs: [] }] },
       { path: "gone.go", kind: "modify/delete" },
       { path: "mine.go", kind: "modify/delete" },
@@ -39,4 +39,27 @@ test("classic: a conflicting file gets one block per conflict, or a plain reason
   assert.deepEqual(at("x"), { reason: "Git cannot merge this file with main (file/directory)." });
   assert.equal(at("clean.go"), null);
   assert.equal(conflictOf({ ...r, conflicts: undefined }, { path: "a.go", status: "M" } as Change), null);
+});
+
+test("classic: a pull request's conflict reasons name its base branch", () => {
+  const r = {
+    base: "refs/diffora/pr/12/base", pr: { number: 12, title: "t", base: "main", head: "feat" },
+    conflicts: { tip: "0123456", checked: true, files: [{ path: "logo.png", kind: "binary" }] },
+  } as unknown as Report;
+  assert.deepEqual(conflictOf(r, { path: "logo.png", status: "M" } as Change), { reason: "This PR and main both changed this binary file." });
+});
+
+test("classic: conflicting paths that are not among the changed files are listed on their own", () => {
+  const r = {
+    base: "main",
+    stations: [{ id: "a", name: "A", changes: [{ path: "a.go", status: "M" }] }],
+    unowned: [],
+    hiddenFiles: [{ path: ".github/ci.yml", status: "M" }],
+    conflicts: { tip: "0123456", checked: true, files: [
+      { path: "a.go", kind: "contents", hunks: [{ ours: ["x"], theirs: ["y"] }] },
+      { path: ".github/ci.yml", kind: "binary" },
+      { path: "moved/b.go", kind: "rename/delete" },
+    ] },
+  } as unknown as Report;
+  assert.deepEqual(extraConflicts(r).map((f) => f.path), ["moved/b.go"]);
 });

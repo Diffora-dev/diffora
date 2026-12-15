@@ -54,6 +54,8 @@ export interface ZonesOpts {
 }
 
 const NS = "http://www.w3.org/2000/svg";
+/** The warning sign before a conflicting station's name, text style so it reads without its colour. */
+const CONFLICT_MARK = "\u26A0\uFE0E ";
 /** The zoom at which named file rows show their names: 11px text is then about 7px on screen. */
 const NAMES_FROM = 0.64;
 /** The zoom at which a line's label is drawn: 10px text is then about 10px on screen. Lines this PR crosses show theirs a little earlier. */
@@ -183,10 +185,9 @@ export function createZones(container: HTMLElement, o: ZonesOpts): MapView {
     const g = el("g", { class: "tile" + (isLit ? " lit" : "") + (s.outside ? " outside" : ""), "data-id": s.id, style: `--z:${hueOf(t.zone)}` }, tileLayer);
     el("rect", { x: t.x, y: t.y, width: t.w, height: t.h, rx: 10, class: "tr" }, g);
     const tn = el("text", { x: t.x + 10, y: t.y + 20, class: "tn" }, g);
-    // A Conflict mark: a warning sign before the name, so it reads without its colour.
-    if (conflicted.has(s.id)) el("title", {}, el("tspan", { class: "cmk" }, tn, "\u26A0\uFE0E "), conflictText(report) ?? "");
+    if (conflicted.has(s.id)) el("title", {}, el("tspan", { class: "conflict-mark" }, tn, CONFLICT_MARK), conflictText(report) ?? "");
     tn.append(s.name);
-    stationNames.push({ el: tn, t, len: s.name.length + (conflicted.has(s.id) ? 2 : 0) });
+    stationNames.push({ el: tn, t, len: s.name.length + (conflicted.has(s.id) ? CONFLICT_MARK.length : 0) });
     tileEls.set(s.id, g);
 
     const code = s.changes.filter((c) => !isLocale(c.path));

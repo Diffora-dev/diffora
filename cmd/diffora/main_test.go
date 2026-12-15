@@ -646,7 +646,6 @@ hide: [".diffora/**"]
 	}
 }
 
-// pageReport reads the report embedded in a written page.
 func pageReport(t *testing.T, path string) match.Report {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -699,33 +698,57 @@ hide: [".diffora/**"]
 
 	target := filepath.Join(t.TempDir(), "pr.html")
 	args := []string{"map", "-C", dir, "-base", "main", "-no-stories", "-out", target}
-	want := &repo.Conflicts{Base: strings.TrimSpace(string(mainTip)), Checked: true, Files: []repo.ConflictFile{
+	mapRun := func(t *testing.T, args []string) string {
+		t.Helper()
+		var out, errw bytes.Buffer
+		if code := run(args, &out, &errw); code != 0 {
+			t.Fatalf("exit %d %q", code, errw.String())
+		}
+		return errw.String()
+	}
+
+	t.Run("a check that could not run is not saved", func(t *testing.T) {
+		// A git that fails merge-tree, as git before 2.38 does.
+		realGit, err := exec.LookPath("git")
+		if err != nil {
+			t.Fatal(err)
+		}
+		bin := t.TempDir()
+		write(t, bin, "git", "#!/bin/sh\nfor a; do [ \"$a\" = merge-tree ] && exit 129; done\nexec "+realGit+" \"$@\"\n")
+		os.Chmod(filepath.Join(bin, "git"), 0o755)
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		if errs := mapRun(t, args); !strings.Contains(errs, "could not check for conflicts") {
+			t.Errorf("no note: %q", errs)
+		}
+		if c := pageReport(t, target).Conflicts; c == nil || c.Checked {
+			t.Errorf("conflicts = %+v, want a check that did not run", c)
+		}
+	})
+
+	want := &repo.Conflicts{Tip: strings.TrimSpace(string(mainTip)), Checked: true, Files: []repo.ConflictFile{
 		{Path: ".diffora/notes.txt", Kind: "contents", Hunks: []repo.ConflictHunk{{Ours: []string{"pr"}, Theirs: []string{"main"}}}},
 		{Path: "src/ledger/book.ts", Kind: "modify/delete"},
 		{Path: "src/payments/refund.ts", Kind: "contents", Hunks: []repo.ConflictHunk{{Ours: []string{"PR"}, Theirs: []string{"MAIN"}}}},
 	}}
 	for _, run1 := range []string{"first", "saved"} {
-		var out, errw bytes.Buffer
-		if code := run(args, &out, &errw); code != 0 {
-			t.Fatalf("%s run: exit %d %q", run1, code, errw.String())
-		}
-		if run1 == "saved" && !strings.Contains(errw.String(), "saved result") {
-			t.Fatalf("second run did not use the saved result: %q", errw.String())
-		}
-		got := pageReport(t, target).Conflicts
-		if gb, _ := json.Marshal(got); string(gb) != mustJSON(t, want) {
-			t.Errorf("%s run: conflicts = %s\nwant %s", run1, gb, mustJSON(t, want))
-		}
+		t.Run(run1+" run finds them against the base tip", func(t *testing.T) {
+			errs := mapRun(t, args)
+			if saved := strings.Contains(errs, "saved result"); saved != (run1 == "saved") {
+				t.Fatalf("used the saved result = %v: %q", saved, errs)
+			}
+			got := pageReport(t, target).Conflicts
+			if gb, _ := json.Marshal(got); string(gb) != mustJSON(t, want) {
+				t.Errorf("conflicts = %s\nwant %s", gb, mustJSON(t, want))
+			}
+		})
 	}
 
-	// Against the commit the PR branched from it merges cleanly.
-	var out, errw bytes.Buffer
-	if code := run([]string{"map", "-C", dir, "-base", "start", "-no-stories", "-out", target}, &out, &errw); code != 0 {
-		t.Fatalf("clean run: exit %d %q", code, errw.String())
-	}
-	if c := pageReport(t, target).Conflicts; c == nil || !c.Checked || len(c.Files) != 0 {
-		t.Errorf("clean PR: conflicts = %+v", c)
-	}
+	t.Run("against the commit the PR branched from it merges cleanly", func(t *testing.T) {
+		mapRun(t, []string{"map", "-C", dir, "-base", "start", "-no-stories", "-out", target})
+		if c := pageReport(t, target).Conflicts; c == nil || !c.Checked || len(c.Files) != 0 {
+			t.Errorf("clean PR: conflicts = %+v", c)
+		}
+	})
 }
 
 func mustJSON(t *testing.T, v any) string {

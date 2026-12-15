@@ -82,7 +82,7 @@ If no files changed, nothing is printed to stdout and the exit code is 0. If the
 
 ## `diffora map`
 
-Builds the review page for a branch. It takes the same flags as `match` (except `-json`), plus:
+Builds the review page for a branch. It also checks whether the branch conflicts with the tip of `-base`; that needs git 2.38 or later, else the page says "could not check for conflicts". It takes the same flags as `match` (except `-json`), plus:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |

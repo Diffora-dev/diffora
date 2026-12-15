@@ -184,17 +184,18 @@ export function summaryText(r: Report, a: Analysis): string {
   return parts.join(" · ");
 }
 
-/** The conflict banner: "3 files conflict with main (as of abc1234)", or null when there is nothing to say. */
+/** The branch the PR merges into: `diffora view` maps against a fetched ref, so the PR's own base name wins. */
+export const baseName = (r: Report): string => r.pr?.base || r.base;
+
 export function conflictText(r: Report): string | null {
   const c = r.conflicts;
   if (!c) return null;
   if (!c.checked) return "could not check for conflicts";
   const n = c.files?.length ?? 0;
   if (!n) return null;
-  return `${plural(n, "file")} ${n === 1 ? "conflicts" : "conflict"} with ${r.base} (as of ${c.base.slice(0, 7)})`;
+  return `${plural(n, "file")} ${n === 1 ? "conflicts" : "conflict"} with ${baseName(r)} (as of ${c.tip.slice(0, 7)})`;
 }
 
-/** The stations that own a conflicting file, plus UNOWNED_ID for an unowned one. Hidden files are not drawn, so they mark nothing. */
 export function conflictStations(r: Report): Set<string> {
   const paths = new Set((r.conflicts?.files ?? []).map((f) => f.path));
   const out = new Set<string>();
