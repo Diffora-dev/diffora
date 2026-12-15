@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,9 +14,9 @@ import (
 )
 
 type fakeMerge struct {
-	pr, repo string
-	mergeErr error
-	puts     []string
+	pr, repo, commits string
+	mergeErr          error
+	puts              []string
 }
 
 func fakeMergeGH(t *testing.T, f *fakeMerge) *fakeMerge {
@@ -25,6 +26,8 @@ func fakeMergeGH(t *testing.T, f *fakeMerge) *fakeMerge {
 	gitaccess.GHRun = func(_ string, args ...string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		switch {
+		case strings.HasPrefix(joined, "api repos/o/r/pulls/7/commits"):
+			return []byte(cmp.Or(f.commits, "[]") + "\n"), nil
 		case strings.HasPrefix(joined, "api repos/o/r/pulls/7 "):
 			return []byte(f.pr + "\n"), nil
 		case strings.HasPrefix(joined, "api repos/o/r "):
@@ -41,7 +44,7 @@ func fakeMergeGH(t *testing.T, f *fakeMerge) *fakeMerge {
 }
 
 const (
-	openPR   = `{"state":"open","merged":false,"head":"abc123","base":"main"}`
+	openPR   = `{"state":"open","merged":false,"head":"abc123","base":"main","title":"Add login","body":"Why we need it","branch":"ann/login"}`
 	mergedPR = `{"state":"closed","merged":true,"head":"abc123","base":"main"}`
 	allThree = `{"allow_merge_commit":true,"allow_squash_merge":true,"allow_rebase_merge":true}`
 )
@@ -167,5 +170,53 @@ func TestMergeNeedsTheServedPageAndTheServedPR(t *testing.T) {
 	}
 	if len(f.puts) != 0 {
 		t.Errorf("merged anyway: %v", f.puts)
+	}
+}
+
+func TestMergeMessagesFollowTheRepoSettings(t *testing.T) {
+	two := `["Add form\n\nThe fields","Fix typo"]`
+	for _, c := range []struct {
+		name, settings, commits string
+		squash, merge           commitMessage
+	}{
+		{"PR title and body", `"squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY","merge_commit_title":"PR_TITLE","merge_commit_message":"PR_BODY"`, "",
+			commitMessage{"Add login (#7)", "Why we need it"}, commitMessage{"Add login", "Why we need it"}},
+		{"classic, two commits", `"squash_merge_commit_title":"COMMIT_OR_PR_TITLE","squash_merge_commit_message":"COMMIT_MESSAGES","merge_commit_title":"MERGE_MESSAGE","merge_commit_message":"PR_TITLE"`, two,
+			commitMessage{"Add login (#7)", "* Add form\n\nThe fields\n\n* Fix typo"}, commitMessage{"Merge pull request #7 from ann/login", "Add login"}},
+		{"one commit uses its own message", `"squash_merge_commit_title":"COMMIT_OR_PR_TITLE","squash_merge_commit_message":"COMMIT_MESSAGES","merge_commit_title":"MERGE_MESSAGE","merge_commit_message":"BLANK"`, `["Add form\n\nThe fields"]`,
+			commitMessage{"Add form (#7)", "The fields"}, commitMessage{"Merge pull request #7 from ann/login", ""}},
+		{"blank", `"squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"BLANK","merge_commit_title":"PR_TITLE","merge_commit_message":"BLANK"`, "",
+			commitMessage{"Add login (#7)", ""}, commitMessage{"Add login", ""}},
+		{"hidden settings", `"squash_merge_commit_title":null,"squash_merge_commit_message":null,"merge_commit_title":null,"merge_commit_message":null`, two,
+			commitMessage{"Add login (#7)", "* Add form\n\nThe fields\n\n* Fix typo"}, commitMessage{"Merge pull request #7 from ann/login", "Add login"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fakeMergeGH(t, &fakeMerge{pr: openPR, repo: `{"allow_merge_commit":true,"allow_squash_merge":true,"allow_rebase_merge":true,` + c.settings + `}`, commits: c.commits})
+			s := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR))
+			if s.Messages["squash"] != c.squash || s.Messages["merge"] != c.merge {
+				t.Errorf("squash %+v merge %+v", s.Messages["squash"], s.Messages["merge"])
+			}
+			if _, ok := s.Messages["rebase"]; ok {
+				t.Errorf("rebase got a message: %+v", s.Messages)
+			}
+		})
+	}
+}
+
+func TestMergeSendsTheEditedMessage(t *testing.T) {
+	f := fakeMergeGH(t, &fakeMerge{pr: openPR, repo: allThree})
+	readState(t, doMerge("POST", "/api/merge/o/r/7", `{"method":"squash","head":"abc123","title":"Login page (#7)","message":"Edited body"}`, true, anyPR))
+	for _, want := range []string{`"commit_title":"Login page (#7)"`, `"commit_message":"Edited body"`} {
+		if !strings.Contains(f.puts[0], want) {
+			t.Errorf("missing %s in %s", want, f.puts[0])
+		}
+	}
+}
+
+func TestRebaseSendsNoMessage(t *testing.T) {
+	f := fakeMergeGH(t, &fakeMerge{pr: openPR, repo: allThree})
+	readState(t, doMerge("POST", "/api/merge/o/r/7", `{"method":"rebase","head":"abc123","title":"ignored","message":"ignored"}`, true, anyPR))
+	if strings.Contains(f.puts[0], "commit_") {
+		t.Errorf("rebase sent a message: %s", f.puts[0])
 	}
 }

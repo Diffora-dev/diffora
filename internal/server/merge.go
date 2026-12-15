@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,38 +16,54 @@ import (
 const mergePath = "/api/merge/"
 
 type mergeState struct {
-	State         string   `json:"state"`
-	Methods       []string `json:"methods"`
-	DefaultMethod string   `json:"defaultMethod"`
-	Head          string   `json:"head"`
-	Base          string   `json:"base"`
+	State         string                   `json:"state"`
+	Methods       []string                 `json:"methods"`
+	DefaultMethod string                   `json:"defaultMethod"`
+	Head          string                   `json:"head"`
+	Base          string                   `json:"base"`
+	Messages      map[string]commitMessage `json:"messages"`
 }
+
+type commitMessage struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
+const (
+	defaultMergeBody   = "PR_TITLE"
+	defaultSquashTitle = "COMMIT_OR_PR_TITLE"
+	defaultSquashBody  = "COMMIT_MESSAGES"
+)
 
 func fetchMergeState(ref prurl.Ref) (mergeState, error) {
 	base := fmt.Sprintf("repos/%s/%s", ref.Owner, ref.Repo)
 	var pr struct {
-		State      string `json:"state"`
-		Merged     bool   `json:"merged"`
-		Head, Base string
+		State                           string `json:"state"`
+		Merged                          bool   `json:"merged"`
+		Head, Base, Title, Body, Branch string
 	}
-	raw, err := gitaccess.GHRun(".", "api", fmt.Sprintf("%s/pulls/%d", base, ref.Number), "--jq", "{state, merged, head: .head.sha, base: .base.ref}")
+	raw, err := gitaccess.GHRun(".", "api", fmt.Sprintf("%s/pulls/%d", base, ref.Number), "--jq", `{state, merged, head: .head.sha, base: .base.ref, title, body, branch: (.head.label | sub(":"; "/"))}`)
 	if err != nil {
 		return mergeState{}, err
 	}
 	if err := json.Unmarshal(raw, &pr); err != nil {
 		return mergeState{}, fmt.Errorf("could not read GitHub's pull request: %v", err)
 	}
-	s := mergeState{State: pr.State, Methods: []string{}, Head: pr.Head, Base: pr.Base}
+	s := mergeState{State: pr.State, Methods: []string{}, Head: pr.Head, Base: pr.Base, Messages: map[string]commitMessage{}}
 	if pr.Merged {
 		s.State = "merged"
 	}
 	// GitHub hides these settings (null) from people without write access; then let GitHub decide.
 	var repo struct {
-		Merge  *bool `json:"allow_merge_commit"`
-		Squash *bool `json:"allow_squash_merge"`
-		Rebase *bool `json:"allow_rebase_merge"`
+		Merge       *bool  `json:"allow_merge_commit"`
+		Squash      *bool  `json:"allow_squash_merge"`
+		Rebase      *bool  `json:"allow_rebase_merge"`
+		SquashTitle string `json:"squash_merge_commit_title"`
+		SquashBody  string `json:"squash_merge_commit_message"`
+		MergeTitle  string `json:"merge_commit_title"`
+		MergeBody   string `json:"merge_commit_message"`
 	}
-	raw, err = gitaccess.GHRun(".", "api", base, "--jq", "{allow_merge_commit, allow_squash_merge, allow_rebase_merge}")
+	raw, err = gitaccess.GHRun(".", "api", base, "--jq", "{allow_merge_commit, allow_squash_merge, allow_rebase_merge, squash_merge_commit_title, squash_merge_commit_message, merge_commit_title, merge_commit_message}")
 	if err != nil {
 		return s, err
 	}
@@ -63,6 +80,57 @@ func fetchMergeState(ref prurl.Ref) (mergeState, error) {
 	}
 	if len(s.Methods) > 0 {
 		s.DefaultMethod = s.Methods[0]
+	}
+	if slices.Contains(s.Methods, "merge") {
+		m := commitMessage{Title: fmt.Sprintf("Merge pull request #%d from %s", ref.Number, pr.Branch)}
+		if repo.MergeTitle == "PR_TITLE" {
+			m.Title = pr.Title
+		}
+		switch cmp.Or(repo.MergeBody, defaultMergeBody) {
+		case "PR_TITLE":
+			m.Body = pr.Title
+		case "PR_BODY":
+			m.Body = pr.Body
+		}
+		s.Messages["merge"] = m
+	}
+	if slices.Contains(s.Methods, "squash") {
+		titleSetting, bodySetting := cmp.Or(repo.SquashTitle, defaultSquashTitle), cmp.Or(repo.SquashBody, defaultSquashBody)
+		var commits []string
+		if titleSetting == "COMMIT_OR_PR_TITLE" || bodySetting == "COMMIT_MESSAGES" {
+			// shortcut: first 100 commits only, page through if PRs that long matter.
+			raw, err := gitaccess.GHRun(".", "api", fmt.Sprintf("%s/pulls/%d/commits?per_page=100", base, ref.Number), "--jq", "[.[].commit.message]")
+			if err != nil {
+				return s, err
+			}
+			if err := json.Unmarshal(raw, &commits); err != nil {
+				return s, fmt.Errorf("could not read the pull request's commits: %v", err)
+			}
+		}
+		m := commitMessage{Title: pr.Title}
+		one := len(commits) == 1
+		var oneTitle, oneBody string
+		if one {
+			oneTitle, oneBody, _ = strings.Cut(commits[0], "\n")
+		}
+		if titleSetting == "COMMIT_OR_PR_TITLE" && one {
+			m.Title = oneTitle
+		}
+		m.Title += fmt.Sprintf(" (#%d)", ref.Number)
+		switch bodySetting {
+		case "PR_BODY":
+			m.Body = pr.Body
+		case "COMMIT_MESSAGES":
+			if one {
+				m.Body = strings.TrimSpace(oneBody)
+				break
+			}
+			for i, c := range commits {
+				commits[i] = "* " + c
+			}
+			m.Body = strings.Join(commits, "\n\n")
+		}
+		s.Messages["squash"] = m
 	}
 	return s, nil
 }
@@ -95,13 +163,20 @@ func handleMerge(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) b
 		writeJSON(w, http.StatusOK, s)
 		return
 	}
-	var q struct{ Method, Head string }
+	var q struct{ Method, Head, Title, Message string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&q); err != nil || q.Head == "" || !slices.Contains([]string{"merge", "squash", "rebase"}, q.Method) {
 		fail(errors.New("could not read the merge request"))
 		return
 	}
 	// sha makes GitHub refuse the merge if commits arrived since the page loaded.
-	if err := ghSendJSON("PUT", fmt.Sprintf("repos/%s/%s/pulls/%d/merge", ref.Owner, ref.Repo, ref.Number), map[string]string{"merge_method": q.Method, "sha": q.Head}); err != nil {
+	body := map[string]string{"merge_method": q.Method, "sha": q.Head}
+	if q.Method != "rebase" {
+		body["commit_message"] = q.Message
+		if q.Title != "" {
+			body["commit_title"] = q.Title
+		}
+	}
+	if err := ghSendJSON("PUT", fmt.Sprintf("repos/%s/%s/pulls/%d/merge", ref.Owner, ref.Repo, ref.Number), body); err != nil {
 		fail(mergeRefusal(err))
 		return
 	}
