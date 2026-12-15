@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,9 +15,9 @@ import (
 )
 
 type fakeMerge struct {
-	pr, repo, commits string
-	mergeErr          error
-	puts              []string
+	pr, repo, commits, gql string
+	mergeErr               error
+	puts                   []string
 }
 
 func fakeMergeGH(t *testing.T, f *fakeMerge) *fakeMerge {
@@ -32,6 +33,11 @@ func fakeMergeGH(t *testing.T, f *fakeMerge) *fakeMerge {
 			return []byte(f.pr + "\n"), nil
 		case strings.HasPrefix(joined, "api repos/o/r "):
 			return []byte(f.repo + "\n"), nil
+		case strings.HasPrefix(joined, "api graphql ") && strings.Contains(joined, "-F owner=o -F repo=r -F number=7 "):
+			if f.gql == "" {
+				f.gql = factsJSON(nil)
+			}
+			return []byte(f.gql + "\n"), nil
 		}
 		t.Fatalf("unexpected gh call: %s", joined)
 		return nil, nil
@@ -170,6 +176,66 @@ func TestMergeNeedsTheServedPageAndTheServedPR(t *testing.T) {
 	}
 	if len(f.puts) != 0 {
 		t.Errorf("merged anyway: %v", f.puts)
+	}
+}
+
+func factsJSON(over map[string]any) string {
+	m := map[string]any{
+		"permission": "WRITE", "url": "https://github.com/o/r/pull/7", "draft": false, "mergeable": "MERGEABLE",
+		"status": "CLEAN", "review": nil, "queue": false, "checks": []any{},
+		"says": map[string]string{"BEHIND": "The head ref is out of date.", "BLOCKED": "The merge is blocked."},
+	}
+	for k, v := range over {
+		m[k] = v
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func TestMergeStateOfAPRThatCanMergeHasNoBlockedReason(t *testing.T) {
+	fakeMergeGH(t, &fakeMerge{pr: openPR, repo: allThree})
+	s := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR))
+	if s.Blocked != "" || s.URL != "https://github.com/o/r/pull/7" {
+		t.Errorf("got %+v", s)
+	}
+}
+
+func TestMergeStateSaysWhetherTheViewerCanMerge(t *testing.T) {
+	for perm, want := range map[any]bool{"WRITE": true, "MAINTAIN": true, "ADMIN": true, "READ": false, "TRIAGE": false, nil: false} {
+		t.Run(fmt.Sprint(perm), func(t *testing.T) {
+			fakeMergeGH(t, &fakeMerge{pr: openPR, repo: allThree, gql: factsJSON(map[string]any{"permission": perm})})
+			if s := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR)); s.CanMerge != want {
+				t.Errorf("canMerge %v, want %v", s.CanMerge, want)
+			}
+		})
+	}
+}
+
+func TestMergeStateSaysWhyGitHubWontMerge(t *testing.T) {
+	check := func(name, result string) []any { return []any{map[string]string{"name": name, "result": result}} }
+	for _, c := range []struct {
+		name string
+		over map[string]any
+		want string
+	}{
+		{"draft", map[string]any{"draft": true, "status": "BLOCKED"}, "This PR is still a draft"},
+		{"conflict", map[string]any{"mergeable": "CONFLICTING", "status": "DIRTY"}, "This branch has conflicts with main"},
+		{"failing check", map[string]any{"status": "BLOCKED", "checks": check("build", "FAILURE")}, `The required check "build" is failing`},
+		{"pending check", map[string]any{"status": "BLOCKED", "checks": check("lint", "IN_PROGRESS")}, `The required check "lint" has not finished`},
+		{"passing check, missing review", map[string]any{"status": "BLOCKED", "checks": check("build", "SUCCESS"), "review": "REVIEW_REQUIRED"}, "This PR needs an approving review"},
+		{"changes requested", map[string]any{"status": "BLOCKED", "review": "CHANGES_REQUESTED"}, "This PR needs an approving review"},
+		{"merge queue", map[string]any{"queue": true}, "This repo merges through a merge queue"},
+		{"unknown blocked state", map[string]any{"status": "BEHIND"}, "The head ref is out of date."},
+		{"blocked for a reason Diffora can't see", map[string]any{"status": "BLOCKED"}, "The merge is blocked."},
+		{"not computed yet", map[string]any{"status": "UNKNOWN", "mergeable": "UNKNOWN"}, ""},
+		{"non-required check failing", map[string]any{"status": "UNSTABLE"}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fakeMergeGH(t, &fakeMerge{pr: openPR, repo: allThree, gql: factsJSON(c.over)})
+			if s := readState(t, doMerge("GET", "/api/merge/o/r/7", "", false, anyPR)); s.Blocked != c.want {
+				t.Errorf("blocked %q, want %q", s.Blocked, c.want)
+			}
+		})
 	}
 }
 

@@ -2,7 +2,8 @@ import type { Where } from "./comments.ts";
 
 export type Method = "merge" | "squash" | "rebase";
 export interface CommitMessage { title: string; body: string }
-export interface MergeState { state: "open" | "merged" | "closed"; methods: Method[]; defaultMethod: Method; head: string; base: string; messages: Partial<Record<Method, CommitMessage>> }
+export interface OpenMergeState { state: "open"; methods: Method[]; defaultMethod: Method; head: string; base: string; messages: Partial<Record<Method, CommitMessage>>; canMerge: boolean; blocked: string; url: string }
+export type MergeState = OpenMergeState | { state: "merged" | "closed"; head: string; base: string };
 
 async function call(w: Where, init?: RequestInit): Promise<MergeState> {
   const r = await fetch(`/api/merge/${w.owner}/${w.repo}/${w.number}`, { cache: "no-store", ...init });
@@ -26,7 +27,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): 
   return e;
 }
 
-export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<MergeState | null> {
+export function openMergeDialog(w: Where, s: OpenMergeState, head: string): Promise<MergeState | null> {
   return new Promise((resolve) => {
     let choice = s.defaultMethod;
     const scrim = h("div", "scrim");

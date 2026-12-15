@@ -6,7 +6,7 @@ import { createMinimap, type MiniSource } from "./minimap.ts";
 import { openEditor } from "./editor.ts";
 import { openAssign, showSavedNote } from "./assign.ts";
 import { capabilities } from "./caps.ts";
-import { openMergeDialog, readMergeState } from "./merge.ts";
+import { openMergeDialog, readMergeState, type MergeState, type OpenMergeState } from "./merge.ts";
 import { createChat } from "./chat.ts";
 import { reloadAfterSave, setReloader, setViewStateProvider, takeView } from "./viewstate.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
@@ -486,23 +486,39 @@ async function show(full: Report): Promise<void> {
       merged = true;
       wrap.classList.add("merged");
       mb.remove();
+      banner.className = "mbanner";
       banner.textContent = `Merged into ${base}`;
       banner.hidden = false;
       overlay?.close();
       renderPanel();
     };
-    const take = (s: Awaited<ReturnType<typeof readMergeState>>): boolean => {
+    const take = (s: MergeState): OpenMergeState | null => {
       if (s.state === "merged") markMerged(s.base);
-      mb.hidden = s.state !== "open";
       head ||= s.head;
-      return s.state === "open";
+      if (s.state !== "open" || !s.canMerge) {
+        mb.hidden = true;
+        if (banner.classList.contains("blocked")) banner.hidden = true;
+        return null;
+      }
+      mb.hidden = false;
+      mb.disabled = !!s.blocked;
+      mb.title = mb.disabled ? s.blocked : "";
+      if (mb.disabled) {
+        const link = h("a", "", "Open on GitHub");
+        link.href = s.url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        banner.className = "mbanner blocked";
+        banner.replaceChildren(`Can't merge: ${s.blocked.replace(/\.$/, "")}. `, link);
+        banner.hidden = false;
+      }
+      return s.blocked ? null : s;
     };
-    const showForRetry = (): void => { mb.hidden = false; };
-    readMergeState(at).then(take, showForRetry);
+    readMergeState(at).then(take, () => {});
     mb.addEventListener("click", async () => {
       try {
-        const s = await readMergeState(at);
-        if (!take(s)) return;
+        const s = take(await readMergeState(at));
+        if (!s) return;
         const done = await openMergeDialog(at, s, head);
         if (done?.state === "merged") markMerged(done.base);
       } catch (e) {
