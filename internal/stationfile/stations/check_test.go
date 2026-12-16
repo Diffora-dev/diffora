@@ -49,6 +49,25 @@ func TestValid(t *testing.T) {
 	}
 }
 
+func TestDuplicateKeyIsTheOnlyProblem(t *testing.T) {
+	src := `stations:
+  - id: a
+    id: b
+    name: A
+  - id: c
+    name: C
+edges:
+  - {from: a, to: c, label: calls}
+`
+	r := Check(src, nil)
+	if len(r.Problems) != 1 || r.Problems[0].Code != "duplicate-key" || r.Problems[0].Line != 3 {
+		t.Fatalf("problems: %+v", r.Problems)
+	}
+	if len(r.Stations) != 2 || len(r.Edges) != 1 {
+		t.Errorf("stations=%d edges=%d", len(r.Stations), len(r.Edges))
+	}
+}
+
 func TestCoverage(t *testing.T) {
 	files := append([]string{"src/refunds/new.py", "README.md"}, repoFiles...)
 	r := Check(valid, files)

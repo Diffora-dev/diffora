@@ -6,7 +6,9 @@ package yamlsubset
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Kind is the type of a Node.
@@ -63,9 +65,11 @@ type parser struct {
 	lines []line
 	i     int
 	errs  []Error
+	fatal bool
 }
 
 func (p *parser) fail(no int, format string, args ...any) {
+	p.fatal = true
 	p.errs = append(p.errs, Error{Code: "bad-yaml", Line: no, Msg: fmt.Sprintf(format, args...)})
 }
 
@@ -73,7 +77,7 @@ func (p *parser) fail(no int, format string, args ...any) {
 func Parse(src string) (*Node, []Error) {
 	p := &parser{}
 	p.lines = p.preprocess(src)
-	if len(p.errs) > 0 {
+	if p.fatal {
 		return nil, p.errs
 	}
 	if len(p.lines) == 0 {
@@ -81,7 +85,7 @@ func Parse(src string) (*Node, []Error) {
 		return nil, p.errs
 	}
 	root := p.parseBlock(p.lines[0].indent)
-	if len(p.errs) == 0 && p.i < len(p.lines) {
+	if !p.fatal && p.i < len(p.lines) {
 		p.fail(p.lines[p.i].no, "unexpected indentation or content")
 	}
 	return root, p.errs
@@ -116,6 +120,7 @@ func (p *parser) preprocess(src string) []line {
 // stripComment removes a trailing # comment, ignoring # inside quotes.
 func stripComment(s string) string {
 	inSingle, inDouble := false, false
+	atStart, inFlow := true, false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
@@ -129,12 +134,20 @@ func stripComment(s string) string {
 			if c == '\'' {
 				inSingle = false
 			}
-		case c == '"':
-			inDouble = true
-		case c == '\'':
-			inSingle = true
 		case c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t'):
 			return s[:i]
+		case c == ' ' || c == '\t':
+		case atStart && c == '"':
+			inDouble, atStart = true, false
+		case atStart && c == '\'':
+			inSingle, atStart = true, false
+		case atStart && (c == '{' || c == '['):
+			inFlow = true
+		case atStart && c == '-' && (i+1 == len(s) || s[i+1] == ' '):
+		case c == ':' && (inFlow || i+1 == len(s) || s[i+1] == ' '), c == ',' && inFlow:
+			atStart = true
+		default:
+			atStart = false
 		}
 	}
 	return s
@@ -173,7 +186,7 @@ func (p *parser) parseBlock(indent int) *Node {
 
 func (p *parser) parseSeq(indent int) *Node {
 	n := &Node{Kind: Seq, Line: p.lines[p.i].no}
-	for p.i < len(p.lines) && len(p.errs) == 0 {
+	for p.i < len(p.lines) && !p.fatal {
 		l := p.lines[p.i]
 		if l.indent != indent || !isSeqItem(l.text) {
 			break
@@ -188,6 +201,8 @@ func (p *parser) parseSeq(indent int) *Node {
 			} else {
 				n.Items = append(n.Items, &Node{Kind: Scalar, Line: l.no})
 			}
+		case isSeqItem(rest):
+			p.fail(l.no, "nested lists are not supported")
 		case isMapStart(rest):
 			// "- key: value" starts a block mapping whose keys sit at column col.
 			p.lines[p.i] = line{no: l.no, indent: col, text: rest}
@@ -208,7 +223,7 @@ func isMapStart(t string) bool {
 func (p *parser) parseMap(indent int) *Node {
 	n := &Node{Kind: Map, Line: p.lines[p.i].no}
 	seen := map[string]int{}
-	for p.i < len(p.lines) && len(p.errs) == 0 {
+	for p.i < len(p.lines) && !p.fatal {
 		l := p.lines[p.i]
 		if l.indent != indent {
 			break
@@ -264,6 +279,9 @@ func (p *parser) parseInline(text string, no int) *Node {
 		}
 		return v
 	}
+	if strings.Contains(text, ": ") || strings.HasSuffix(text, ":") {
+		p.fail(no, "a plain value cannot contain \": \"; put it in quotes")
+	}
 	v := text
 	if v == "~" || v == "null" {
 		v = ""
@@ -308,7 +326,7 @@ func (f *flow) mapping() *Node {
 	n := &Node{Kind: Map, Line: f.line}
 	seen := map[string]bool{}
 	f.pos++ // {
-	for len(f.p.errs) == 0 {
+	for !f.p.fatal {
 		f.ws()
 		if f.peek() == '}' {
 			f.pos++
@@ -354,7 +372,7 @@ func (f *flow) mapping() *Node {
 func (f *flow) sequence() *Node {
 	n := &Node{Kind: Seq, Line: f.line}
 	f.pos++ // [
-	for len(f.p.errs) == 0 {
+	for !f.p.fatal {
 		f.ws()
 		if f.peek() == ']' {
 			f.pos++
@@ -402,6 +420,15 @@ func (f *flow) quoted() *Node {
 				b.WriteByte('\n')
 			case 't':
 				b.WriteByte('\t')
+			case 'u':
+				hex := f.s[f.pos+1 : min(f.pos+5, len(f.s))]
+				r, err := strconv.ParseUint(hex, 16, 32)
+				if len(hex) != 4 || err != nil || !utf8.ValidRune(rune(r)) {
+					f.p.fail(f.line, "\\u needs 4 hex digits that name a character")
+					break
+				}
+				b.WriteRune(rune(r))
+				f.pos += 4
 			default:
 				b.WriteByte(f.s[f.pos])
 			}

@@ -32,8 +32,15 @@ things.
 
 - The home page is simpler, and hides the link explainer for returning users.
 - Homebrew installs a prebuilt binary, so it no longer needs Go or a C compiler.
+- **Breaking:** the station file, config and review files now reject a nested
+  list item (`- - x`), an unquoted block value that contains `: ` or ends with
+  `:`, and a `\u` in double quotes without four hex digits. A `#` after a quote
+  inside an unquoted value now starts a comment.
 
 ### Fixed
+
+- A repeated key in the station file is now the only error reported for it.
+  `\uXXXX` works in double-quoted text, and `it's # note` drops the comment.
 
 - Broken station files are repaired instead of stopping the build.
 - Very large pull requests get a review route on Linux with the claude CLI
