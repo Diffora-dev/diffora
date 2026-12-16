@@ -215,6 +215,8 @@ export function connections(r: Report, id: string, withGaps = false): { dir: "ou
   return out;
 }
 
+const has = (x: unknown, key: string): boolean => !!x && typeof (x as Record<string, unknown>)[key] === "string";
+
 /** Parses and sanity-checks report JSON. Throws an Error with a readable message. */
 export function parseReport(text: string): Report {
   let v: unknown;
@@ -244,8 +246,8 @@ export function parseReport(text: string): Report {
   return {
     base: String(o.base ?? ""),
     head: String(o.head ?? ""),
-    stations: o.stations.map((s) => ({ ...s, changes: s.changes ?? [] })),
-    edges,
+    stations: o.stations.filter((s) => has(s, "id")).map((s) => ({ ...s, changes: Array.isArray(s.changes) ? s.changes.filter((c) => has(c, "path")) : [] })),
+    edges: edges.filter((e) => has(e, "from") && has(e, "to")),
     traced: !!o.traced,
     unlisted: o.unlisted ?? [],
     untraced: o.untraced ?? [],
@@ -253,12 +255,12 @@ export function parseReport(text: string): Report {
     loose: o.loose ?? [],
     verified: !!o.verified,
     missing: o.missing ?? [],
-    covers: o.covers ?? [],
+    covers: (o.covers ?? []).filter((c) => has(c, "file") && has(c, "def")),
     diffs: o.diffs ?? {},
     conflicts: o.conflicts,
     lines: o.lines ?? {},
     graph: o.graph,
-    stories: Array.isArray(o.stories) ? o.stories : undefined,
+    stories: Array.isArray(o.stories) ? o.stories.filter((s) => s && Array.isArray(s.files)) : undefined,
     review: cleanReview(o.review),
     beforeKnown: !!o.beforeKnown,
     focus: o.focus === true ? true : undefined,
