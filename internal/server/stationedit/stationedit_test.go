@@ -129,6 +129,123 @@ func TestUnknownStationIsAnError(t *testing.T) {
 	}
 }
 
+const blockSample = `stations:
+  # Shop
+  - id: checkout
+    name: Checkout   # what the map shows
+    group: Shop
+    files: [src/checkout/**, src/pay.py]
+  - id: payments
+    name: "Payments, Inc"
+    files: ["src/payments/**"]
+  - {id: stripe, name: Stripe, group: External}
+
+edges:
+  - {from: checkout, to: payments}
+`
+
+var blockFiles = []string{"src/checkout/a.py", "src/pay.py", "src/payments/b.py", "scripts/x.sh"}
+
+func applyTo(t *testing.T, text string, fs []string, o Ops) string {
+	t.Helper()
+	out, err := Apply(text, o)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if r := stations.Check(out, fs); r.Errors() > 0 {
+		t.Fatalf("the result does not pass the checker: %v\n%s", r, out)
+	}
+	return out
+}
+
+func TestBlockStationsAreRenamedAndRegrouped(t *testing.T) {
+	out := applyTo(t, blockSample, blockFiles, Ops{
+		Rename:  []Rename{{"checkout", "Cart"}},
+		Regroup: []Regroup{{"checkout", "Store"}, {"payments", "Money"}},
+	})
+	for _, want := range []string{
+		"  # Shop\n  - id: checkout\n",
+		"    name: \"Cart\"   # what the map shows\n",
+		"    group: \"Store\"\n    files: [src/checkout/**, src/pay.py]\n",
+		"    name: \"Payments, Inc\"\n    files: [\"src/payments/**\"]\n    group: \"Money\"\n  - {id: stripe",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+func TestBlockStationsTakeMovesClaimsAndLines(t *testing.T) {
+	out := applyTo(t, blockSample, blockFiles, Ops{
+		Move:    []Move{{Path: "src/pay.py", To: "payments"}},
+		Claim:   []Claim{{Paths: []string{"scripts/**"}, To: "checkout"}},
+		AddEdge: []Edge{{From: "checkout", To: "stripe"}, {From: "payments", To: "checkout"}},
+	})
+	for _, want := range []string{
+		`    files: ["src/checkout/**", "scripts/**"]`,
+		`    files: ["src/payments/**", "src/pay.py"]`,
+		"{from: checkout, to: stripe}", "{from: payments, to: checkout}",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	out = applyTo(t, blockSample, blockFiles[:3], Ops{AddStation: []Station{{ID: "emails", Name: "Emails"}}})
+	if !strings.Contains(out, "    files: [\"src/payments/**\"]\n  - {id: stripe, name: Stripe, group: External}\n  - {id: emails") {
+		t.Errorf("the new station should follow the last one:\n%s", out)
+	}
+}
+
+const bareSample = `stations:
+  - {id: a, name: A, files: [src/a.ts, src/b.ts]}
+  - {id: b, name: B, files: ["src/c.ts"]}
+
+edges: []
+`
+
+var bareFiles = []string{"src/a.ts", "src/b.ts", "src/c.ts"}
+
+func TestUnquotedItemsMoveAndAreNotClaimedTwice(t *testing.T) {
+	out := applyTo(t, bareSample, bareFiles, Ops{Move: []Move{{Path: "src/a.ts", To: "b"}}})
+	if !strings.Contains(out, `{id: a, name: A, files: ["src/b.ts"]}`) || !strings.Contains(out, `files: ["src/c.ts", "src/a.ts"]}`) {
+		t.Errorf("the claim did not move:\n%s", out)
+	}
+	out = applyTo(t, bareSample, bareFiles, Ops{Claim: []Claim{{Paths: []string{"src/a.ts"}, To: "a"}}})
+	if out != bareSample {
+		t.Errorf("claiming a file the station already lists should change nothing:\n%s", out)
+	}
+}
+
+func TestShapesTheEditorCannotChangeSaySo(t *testing.T) {
+	text := `stations:
+  - id: a
+    name: A
+    files:
+      - src/a.ts
+  - {id: b, name: B, files: ["src/c.ts"]}
+
+edges: []
+`
+	for _, o := range []Ops{
+		{Move: []Move{{Path: "src/a.ts", To: "b"}}},
+		{Move: []Move{{Path: "src/c.ts", To: "a"}}},
+		{Claim: []Claim{{Paths: []string{"src/x.ts"}, To: "a"}}},
+	} {
+		_, err := Apply(text, o)
+		if err == nil || !strings.Contains(err.Error(), `"a"`) || !strings.Contains(err.Error(), "by hand") ||
+			strings.Contains(err.Error(), "there is no station") || strings.Contains(err.Error(), "folder pattern") {
+			t.Errorf("%+v: want an error that names station a and says to edit it by hand, got %v", o, err)
+		}
+	}
+	if _, err := Apply(text, Ops{Move: []Move{{Path: "src/a", To: "b"}}}); err == nil || strings.Contains(err.Error(), "by hand") {
+		t.Errorf("a path that only starts like one station a lists is no reason to edit a by hand: %v", err)
+	}
+	out := applyTo(t, text, []string{"src/a.ts", "src/c.ts"}, Ops{Rename: []Rename{{"a", "Apples"}}})
+	if !strings.Contains(out, "    name: \"Apples\"\n    files:\n      - src/a.ts\n") {
+		t.Errorf("the name should still change:\n%s", out)
+	}
+}
+
 func TestClaimGivesUnownedFilesToAStation(t *testing.T) {
 	withScript := append(append([]string{}, files...), "scripts/backfill.py")
 	out, err := Apply(sample, Ops{Claim: []Claim{{Paths: []string{"scripts/**", "scripts/**"}, To: "payments"}}})

@@ -140,6 +140,8 @@ func stripComment(s string) string {
 	return s
 }
 
+var StripComment = stripComment
+
 func isSeqItem(t string) bool { return t == "-" || strings.HasPrefix(t, "- ") }
 
 // splitKey splits "key: rest". It only accepts plain keys.

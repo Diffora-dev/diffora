@@ -102,9 +102,14 @@ func stationFile(r *bytes) string {
 		name := []string{ids[i], `"` + strings.ToUpper(ids[i][:1]) + ids[i][1:] + `, Inc"`}[r.n(2)]
 		group := []string{"Shop", "Back office", `"Shop"`}[r.n(3)]
 		var line string
-		if r.n(3) == 0 {
+		switch r.n(4) {
+		case 0:
 			line = fmt.Sprintf("  - {id: %s,%s name: %s, files: %s, group: %s}", ids[i], pad, name, list, group)
-		} else {
+		case 1:
+			line = fmt.Sprintf("  - id: %s\n    name: %s%s\n    files: %s\n    group: %s", ids[i], name, pad, list, group)
+		case 2:
+			line = fmt.Sprintf("  - id: %s\n    name: %s\n    group: %s%s\n    files: %s", ids[i], name, group, pad, list)
+		default:
 			line = fmt.Sprintf("  - {id: %s,%s name: %s, group: %s,%s files: %s}", ids[i], pad, name, group, pad, list)
 		}
 		if r.n(3) == 0 {

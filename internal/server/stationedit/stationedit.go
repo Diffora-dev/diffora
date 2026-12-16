@@ -8,7 +8,10 @@ package stationedit
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+
+	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
 )
 
 // Ops is one edit session's worth of changes.
@@ -183,35 +186,142 @@ func unquote(v string) string {
 	return v
 }
 
-func stationAt(lines []string, id string) (int, bool) {
-	for i, l := range lines {
-		if fs, _, _, ok := fields(l); ok {
-			if v, has := get(l, fs, "id"); has && v == id {
-				if _, isEdge := get(l, fs, "from"); !isEdge {
-					return i, true
-				}
-			}
+type span struct {
+	key              string
+	line, start, end int
+}
+
+type entry struct {
+	id          string
+	spans       []span
+	first, last int
+	keyCol      int
+	close       int
+	block       bool
+}
+
+func (e entry) get(key string) (span, bool) {
+	for _, s := range e.spans {
+		if s.key == key {
+			return s, true
 		}
 	}
-	return 0, false
+	return span{}, false
+}
+
+var (
+	blockStart = regexp.MustCompile(`^(\s*)-\s+(id):(?:\s|$)`)
+	blockKey   = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_-]*):(?:\s|$)`)
+)
+
+func valueSpan(l string, from int) (int, int) {
+	end := len(strings.TrimRight(yamlsubset.StripComment(l), " \t"))
+	for from < end && l[from] == ' ' {
+		from++
+	}
+	return from, max(from, end)
+}
+
+func entries(lines []string) []entry {
+	var out []entry
+	for i := 0; i < len(lines); i++ {
+		l := lines[i]
+		if fs, _, closeAt, ok := fields(l); ok {
+			id, has := get(l, fs, "id")
+			if _, isEdge := get(l, fs, "from"); has && !isEdge {
+				e := entry{id: id, first: i, last: i, close: closeAt}
+				for _, f := range fs {
+					e.spans = append(e.spans, span{f.key, i, f.start, f.end})
+				}
+				out = append(out, e)
+			}
+			continue
+		}
+		m := blockStart.FindStringSubmatchIndex(l)
+		if m == nil {
+			continue
+		}
+		dash, keyCol := m[3]-m[2], m[4]
+		e := entry{first: i, last: i, keyCol: keyCol, block: true}
+		vs, ve := valueSpan(l, m[5]+1)
+		e.spans = append(e.spans, span{"id", i, vs, ve})
+		e.id = unquote(l[vs:ve])
+		for j := i + 1; j < len(lines); j++ {
+			b := lines[j]
+			t := strings.TrimSpace(b)
+			if t == "" || strings.HasPrefix(t, "#") {
+				continue
+			}
+			ind := len(b) - len(strings.TrimLeft(b, " "))
+			if ind <= dash {
+				break
+			}
+			e.last = j
+			if k := blockKey.FindStringSubmatchIndex(b); k != nil && ind == keyCol {
+				vs, ve := valueSpan(b, k[3]+1)
+				e.spans = append(e.spans, span{b[k[2]:k[3]], j, vs, ve})
+			}
+		}
+		out = append(out, e)
+		i = e.last
+	}
+	return out
+}
+
+func stationAt(lines []string, id string) (entry, bool) {
+	for _, e := range entries(lines) {
+		if e.id == id {
+			return e, true
+		}
+	}
+	return entry{}, false
+}
+
+func handEdit(id string) error {
+	return fmt.Errorf("station %q lists its files in a way the editor cannot change in place: edit that entry in the station file by hand", id)
 }
 
 func setStationField(lines []string, id, key, value string) ([]string, error) {
-	i, ok := stationAt(lines, id)
+	e, ok := stationAt(lines, id)
 	if !ok {
 		return nil, fmt.Errorf("there is no station %q in the station file", id)
 	}
-	l := lines[i]
-	fs, _, closeAt, _ := fields(l)
-	for _, f := range fs {
-		if f.key == key {
-			lines[i] = l[:f.start] + value + l[f.end:]
-			return lines, nil
-		}
+	if s, has := e.get(key); has {
+		l := lines[s.line]
+		lines[s.line] = l[:s.start] + value + l[s.end:]
+		return lines, nil
 	}
-	// no such key yet (a station with no group): add it before the closing brace
-	lines[i] = l[:closeAt] + ", " + key + ": " + value + l[closeAt:]
+	if e.block {
+		out := append([]string{}, lines[:e.last+1]...)
+		out = append(out, strings.Repeat(" ", e.keyCol)+key+": "+value)
+		return append(out, lines[e.last+1:]...), nil
+	}
+	l := lines[e.first]
+	lines[e.first] = l[:e.close] + ", " + key + ": " + value + l[e.close:]
 	return lines, nil
+}
+
+func listItems(lines []string, s span) ([]string, bool) {
+	n, errs := yamlsubset.Parse("files: " + lines[s.line][s.start:s.end])
+	if len(errs) > 0 || n.Get("files") == nil || n.Get("files").Kind != yamlsubset.Seq {
+		return nil, false
+	}
+	var items []string
+	for _, it := range n.Get("files").Items {
+		if it.Kind != yamlsubset.Scalar {
+			return nil, false
+		}
+		items = append(items, it.Value)
+	}
+	return items, true
+}
+
+func setList(lines []string, s span, items []string) {
+	q := make([]string, len(items))
+	for i, it := range items {
+		q[i] = quote(it)
+	}
+	lines[s.line] = lines[s.line][:s.start] + "[" + strings.Join(q, ", ") + "]" + lines[s.line][s.end:]
 }
 
 var slug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
@@ -244,25 +354,26 @@ func addStation(lines []string, st Station) ([]string, error) {
 		}
 	}
 	text += "}"
-	at, inStations := -1, false
+	at, end := -1, len(lines)
 	for i, l := range lines {
-		if strings.HasPrefix(l, "stations:") {
-			inStations, at = true, i
+		if at < 0 && strings.HasPrefix(l, "stations:") {
+			at = i
 			continue
 		}
-		if inStations {
+		if at >= 0 {
 			if t := strings.TrimSpace(l); t != "" && !strings.HasPrefix(t, "#") && !strings.HasPrefix(l, " ") && !strings.HasPrefix(l, "-") {
-				break // the next top-level key
-			}
-			if fs, _, _, ok := fields(l); ok {
-				if _, isStation := get(l, fs, "id"); isStation {
-					at = i
-				}
+				end = i
+				break
 			}
 		}
 	}
 	if at < 0 {
 		return nil, fmt.Errorf("the station file has no stations: list")
+	}
+	for _, e := range entries(lines) {
+		if e.first > at && e.first < end {
+			at = max(at, e.last)
+		}
 	}
 	out := append([]string{}, lines[:at+1]...)
 	out = append(out, text)
@@ -371,49 +482,42 @@ func moveFile(lines []string, m Move) ([]string, error) {
 	if m.Path == "" || strings.ContainsAny(m.Path, "*?[]{}\"\\\n") || strings.HasPrefix(m.Path, "/") {
 		return nil, fmt.Errorf("%q is not a plain file path", m.Path)
 	}
-	di, ok := stationAt(lines, m.To)
-	if !ok {
+	if _, ok := stationAt(lines, m.To); !ok {
 		return nil, fmt.Errorf("there is no station %q in the station file", m.To)
 	}
-	// take it off whichever station lists it by name
 	removed := false
-	for i, l := range lines {
-		fs, _, _, ok := fields(l)
+	for _, e := range entries(lines) {
+		s, has := e.get("files")
+		if !has {
+			continue
+		}
+		items, ok := listItems(lines, s)
 		if !ok {
+			body := strings.NewReplacer(",", " ", "[", " ", "]", " ", `"`, " ", "'", " ").Replace(strings.Join(lines[e.first:e.last+1], "\n"))
+			if slices.Contains(strings.Fields(body), m.Path) {
+				return nil, handEdit(e.id)
+			}
 			continue
 		}
-		if _, hasID := get(l, fs, "id"); !hasID {
-			continue
-		}
-		for _, f := range fs {
-			if f.key != "files" {
-				continue
-			}
-			list := l[f.start:f.end]
-			if nl, hit := dropItem(list, m.Path); hit {
-				lines[i] = l[:f.start] + nl + l[f.end:]
-				removed = true
-			}
+		if kept := slices.DeleteFunc(slices.Clone(items), func(it string) bool { return it == m.Path }); len(kept) < len(items) {
+			setList(lines, s, kept)
+			removed = true
 		}
 	}
 	if !removed {
 		return nil, fmt.Errorf("no station lists %s by name: it is claimed through a folder pattern, and the station file cannot leave one file out of a pattern. Split the pattern in the station file first", m.Path)
 	}
-	l := lines[di]
-	fs, _, _, _ := fields(l)
-	for _, f := range fs {
-		if f.key == "files" {
-			list := l[f.start:f.end]
-			if strings.TrimSpace(list) == "[]" {
-				list = "[" + quote(m.Path) + "]"
-			} else {
-				list = strings.TrimRight(list, "] ") + ", " + quote(m.Path) + "]"
-			}
-			lines[di] = l[:f.start] + list + l[f.end:]
-			return lines, nil
-		}
+	to, _ := stationAt(lines, m.To)
+	s, has := to.get("files")
+	if !has {
+		return nil, fmt.Errorf("station %q is outside the repo (it lists no files), so it cannot own %s", m.To, m.Path)
 	}
-	return nil, fmt.Errorf("station %q is outside the repo (it lists no files), so it cannot own %s", m.To, m.Path)
+	items, ok := listItems(lines, s)
+	if !ok {
+		return nil, handEdit(m.To)
+	}
+	setList(lines, s, append(items, m.Path))
+	return lines, nil
 }
 
 // OKClaimPath says whether a path or pattern from the page can go in a files
@@ -441,43 +545,26 @@ func claimFiles(lines []string, c Claim) ([]string, error) {
 			return nil, fmt.Errorf("%q is not a path inside the repo", p)
 		}
 	}
-	i, ok := stationAt(lines, c.To)
+	e, ok := stationAt(lines, c.To)
 	if !ok {
 		return nil, fmt.Errorf("there is no station %q in the station file", c.To)
 	}
-	l := lines[i]
-	fs, _, _, _ := fields(l)
-	for _, f := range fs {
-		if f.key != "files" {
-			continue
-		}
-		list := strings.TrimSpace(l[f.start:f.end])
-		for _, p := range c.Paths {
-			if strings.Contains(list, quote(p)) {
-				continue
-			}
-			if list == "[]" {
-				list = "[" + quote(p) + "]"
-			} else {
-				list = strings.TrimRight(list, "] ") + ", " + quote(p) + "]"
-			}
-		}
-		lines[i] = l[:f.start] + list + l[f.end:]
-		return lines, nil
+	s, has := e.get("files")
+	if !has {
+		return nil, fmt.Errorf("station %q is outside the repo (it lists no files), so it cannot own files", c.To)
 	}
-	return nil, fmt.Errorf("station %q is outside the repo (it lists no files), so it cannot own files", c.To)
-}
-
-// dropItem takes one quoted item out of a `["a", "b"]` list.
-func dropItem(list, item string) (string, bool) {
-	re := regexp.MustCompile(`\s*"` + regexp.QuoteMeta(item) + `"\s*,?`)
-	loc := re.FindStringIndex(list)
-	if loc == nil {
-		return list, false
+	items, ok := listItems(lines, s)
+	if !ok {
+		return nil, handEdit(c.To)
 	}
-	out := list[:loc[0]] + list[loc[1]:]
-	out = strings.Replace(out, "[,", "[", 1)
-	out = regexp.MustCompile(`,\s*\]`).ReplaceAllString(out, "]")
-	out = strings.Replace(out, "[ ", "[", 1)
-	return out, true
+	n := len(items)
+	for _, p := range c.Paths {
+		if !slices.Contains(items, p) {
+			items = append(items, p)
+		}
+	}
+	if len(items) > n {
+		setList(lines, s, items)
+	}
+	return lines, nil
 }
