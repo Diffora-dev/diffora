@@ -83,7 +83,7 @@ YAML `#` comments are allowed. A guess in an LLM draft is marked `# TODO(confirm
 
 | Code | Level | Meaning |
 | --- | --- | --- |
-| `bad-yaml` | error | Not valid in the supported YAML subset (tabs, anchors, unclosed brackets, bad indentation) |
+| `bad-yaml` | error | Not valid in the supported YAML subset (tabs, anchors, unclosed brackets, bad indentation, nested list items such as `- - x`, an unquoted value holding `: `) |
 | `duplicate-key` | error | A key appears twice in one mapping |
 | `bad-shape` | error | A value has the wrong type, or `files` is an empty list |
 | `missing-field` | error | A required key is missing |
