@@ -463,6 +463,9 @@ body { padding: 0; background: var(--page); font-size: 13px; }
 .decision-textarea:focus { border-color: var(--blue-500, #3c62e7); }
 .decision-send { display: none; margin-top: 6px; font: 600 12px/16px var(--f-sans); padding: 5px 14px; border-radius: 6px; background: var(--blue-500, #3c62e7); color: #fff; border: 0; cursor: pointer; }
 .decision-send.visible { display: inline-block; }
+.decision-send:disabled { opacity: .6; cursor: default; }
+.decision-card .dec-note, .decision-card .cm-err { margin: 6px 0 0; }
+.dec-note { font: 400 12px/18px var(--f-sans); color: var(--ink-3); }
 .edit-open { margin-left: auto; padding: 2px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; }
 
 /* Before | After */
