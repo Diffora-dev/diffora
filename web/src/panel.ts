@@ -30,12 +30,13 @@ export interface PanelCtx {
   comments?: { count: number; authors: string[]; onOpen(): void; pending: number };
   /** Set with `comments`: the last stop of the route offers "Submit review". */
   onSubmitReview?(): void;
+  postPR?(body: string): Promise<void>;
 }
 
 /** How many decisions the reviewer has answered, for the verdict summary. */
 export function decisionStats(r: Report): { total: number; answered: number } {
   const ds = r.review?.decisions ?? [];
-  return { total: ds.length, answered: ds.filter((d) => picks.get(`${d.at}|${d.question}`)?.pick).length };
+  return { total: ds.length, answered: ds.filter((d) => { const st = decisionState(d); return st.pick === "agree" || st.sent; }).length };
 }
 
 /** "3 PR-level comments from GitHub": two avatars and a line that opens the conversation. */
@@ -283,43 +284,77 @@ function riskCard(k: Risk, c: PanelCtx): HTMLElement {
   return card;
 }
 
-/** What the reviewer has picked on each decision card; kept so a redraw does not lose it. */
-const picks = new Map<string, { pick: string; text: string; sent: boolean }>();
+interface DecisionState { pick: string; text: string; sent: boolean; saved: boolean; busy: boolean; error: string; paint?: () => void }
 
-function decisionCard(d: Decision): HTMLElement {
+/** What the reviewer has picked on each decision card; kept so a redraw does not lose it. */
+const picks = new Map<string, DecisionState>();
+
+export function decisionState(d: Decision): DecisionState {
   const key = `${d.at}|${d.question}`;
-  const st = picks.get(key) ?? { pick: "", text: "", sent: false };
-  picks.set(key, st);
+  let st = picks.get(key);
+  if (!st) picks.set(key, (st = { pick: "", text: "", sent: false, saved: false, busy: false, error: "" }));
+  return st;
+}
+
+const PICKS: [string, string][] = [["agree", "Agree"], ["pushback", "Push back"], ["discuss", "Discuss"]];
+
+export async function sendDecision(d: Decision, pick: string, text: string, post: (body: string) => Promise<void>): Promise<DecisionState> {
+  const st = decisionState(d);
+  Object.assign(st, { pick, text, busy: true, error: "" });
+  const label = PICKS.find(([id]) => id === pick)?.[1] ?? pick;
+  try {
+    await post(`> **Decision:** ${d.question}\n> at \`${d.at}\`\n\n**${label}:** ${text}`);
+    st.sent = true;
+  } catch (e) {
+    st.error = (e as Error).message || "Could not send this to GitHub.";
+  } finally {
+    st.busy = false;
+  }
+  st.paint?.();
+  return st;
+}
+
+function decisionCard(d: Decision, post?: (body: string) => Promise<void>): HTMLElement {
+  const st = decisionState(d);
   const card = h("div", "decision-card");
   card.append(h("div", "dec-label", "DECISION"), h("h4", "", d.question));
   if (d.context) card.append(h("p", "dec-ctx", d.context));
   card.append(h("div", "pinned", d.at), sourceLine(d.source));
   const pills = h("div", "pills");
   const ta = h("textarea", "decision-textarea");
-  const send = button("decision-send", "Send", () => {
-    if (!ta.value.trim()) return;
-    st.text = ta.value; st.sent = true; paint();
+  const send = button("decision-send", post ? "Send" : "Save note", () => {
+    if (!ta.value.trim() || st.busy) return;
+    if (post) void sendDecision(d, st.pick, ta.value, post);
+    else { st.text = ta.value; st.saved = true; paint(); }
   });
-  const btns = [["agree", "Agree"], ["pushback", "Push back"], ["discuss", "Discuss"]].map(([id, label]) => {
-    const b = button("pill", label, () => { if (st.sent) return; st.pick = id; paint(); if (id !== "agree") ta.focus(); });
+  const note = h("p", "dec-note", post ? "" : "This note stays on this page. It is not sent to GitHub.");
+  const err = h("p", "cm-err");
+  const btns = PICKS.map(([id, label]) => {
+    const b = button("pill", label, () => { if (st.sent || st.saved || st.busy) return; st.pick = id; paint(); if (id !== "agree") ta.focus(); });
     pills.append(b);
     return { id, b, label };
   });
   function paint(): void {
+    const done = st.sent || st.saved;
     for (const x of btns) {
       x.b.className = `pill${st.pick === x.id ? (x.id === "agree" ? " selected-green" : " selected") : ""}`;
-      x.b.textContent = x.label + (st.sent && st.pick === x.id ? " \u2713" : "");
-      x.b.disabled = st.sent;
+      x.b.textContent = x.label + (done && st.pick === x.id ? " \u2713" : "");
+      x.b.disabled = done || st.busy;
     }
-    const open = (st.pick === "pushback" || st.pick === "discuss") && !st.sent;
-    ta.classList.toggle("visible", open || (st.sent && !!st.text));
-    ta.disabled = st.sent;
+    const open = (st.pick === "pushback" || st.pick === "discuss") && !done;
+    ta.classList.toggle("visible", open || (done && !!st.text));
+    ta.disabled = done || st.busy;
     ta.value = st.text;
     ta.placeholder = st.pick === "pushback" ? "What are your concerns?" : "What would you like to discuss?";
     send.classList.toggle("visible", open);
+    send.disabled = st.busy;
+    note.hidden = !!post || !(open || st.saved);
+    err.textContent = st.error;
+    err.hidden = !st.error;
   }
+  st.paint = paint;
   ta.addEventListener("input", () => { st.text = ta.value; });
-  card.append(pills, ta, send);
+  card.append(pills, ta, note, err, send);
   paint();
   return card;
 }
@@ -350,7 +385,7 @@ function summaryView(body: HTMLElement, c: PanelCtx): void {
   }
   if (rv.decisions?.length) {
     body.append(h("div", "zlabel plain", `DECISIONS \u00b7 ${rv.decisions.length}`));
-    for (const d of rv.decisions) body.append(decisionCard(d));
+    for (const d of rv.decisions) body.append(decisionCard(d, c.postPR));
   }
   if (rv.recommendation) body.append(h("div", "zlabel plain", "RECOMMENDATION"), recCard(rv.recommendation, by));
 }
