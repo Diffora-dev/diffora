@@ -178,35 +178,41 @@ func (q *reviewRequest) validate() (string, error) {
 	return ev, nil
 }
 
-func ghPostJSON(endpoint string, v any) error {
+func ghSendJSON(method, endpoint string, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	_, err = gitaccess.GHRunIn(b, "api", "--method", "POST", endpoint, "--input", "-")
+	_, err = gitaccess.GHRunIn(b, "api", "--method", method, endpoint, "--input", "-")
 	return err
 }
 
-// handleComments serves GET/POST /api/comments/... for any pull request, or for
-// one only when allow says so. Writes need the page the server itself served.
-func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) bool) {
-	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, commentsPath), "/"), "/")
-	if len(parts) != 3 && len(parts) != 4 {
-		http.Error(w, "bad comments address", http.StatusBadRequest)
-		return
+func servedRef(parts []string, allow func(prurl.Ref) bool) (prurl.Ref, bool) {
+	if len(parts) < 3 {
+		return prurl.Ref{}, false
 	}
 	n, err := strconv.Atoi(parts[2])
 	ref, perr := prurl.Parse(fmt.Sprintf("github.com/%s/%s/pull/%d", parts[0], parts[1], n))
-	if err != nil || perr != nil || (allow != nil && !allow(ref)) {
+	return ref, err == nil && perr == nil && allow(ref)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// handleComments serves GET/POST /api/comments/... for a pull request allow lets
+// through. Writes need the page the server itself served.
+func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) bool) {
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, commentsPath), "/"), "/")
+	ref, ok := servedRef(parts, allow)
+	if !ok || len(parts) > 4 {
 		http.Error(w, "bad comments address", http.StatusBadRequest)
 		return
 	}
-	reply := func(code int, v any) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(code)
-		_ = json.NewEncoder(w).Encode(v)
-	}
+	reply := func(code int, v any) { writeJSON(w, code, v) }
 	fail := func(err error) { reply(http.StatusUnprocessableEntity, map[string]string{"error": err.Error()}) }
 
 	if len(parts) == 3 {
@@ -241,7 +247,7 @@ func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref
 			fail(errors.New("write a comment first"))
 			return
 		}
-		if err := ghPostJSON(fmt.Sprintf("%s/issues/%d/comments", base, ref.Number), map[string]string{"body": strings.TrimSpace(q.Body)}); err != nil {
+		if err := ghSendJSON("POST", fmt.Sprintf("%s/issues/%d/comments", base, ref.Number), map[string]string{"body": strings.TrimSpace(q.Body)}); err != nil {
 			fail(err)
 			return
 		}
@@ -290,7 +296,7 @@ func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref
 				payload["start_line"], payload["start_side"] = c.StartLine, c.StartSide
 			}
 		}
-		if err := ghPostJSON(fmt.Sprintf("%s/pulls/%d/comments", base, ref.Number), payload); err != nil {
+		if err := ghSendJSON("POST", fmt.Sprintf("%s/pulls/%d/comments", base, ref.Number), payload); err != nil {
 			fail(err)
 			return
 		}
@@ -318,7 +324,7 @@ func handleComments(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref
 		if len(q.Comments) > 0 {
 			payload["comments"] = q.Comments
 		}
-		if err := ghPostJSON(fmt.Sprintf("%s/pulls/%d/reviews", base, ref.Number), payload); err != nil {
+		if err := ghSendJSON("POST", fmt.Sprintf("%s/pulls/%d/reviews", base, ref.Number), payload); err != nil {
 			fail(err)
 			return
 		}
