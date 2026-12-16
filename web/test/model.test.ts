@@ -106,7 +106,7 @@ test("parseReport drops bad changes, edges and covers", () => {
   const r = parseReport(JSON.stringify({
     stations: [{ id: "a", name: "A", changes: [null, { status: "M" }, { path: "a/x", status: "M" }] }],
     edges: [null, { from: "a" }, { from: "a", to: 3 }, { from: "a", to: "b" }],
-    missing: [{ from: "b" }, { from: "b", to: "a" }],
+    missing: [null, { from: "b" }, { from: "b", to: "a" }],
     covers: [null, { file: "a/x" }, { def: "f" }, { file: "a/x", def: "f", line: 1 }],
   }));
   assert.deepEqual(r.stations[0]!.changes.map((c) => c.path), ["a/x"]);
