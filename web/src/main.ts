@@ -497,9 +497,10 @@ async function show(full: Report): Promise<void> {
       head ||= s.head;
       return s.state === "open";
     };
-    const showForRetry = (): void => { mb.hidden = false; };
+    const showForRetry = (): void => { mb.textContent = "Reload to merge"; mb.hidden = false; };
     readMergeState(at).then(take, showForRetry);
     mb.addEventListener("click", async () => {
+      if (!head) return location.reload();
       try {
         const s = await readMergeState(at);
         if (!take(s)) return;

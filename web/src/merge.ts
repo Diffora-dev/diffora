@@ -25,6 +25,11 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): 
   return e;
 }
 
+export function dialogKey(key: string, onButton: boolean): "confirm" | "cancel" | null {
+  if (key === "Escape") return "cancel";
+  return key === "Enter" && !onButton ? "confirm" : null;
+}
+
 export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<MergeState | null> {
   return new Promise((resolve) => {
     let choice = s.defaultMethod;
@@ -77,8 +82,9 @@ export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<
     scrim.addEventListener("mousedown", (e) => { if (e.target === scrim && !send.disabled) done(null); });
     const onKey = (e: KeyboardEvent): void => {
       if (send.disabled) return;
-      if (e.key === "Escape") done(null);
-      else if (e.key === "Enter") { e.preventDefault(); void go(); }
+      const act = dialogKey(e.key, e.target instanceof HTMLButtonElement);
+      if (act === "cancel") done(null);
+      else if (act === "confirm") { e.preventDefault(); void go(); }
     };
     window.addEventListener("keydown", onKey);
     function done(v: MergeState | null): void {

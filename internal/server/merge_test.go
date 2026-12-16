@@ -130,7 +130,7 @@ func mergeError(t *testing.T, w *httptest.ResponseRecorder) string {
 	return e.Error
 }
 
-func TestMergeOnAMovedHeadIsRefusedWithTheReloadMessage(t *testing.T) {
+func TestMergeOfAPageOlderThanGitHubsHeadIsRefused(t *testing.T) {
 	fakeMergeGH(t, &fakeMerge{pr: openPR, repo: allThree, mergeErr: errors.New("gh api --method PUT repos/o/r/pulls/7/merge --input -: gh: Head branch was modified. Review and try the merge again. (HTTP 409)")})
 	if got := mergeError(t, doMerge("POST", "/api/merge/o/r/7", `{"method":"merge","head":"old999"}`, true, anyPR)); got != "New commits arrived, reload to see them" {
 		t.Errorf("got %q", got)
