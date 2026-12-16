@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -172,5 +173,34 @@ func TestLocalEditTakesTheChangeBackWhenThePageCannotBeBuilt(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, ".diffora", "stations.yaml")); string(b) != localStations {
 		t.Errorf("the old file should be back:\n%s", b)
+	}
+}
+
+func TestServeLocalEditOpensTheBrowserOnlyWhenAsked(t *testing.T) {
+	oldOpen, oldServe := openURL, serve
+	t.Cleanup(func() { openURL, serve = oldOpen, oldServe })
+	var served string
+	serve = func(ln net.Listener, _ http.Handler) error {
+		served = "http://" + ln.Addr().String() + "/o/r/pull/7"
+		return ln.Close()
+	}
+	ref := prurl.Ref{Owner: "o", Repo: "r", Number: 7}
+	for _, open := range []bool{false, true} {
+		var opened []string
+		openURL = func(u string) error { opened = append(opened, u); return nil }
+		var errw strings.Builder
+		if code := ServeLocalEdit(localEditRepo(t), stationfile.DefaultFile, "refs/diffora/pr/7/head", "pr.html", ref, nil, open, &errw); code != 0 {
+			t.Fatalf("open=%v: exit %d %s", open, code, errw.String())
+		}
+		if !strings.Contains(errw.String(), served) {
+			t.Errorf("open=%v: address %s not printed: %s", open, served, errw.String())
+		}
+		want := 0
+		if open {
+			want = 1
+		}
+		if len(opened) != want || (want == 1 && opened[0] != served) {
+			t.Errorf("open=%v: opener called with %v, want %d call(s) with %s", open, opened, want, served)
+		}
 	}
 }
