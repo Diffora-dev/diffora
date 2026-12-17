@@ -141,7 +141,7 @@ export function createChat(o: ChatOptions): Chat {
   let release: (() => void) | null = null;
   function open(): void {
     if (!panel.hidden) return;
-    release = openLayer({ root: panel, close: shut });
+    release = openLayer({ root: panel, close: shut, busy: () => busy });
     panel.hidden = false; fab.hidden = true; fab.setAttribute("aria-expanded", "true"); input.focus();
   }
   function shut(): void {
