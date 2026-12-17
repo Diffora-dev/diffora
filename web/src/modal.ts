@@ -15,6 +15,7 @@ export function openLayer(o: { root: HTMLElement; close: () => void; busy?: () =
 }
 
 export function onKey(e: KeyboardEvent): void {
+  while (stack.length && !stack[stack.length - 1]!.root.isConnected) stack.pop();
   const top = stack[stack.length - 1];
   if (!top) return;
   if (e.key === "Escape") {

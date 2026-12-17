@@ -11,7 +11,7 @@ function el(name: string, inBox = false): Fake {
   return e;
 }
 function root(kids: Fake[] = []): HTMLElement {
-  return { querySelectorAll: () => kids, contains: (x: Fake) => kids.includes(x) } as unknown as HTMLElement;
+  return { isConnected: true, querySelectorAll: () => kids, contains: (x: Fake) => kids.includes(x) } as unknown as HTMLElement;
 }
 function key(k: string, target: Fake | null = null, shiftKey = false) {
   const e = { key: k, shiftKey, target, prevented: false, preventDefault() { e.prevented = true; } };
@@ -90,6 +90,15 @@ test("closing restores focus", () => {
   a.close();
   assert.equal(doc.activeElement, opener);
   void b;
+});
+
+test("a dialog dropped from the page without closing does not swallow escape", () => {
+  const a = dialog();
+  const gone = { querySelectorAll: () => [], isConnected: false } as unknown as HTMLElement;
+  let called = false;
+  openLayer({ root: gone, close: () => { called = true; } });
+  key("Escape");
+  assert.deepEqual([a.open, called], [false, false]);
 });
 
 test("closing does not focus an opener that left the page", () => {
