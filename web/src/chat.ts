@@ -2,6 +2,7 @@
 // PR's own facts. Only drawn when the server says it can answer
 // (capabilities.extra.ask); the server holds the LLM, the page holds the
 // conversation. Replies are set as text, never as markup.
+import { openLayer } from "./modal.ts";
 import type { Report } from "./types.ts";
 
 export interface Turn { role: "user" | "bot"; content: string }
@@ -143,10 +144,20 @@ export function createChat(o: ChatOptions): Chat {
   }
   form.addEventListener("submit", (e) => { e.preventDefault(); void ask(input.value); });
 
-  function open(): void { panel.hidden = false; fab.hidden = true; fab.setAttribute("aria-expanded", "true"); input.focus(); }
-  function shut(): void { panel.hidden = true; fab.hidden = false; fab.setAttribute("aria-expanded", "false"); fab.focus(); }
+  let release: (() => void) | null = null;
+  function open(): void {
+    if (!panel.hidden) return;
+    release = openLayer({ root: panel, close: shut });
+    panel.hidden = false; fab.hidden = true; fab.setAttribute("aria-expanded", "true"); input.focus();
+  }
+  function shut(): void {
+    if (panel.hidden) return;
+    panel.hidden = true; fab.hidden = false; fab.setAttribute("aria-expanded", "false");
+    release?.();
+    release = null;
+    fab.focus();
+  }
   fab.addEventListener("click", open);
   close.addEventListener("click", shut);
-  panel.addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
   return { fab, panel, open, close: shut };
 }

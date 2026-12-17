@@ -5,6 +5,7 @@
 // opened the page, which then builds the page again from them. Text is set with
 // textContent only.
 
+import { openLayer } from "./modal.ts";
 import type { Decision, EdgeData, Recommendation, Report, Risk, Story } from "./types.ts";
 
 export interface EditorCtx {
@@ -146,9 +147,8 @@ export function openEditor(c: EditorCtx): void {
   const inScope = (id: string): boolean => gscope === "full" || !c.changedIds || c.changedIds.has(id) || !!stations.find((s) => s.id === id)?.isNew;
   let busy = false;
   let error = "";
-  const close = (): void => { root.remove(); window.removeEventListener("keydown", onKey); };
-  const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape" && !busy) close(); };
-  window.addEventListener("keydown", onKey);
+  const close = (): void => { root.remove(); release(); };
+  const release = openLayer({ root: card, close, busy: () => busy, trap: true });
   root.addEventListener("mousedown", (e) => { if (e.target === root && !busy) close(); });
 
   function draw(): void {
@@ -465,8 +465,7 @@ export function openEditor(c: EditorCtx): void {
       }
       busy = false;
       if (failed) { error = failed; draw(); return; }
-      root.remove();
-      window.removeEventListener("keydown", onKey);
+      close();
       c.onSaved();
     } catch {
       busy = false;
