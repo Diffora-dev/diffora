@@ -86,6 +86,56 @@ func TestEditedFileIsReadAndNeverOverwrittenByWrite(t *testing.T) {
 	}
 }
 
+func TestGeneratedFileIsNotEdited(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "abc.yaml")
+	if err := Write(p, "abc", "main", result()); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := Read(p, rep()); err != nil || l.Edited {
+		t.Fatalf("fresh file: edited=%v err=%v", l.Edited, err)
+	}
+	b, _ := os.ReadFile(p)
+	os.WriteFile(p, []byte(strings.ReplaceAll(string(b), "\n", "\r\n")), 0o644)
+	if l, err := Read(p, rep()); err != nil || l.Edited {
+		t.Fatalf("CRLF checkout: edited=%v err=%v", l.Edited, err)
+	}
+}
+
+func TestChangedFileIsEdited(t *testing.T) {
+	cases := []struct{ name, old, new string }{
+		{"verdict", `verdict: "discuss"`, `verdict: "approve"`},
+		{"written_by", `written_by: "m-1"`, `written_by: "someone"`},
+		{"other field", `reason: "r"`, `reason: "fine"`},
+		{"hash line deleted", "hash: ", "nohash: "},
+		{"hash replaced", "hash: \"", "hash: \"0"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "abc.yaml")
+			if err := Write(p, "abc", "main", result()); err != nil {
+				t.Fatal(err)
+			}
+			b, _ := os.ReadFile(p)
+			if !strings.Contains(string(b), c.old) {
+				t.Fatalf("no %q in\n%s", c.old, b)
+			}
+			os.WriteFile(p, []byte(strings.Replace(string(b), c.old, c.new, 1)), 0o644)
+			if l, err := Read(p, rep()); err != nil || !l.Edited {
+				t.Fatalf("edited=%v err=%v", l.Edited, err)
+			}
+		})
+	}
+	t.Run("saved from the page", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "abc.yaml")
+		if err := Save(p, "abc", "main", result()); err != nil {
+			t.Fatal(err)
+		}
+		if l, err := Read(p, rep()); err != nil || !l.Edited {
+			t.Fatalf("edited=%v err=%v", l.Edited, err)
+		}
+	})
+}
+
 func TestReadDropsWhatTheChangeDoesNotHave(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "abc.yaml")
 	os.WriteFile(p, []byte("status: approved\nstops:\n  - title: T\n    why: w\n    files:\n      - a/x.go\n      - gone.go\nrisks:\n  - title: R\n    text: t\n    at: gone.go\n"), 0o644)

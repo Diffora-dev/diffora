@@ -202,6 +202,7 @@ export function drawPanel(root: HTMLElement, c: PanelCtx): void {
 
   const sc = stackCard(r);
   if (sc) head.append(sc);
+  if (r.tour?.edited && !r.review?.recommendation) head.append(editedBanner());
   if (c.comments) head.append(commentsBar(c.comments));
   const body = h("div", "p-body");
   const foot = h("footer", "p-foot");
@@ -324,9 +325,18 @@ function decisionCard(d: Decision): HTMLElement {
   return card;
 }
 
-function recCard(rec: Recommendation, by?: string): HTMLElement {
+function editedBanner(): HTMLElement {
+  const b = h("div", "pbanner edited");
+  b.setAttribute("role", "status");
+  b.append(h("span", "pbanner-dot"), h("span", "pbanner-t", "This review was edited after Diffora generated it"));
+  return b;
+}
+
+function recCard(rec: Recommendation, by: string, edited?: boolean): HTMLElement {
   const card = h("div", `rec ${rec.verdict}`);
-  card.append(h("div", "rec-verdict", VERDICT[rec.verdict]), h("p", "narr small", rec.reason), sourceLine(rec.source, by));
+  card.append(h("div", "rec-verdict", VERDICT[rec.verdict]));
+  if (edited) card.append(editedBanner());
+  card.append(h("p", "narr small", rec.reason), sourceLine(rec.source, by));
   return card;
 }
 
@@ -352,7 +362,7 @@ function summaryView(body: HTMLElement, c: PanelCtx): void {
     body.append(h("div", "zlabel plain", `DECISIONS \u00b7 ${rv.decisions.length}`));
     for (const d of rv.decisions) body.append(decisionCard(d));
   }
-  if (rv.recommendation) body.append(h("div", "zlabel plain", "RECOMMENDATION"), recCard(rv.recommendation, by));
+  if (rv.recommendation) body.append(h("div", "zlabel plain", "RECOMMENDATION"), recCard(rv.recommendation, by, c.report.tour?.edited));
 }
 
 function routeView(body: HTMLElement, foot: HTMLElement, c: PanelCtx): void {
@@ -405,7 +415,7 @@ function routeView(body: HTMLElement, foot: HTMLElement, c: PanelCtx): void {
   const rec = c.report.review?.recommendation;
   if (rec) {
     const box = h("div", "rec-end");
-    box.append(h("div", "zlabel plain", "RECOMMENDATION"), recCard(rec, c.report.review?.by ? `written by ${c.report.review.by}` : ""));
+    box.append(h("div", "zlabel plain", "RECOMMENDATION"), recCard(rec, c.report.review?.by ? `written by ${c.report.review.by}` : "", c.report.tour?.edited));
     body.append(box);
   }
 
