@@ -100,6 +100,7 @@ func TestScalars(t *testing.T) {
 		{`a: one, 'two # c`, "one, 'two"},
 		{`a: "x # y" # z`, "x # y"},
 		{`a: 'x # y' # z`, "x # y"},
+		{`a: 'it''s # x'`, "it's # x"},
 		{`a: "\u00e9"`, "é"},
 		{`a: http://x`, "http://x"},
 		{`a: - x`, "- x"},
@@ -117,6 +118,10 @@ func TestScalars(t *testing.T) {
 	root, errs := Parse("a: [it's, \"# b\"] # c\nb: {k: \"# d\", \"# e\": f}\n")
 	if len(errs) > 0 || root.Get("a").Items[1].Value != "# b" || root.Get("b").Get("# e").Value != "f" {
 		t.Errorf("flow quotes: %v", errs)
+	}
+	root, errs = Parse("a: {k: 'Bob''s # list'}\n")
+	if len(errs) > 0 || root.Get("a").Get("k").Value != "Bob's # list" {
+		t.Errorf("flow doubled quote: %v", errs)
 	}
 }
 
