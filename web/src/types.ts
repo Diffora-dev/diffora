@@ -218,7 +218,7 @@ export interface Report {
   /** The review route an LLM wrote. Only `diffora map` fills it. */
   stories?: Story[];
   /** The pull request this page is for. Only `diffora view` fills it. */
-  pr?: { number: number; title: string; url?: string; base: string; head: string; stack?: StackPR[]; stackBase?: string };
+  pr?: { number: number; title: string; url?: string; base: string; head: string; sha?: string; stack?: StackPR[]; stackBase?: string };
   /** The base commit was scanned too, so `before` on lines says how connections changed. */
   beforeKnown?: boolean;
   /** The review file behind the route: where it lives. */

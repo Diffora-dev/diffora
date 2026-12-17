@@ -273,6 +273,8 @@ func (s *server) view(w http.ResponseWriter, r *http.Request) {
 
 	if r.URL.Query().Get("refresh") == "1" {
 		os.Remove(page)
+		http.Redirect(w, r, ref.Path(), http.StatusFound)
+		return
 	}
 	if _, err := os.Stat(page); err == nil {
 		w.Header().Set("Cache-Control", "no-store")

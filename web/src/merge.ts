@@ -12,6 +12,12 @@ async function call(w: Where, init?: RequestInit): Promise<MergeState> {
 
 export const readMergeState = (w: Where): Promise<MergeState> => call(w);
 
+export function mergeView(s: MergeState, shown: string): { merged: boolean; button: "merge" | "reload" | null } {
+  if (s.state === "merged") return { merged: true, button: null };
+  if (s.state !== "open") return { merged: false, button: null };
+  return { merged: false, button: shown && s.head === shown ? "merge" : "reload" };
+}
+
 const LABELS: Record<Method, { title: string; sub: string }> = {
   merge: { title: "Create a merge commit", sub: "Every commit is kept, joined by a merge commit" },
   squash: { title: "Squash and merge", sub: "All commits become one commit" },

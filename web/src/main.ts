@@ -6,7 +6,7 @@ import { createMinimap, type MiniSource } from "./minimap.ts";
 import { openEditor } from "./editor.ts";
 import { openAssign, showSavedNote } from "./assign.ts";
 import { capabilities } from "./caps.ts";
-import { openMergeDialog, readMergeState } from "./merge.ts";
+import { mergeView, openMergeDialog, readMergeState } from "./merge.ts";
 import { createChat } from "./chat.ts";
 import { reloadAfterSave, setReloader, setViewStateProvider, takeView } from "./viewstate.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
@@ -473,7 +473,8 @@ async function show(full: Report): Promise<void> {
   }
   if (where && caps.extra.merge) {
     const at = { owner: where[1]!, repo: where[2]!, number: where[3]! };
-    let head = "";
+    const shown = full.pr?.sha ?? "";
+    let stale = false;
     const mb = h("button", "sbtn primary", "Merge");
     mb.type = "button";
     mb.hidden = true;
@@ -492,22 +493,30 @@ async function show(full: Report): Promise<void> {
       renderPanel();
     };
     const take = (s: Awaited<ReturnType<typeof readMergeState>>): boolean => {
-      if (s.state === "merged") markMerged(s.base);
-      mb.hidden = s.state !== "open";
-      head ||= s.head;
-      return s.state === "open";
+      const v = mergeView(s, shown);
+      if (v.merged) markMerged(s.base);
+      stale = v.button === "reload";
+      mb.textContent = stale ? "Reload to merge" : "Merge";
+      mb.title = stale ? "New commits arrived since this page was built" : "";
+      mb.hidden = !v.button;
+      return v.button === "merge";
     };
-    const showForRetry = (): void => { mb.textContent = "Reload to merge"; mb.hidden = false; };
-    readMergeState(at).then(take, showForRetry);
+    readMergeState(at).then(take, () => { mb.hidden = false; });
     mb.addEventListener("click", async () => {
-      if (!head) return location.reload();
+      if (stale) return location.assign(`${location.pathname}?refresh=1`);
+      mb.disabled = true;
       try {
         const s = await readMergeState(at);
-        if (!take(s)) return;
-        const done = await openMergeDialog(at, s, head);
+        if (!take(s)) {
+          if (stale) toast("New commits arrived, reload to see them");
+          return;
+        }
+        const done = await openMergeDialog(at, s, shown);
         if (done?.state === "merged") markMerged(done.base);
       } catch (e) {
         toast((e as Error).message);
+      } finally {
+        mb.disabled = false;
       }
     });
   }
