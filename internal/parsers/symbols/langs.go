@@ -325,25 +325,22 @@ func (ix *Index) viaSubmodule(p, module, imported, callee string) (Target, bool)
 	return Target{}, false
 }
 
-// addLangLocals adds the names a file can use without importing them
-// one by one: Go's real package names, which can differ from the last
-// element of the import path.
-func (ix *Index) addLangLocals(f *lang.File, locals map[string]localImport) {
-	if path.Ext(f.Path) != ".go" {
-		return
+// boundName is the name code uses for an import. Without an alias, Go binds the
+// package's own name, which can differ from the end of the import path.
+func (ix *Index) boundName(from string, im lang.Import, s lang.Spec) string {
+	if path.Ext(from) != ".go" || im.Alias {
+		return s.Local
 	}
-	for _, im := range f.Imports {
-		if len(im.Specs) != 1 || im.Specs[0].Imported != "*" {
-			continue
-		}
-		if to, kind := ix.resolveGo(f.Path, im.Module); kind == Internal {
-			if g, ok := ix.files[to]; ok && g.Package != "" {
-				if _, taken := locals[g.Package]; !taken {
-					locals[g.Package] = localImport{im.Module, "*"}
-				}
-			}
+	to, kind := ix.resolveGo(from, im.Module)
+	if kind != Internal {
+		return s.Local
+	}
+	for _, p := range ix.goPackageFiles(to) {
+		if name := ix.files[p].Package; name != "" && name != "main" {
+			return name
 		}
 	}
+	return s.Local
 }
 
 // refine moves a call on an imported class to the method it names, when the

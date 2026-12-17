@@ -15,6 +15,7 @@ type Import struct {
 	// EndLine is the last line of the statement, which differs from Line when
 	// the import list spans several lines.
 	EndLine int
+	Alias   bool
 }
 
 // Export is a re-export (`export { a } from "m"`, `export * from "m"`), a local
@@ -49,9 +50,10 @@ type Call struct {
 
 // Ref is one mention of an imported name outside the import statement: a call
 // target, a value passed along, a type annotation, a JSX tag. Only names bound
-// by an import are recorded.
+// by an import are recorded, except in Go, where the reader records every
+// selector operand and qualified type and the resolver filters them.
 type Ref struct {
-	Name string // the local name
+	Name string // the name as written
 	Line int
 	In   string // enclosing definition, "" at module level
 }
