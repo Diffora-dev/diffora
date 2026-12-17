@@ -3,12 +3,10 @@
 package match
 
 import (
-	"fmt"
 	"sort"
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
-	"github.com/Diffora-dev/diffora/internal/stationfile/glob"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
@@ -289,35 +287,10 @@ func (r Report) Lit() []Station {
 // Match places each change on the station whose globs match its path. A file
 // matching hide is skipped; a file matching no station is Unowned; a file
 // matching several is Ambiguous and counted on none of them.
-func Match(res stations.Result, changes []repo.Change) (Report, error) {
-	type compiled struct {
-		idx  int
-		pats []*glob.Pattern
-	}
+func Match(res stations.Result, changes []repo.Change) Report {
 	rep := Report{Total: len(changes)}
-	var owners []compiled
-	for i, s := range res.Stations {
+	for _, s := range res.Stations {
 		rep.Stations = append(rep.Stations, Station{ID: s.ID, Name: s.Name, Group: s.Group, Outside: s.Outside, Changes: []repo.Change{}})
-		if s.Outside {
-			continue
-		}
-		c := compiled{idx: i}
-		for _, g := range s.Files {
-			p, err := glob.Compile(g)
-			if err != nil {
-				return rep, fmt.Errorf("station %s: %w", s.ID, err)
-			}
-			c.pats = append(c.pats, p)
-		}
-		owners = append(owners, c)
-	}
-	var hide []*glob.Pattern
-	for _, g := range res.Hide {
-		p, err := glob.Compile(g)
-		if err != nil {
-			return rep, fmt.Errorf("hide: %w", err)
-		}
-		hide = append(hide, p)
 	}
 	rep.Edges = []Edge{}
 	for _, e := range res.Edges {
@@ -328,16 +301,11 @@ func Match(res stations.Result, changes []repo.Change) (Report, error) {
 
 	for _, ch := range changes {
 		ch.Test = symbols.IsTest(ch.Path)
-		if matchAny(hide, ch.Path) {
+		hits, hidden := res.Matches(ch.Path)
+		if hidden {
 			rep.Hidden++
 			rep.HiddenFiles = append(rep.HiddenFiles, ch)
 			continue
-		}
-		var hits []int
-		for _, o := range owners {
-			if matchAny(o.pats, ch.Path) {
-				hits = append(hits, o.idx)
-			}
 		}
 		switch len(hits) {
 		case 0:
@@ -356,13 +324,13 @@ func Match(res stations.Result, changes []repo.Change) (Report, error) {
 		sortChanges(rep.Stations[i].Changes)
 	}
 	sortChanges(rep.Unowned)
-	return rep, nil
+	return rep
 }
 
 // ApplyFiles lists, for each station, the files it owns that the PR did not change.
 // files is every file in the repo at the PR's head. A file that hide covers, that
 // no station or more than one station owns, or that is a test file is left out.
-func (r *Report) ApplyFiles(res stations.Result, files []string) error {
+func (r *Report) ApplyFiles(res stations.Result, files []string) {
 	changed := map[string]bool{}
 	for _, st := range r.Stations {
 		for _, c := range st.Changes {
@@ -375,62 +343,17 @@ func (r *Report) ApplyFiles(res stations.Result, files []string) error {
 	for _, a := range r.Ambiguous {
 		changed[a.Change.Path] = true
 	}
-	var hide []*glob.Pattern
-	for _, g := range res.Hide {
-		p, err := glob.Compile(g)
-		if err != nil {
-			return fmt.Errorf("hide: %w", err)
-		}
-		hide = append(hide, p)
-	}
-	type owner struct {
-		idx  int
-		pats []*glob.Pattern
-	}
-	var owners []owner
-	for i, s := range res.Stations {
-		if s.Outside || i >= len(r.Stations) {
-			continue
-		}
-		o := owner{idx: i}
-		for _, g := range s.Files {
-			p, err := glob.Compile(g)
-			if err != nil {
-				return fmt.Errorf("station %s: %w", s.ID, err)
-			}
-			o.pats = append(o.pats, p)
-		}
-		owners = append(owners, o)
-	}
 	for _, f := range files {
-		if changed[f] || symbols.IsTest(f) || matchAny(hide, f) {
+		if changed[f] || symbols.IsTest(f) {
 			continue
 		}
-		hit := -1
-		n := 0
-		for _, o := range owners {
-			if matchAny(o.pats, f) {
-				hit = o.idx
-				n++
-			}
-		}
-		if n == 1 {
-			r.Stations[hit].Unchanged = append(r.Stations[hit].Unchanged, f)
+		if hits, hidden := res.Matches(f); !hidden && len(hits) == 1 && hits[0] < len(r.Stations) {
+			r.Stations[hits[0]].Unchanged = append(r.Stations[hits[0]].Unchanged, f)
 		}
 	}
 	for i := range r.Stations {
 		sort.Strings(r.Stations[i].Unchanged)
 	}
-	return nil
-}
-
-func matchAny(ps []*glob.Pattern, path string) bool {
-	for _, p := range ps {
-		if p.Match(path) {
-			return true
-		}
-	}
-	return false
 }
 
 func sortChanges(cs []repo.Change) {

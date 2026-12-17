@@ -93,6 +93,31 @@ edges:
 	}
 }
 
+func TestOwner(t *testing.T) {
+	r := Check(`stations:
+  - {id: a,   name: A,   files: ["src/**", "gen/**"]}
+  - {id: b,   name: B,   files: ["src/old/**"]}
+  - {id: ext, name: Ext}
+edges: []
+hide: ["gen/**"]
+`, []string{"src/a.go"})
+	for _, c := range []struct {
+		path, id string
+		hidden   bool
+	}{
+		{"src/a.go", "a", false},
+		{"src/deleted.go", "a", false},
+		{"src/old/gone.go", "", false},
+		{"gen/claimed.go", "", true},
+		{"README.md", "", false},
+		{"ext", "", false},
+	} {
+		if id, hidden := r.Owner(c.path); id != c.id || hidden != c.hidden {
+			t.Errorf("Owner(%s) = %q, %v; want %q, %v", c.path, id, hidden, c.id, c.hidden)
+		}
+	}
+}
+
 func TestErrors(t *testing.T) {
 	cases := []struct {
 		name, src, code string
