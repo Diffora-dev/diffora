@@ -222,7 +222,7 @@ export interface Report {
   /** The base commit was scanned too, so `before` on lines says how connections changed. */
   beforeKnown?: boolean;
   /** The review file behind the route: where it lives. */
-  tour?: { file?: string };
+  tour?: { file?: string; edited?: boolean };
   /** The LLM's summary, risks and recommendation. */
   review?: Review;
   /** Text at the head of the changed files and the files in `graph`, so a file can be read in full. */
