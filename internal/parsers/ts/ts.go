@@ -90,6 +90,10 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 				fi.Defs = append(fi.Defs, def(name, "type", n))
 			}
 		case "call_expression", "new_expression":
+			if mod, ok := dynamicImport(n, src); ok {
+				fi.Imports = append(fi.Imports, lang.Import{Module: mod, Line: int(n.StartPoint().Row) + 1, EndLine: int(n.EndPoint().Row) + 1})
+				break
+			}
 			fnField := "function"
 			if n.Type() == "new_expression" {
 				fnField = "constructor"
@@ -197,7 +201,10 @@ func readImport(n *sitter.Node, src []byte) lang.Import {
 				loc = a
 			}
 			im.Specs = append(im.Specs, lang.Spec{Imported: imp, Local: loc})
-		case "namespace_import":
+		case "namespace_import", "import_require_clause":
+			if c.Type() == "import_require_clause" {
+				im.Module = unquote(fieldText(c, "source", src))
+			}
 			for i := 0; i < int(c.NamedChildCount()); i++ {
 				if id := c.NamedChild(i); id.Type() == "identifier" {
 					im.Specs = append(im.Specs, lang.Spec{Imported: "*", Local: id.Content(src)})
@@ -213,6 +220,29 @@ func readImport(n *sitter.Node, src []byte) lang.Import {
 		}
 	})
 	return im
+}
+
+func dynamicImport(n *sitter.Node, src []byte) (string, bool) {
+	f, args := n.ChildByFieldName("function"), n.ChildByFieldName("arguments")
+	if f == nil || f.Type() != "import" || args == nil {
+		return "", false
+	}
+	for i := 0; i < int(args.NamedChildCount()); i++ {
+		a := args.NamedChild(i)
+		if a.Type() == "comment" {
+			continue
+		}
+		if a.Type() != "string" && a.Type() != "template_string" {
+			break
+		}
+		for j := 0; j < int(a.NamedChildCount()); j++ {
+			if a.NamedChild(j).Type() == "template_substitution" {
+				return "", false
+			}
+		}
+		return unquote(a.Content(src)), true
+	}
+	return "", false
 }
 
 func readExport(n *sitter.Node, src []byte) []lang.Export {
@@ -241,7 +271,7 @@ func readExport(n *sitter.Node, src []byte) []lang.Export {
 			out = append(out, lang.Export{Name: "default", Original: name, Line: line})
 		}
 	}
-	if decl := n.ChildByFieldName("declaration"); decl != nil {
+	if decl := n.ChildByFieldName("declaration"); decl != nil && !isDefaultExport(n) {
 		if name := fieldText(decl, "name", src); name != "" {
 			out = append(out, lang.Export{Name: name, Original: name, Line: line})
 		}
