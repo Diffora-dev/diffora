@@ -319,6 +319,10 @@ func Match(res stations.Result, changes []repo.Change) (Report, error) {
 		}
 		hide = append(hide, p)
 	}
+	tests, err := symbols.NewTests(res.Tests, res.NotTests)
+	if err != nil {
+		return rep, err
+	}
 	rep.Edges = []Edge{}
 	for _, e := range res.Edges {
 		rep.Edges = append(rep.Edges, Edge{From: e.From, To: e.To, Label: e.Label})
@@ -327,7 +331,7 @@ func Match(res stations.Result, changes []repo.Change) (Report, error) {
 	rep.Ambiguous = []Ambiguous{}
 
 	for _, ch := range changes {
-		ch.Test = symbols.IsTest(ch.Path)
+		ch.Test = tests.IsTest(ch.Path)
 		if matchAny(hide, ch.Path) {
 			rep.Hidden++
 			rep.HiddenFiles = append(rep.HiddenFiles, ch)
@@ -383,6 +387,10 @@ func (r *Report) ApplyFiles(res stations.Result, files []string) error {
 		}
 		hide = append(hide, p)
 	}
+	tests, err := symbols.NewTests(res.Tests, res.NotTests)
+	if err != nil {
+		return err
+	}
 	type owner struct {
 		idx  int
 		pats []*glob.Pattern
@@ -403,7 +411,7 @@ func (r *Report) ApplyFiles(res stations.Result, files []string) error {
 		owners = append(owners, o)
 	}
 	for _, f := range files {
-		if changed[f] || symbols.IsTest(f) || matchAny(hide, f) {
+		if changed[f] || tests.IsTest(f) || matchAny(hide, f) {
 			continue
 		}
 		hit := -1

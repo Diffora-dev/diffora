@@ -129,6 +129,33 @@ func TestMatchFlagsTestFiles(t *testing.T) {
 	}
 }
 
+func TestMatchUsesTheRepoTestSetting(t *testing.T) {
+	res := stations.Result{
+		Stations: []stations.Station{{ID: "a", Name: "A", Files: []string{"a/**"}}},
+		Tests:    []string{"a/helpers/**"},
+		NotTests: []string{"a/e2e/**"},
+	}
+	files := []string{"a/x.ts", "a/helpers/h.ts", "a/e2e/app.ts"}
+	rep, err := Match(res, []repo.Change{{Path: "a/x.ts", Status: "M"}, {Path: "a/helpers/h.ts", Status: "M"}, {Path: "a/e2e/app.ts", Status: "M"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	test := map[string]bool{}
+	for _, c := range rep.Stations[0].Changes {
+		test[c.Path] = c.Test
+	}
+	if test["a/x.ts"] || !test["a/helpers/h.ts"] || test["a/e2e/app.ts"] {
+		t.Errorf("%v", test)
+	}
+	rep, _ = Match(res, []repo.Change{{Path: "a/x.ts", Status: "M"}})
+	if err := rep.ApplyFiles(res, files); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(rep.Stations[0].Unchanged, ","); got != "a/e2e/app.ts" {
+		t.Errorf("unchanged: %q", got)
+	}
+}
+
 func TestApplyFilesListsUnchangedCodeFiles(t *testing.T) {
 	files := []string{"src/payments/a.py", "src/payments/b.py", "src/payments/b.test.py", "src/api/c.py", "docs/x.md", "yarn.lock", "README.md"}
 	res := stations.Check(src, files)

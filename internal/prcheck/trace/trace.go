@@ -96,7 +96,7 @@ func Run(in Input) Output {
 	paths := ix.Paths()
 	sort.Strings(paths)
 	for _, p := range paths {
-		if symbols.IsTest(p) || ix.Owner(p) == "" {
+		if ix.IsTest(p) || ix.Owner(p) == "" {
 			continue
 		}
 		for _, r := range resolve(p) {
@@ -110,7 +110,7 @@ func Run(in Input) Output {
 	// which test files reference which definitions
 	tested := map[defKey][]string{}
 	for _, p := range paths {
-		if !symbols.IsTest(p) {
+		if !ix.IsTest(p) {
 			continue
 		}
 		seen := map[defKey]bool{}
@@ -131,7 +131,7 @@ func Run(in Input) Output {
 
 	for _, file := range changedFiles {
 		f, ok := ix.File(file)
-		if !ok || symbols.IsTest(file) {
+		if !ok || ix.IsTest(file) {
 			continue
 		}
 		S := ix.Owner(file)

@@ -102,6 +102,10 @@ func Build(files []string, read func(string) ([]byte, error), sres stations.Resu
 	if err != nil {
 		return res, err
 	}
+	tests, err := symbols.NewTests(sres.Tests, sres.NotTests)
+	if err != nil {
+		return res, err
+	}
 
 	var parsed []lang.File
 	fileSet := map[string]bool{}
@@ -131,6 +135,7 @@ func Build(files []string, read func(string) ([]byte, error), sres stations.Resu
 	ws := symbols.LoadWorkspace(files, read, func(p string) bool { return fileSet[p] })
 	res.Index = symbols.NewIndex(parsed, ws, owner)
 	res.Index.SetFiles(files)
+	res.Index.SetTests(tests)
 
 	paths := res.Index.Paths()
 	sort.Strings(paths)

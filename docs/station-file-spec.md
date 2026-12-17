@@ -25,6 +25,8 @@ Top-level keys. Anything else is an error.
 | `stations` | yes | The parts of the system |
 | `edges` | yes | Lines between stations (may be empty) |
 | `hide` | no | Globs for files that are not drawn |
+| `tests` | no | Globs for files that count as tests, added to the built-in name rules |
+| `not_tests` | no | Globs for files that are never tests; wins over `tests` and the built-in rules |
 
 ```yaml
 stations:

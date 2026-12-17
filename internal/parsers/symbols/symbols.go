@@ -1,11 +1,13 @@
 package symbols
 
 import (
+	"fmt"
 	"path"
 	"sort"
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
+	"github.com/Diffora-dev/diffora/internal/stationfile/glob"
 )
 
 // Kind says where an import points.
@@ -24,6 +26,7 @@ type Index struct {
 	ws     Workspace
 	owner  func(path string) string
 	tabs   *langTables // lookup tables for the Python, Java and Go resolvers
+	tests  Tests
 }
 
 // NewIndex builds an index. owner maps a repo-relative path to its station id
@@ -48,6 +51,10 @@ func (ix *Index) SetFiles(all []string) {
 		}
 	}
 }
+
+func (ix *Index) SetTests(t Tests) { ix.tests = t }
+
+func (ix *Index) IsTest(p string) bool { return ix.tests.IsTest(p) }
 
 // IsAsset reports whether p is a repo file the index did not parse.
 func (ix *Index) IsAsset(p string) bool { return ix.assets[p] }
@@ -415,6 +422,50 @@ func IsTest(p string) bool {
 	return false
 }
 
+type Tests struct {
+	add, not []*glob.Pattern
+}
+
+func NewTests(tests, notTests []string) (Tests, error) {
+	var t Tests
+	var err error
+	if t.add, err = compileGlobs(tests); err != nil {
+		return t, fmt.Errorf("tests: %w", err)
+	}
+	if t.not, err = compileGlobs(notTests); err != nil {
+		return t, fmt.Errorf("not_tests: %w", err)
+	}
+	return t, nil
+}
+
+func (t Tests) IsTest(p string) bool {
+	if anyGlob(t.not, p) {
+		return false
+	}
+	return IsTest(p) || anyGlob(t.add, p)
+}
+
+func compileGlobs(globs []string) ([]*glob.Pattern, error) {
+	var out []*glob.Pattern
+	for _, g := range globs {
+		pt, err := glob.Compile(g)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, pt)
+	}
+	return out, nil
+}
+
+func anyGlob(ps []*glob.Pattern, p string) bool {
+	for _, pt := range ps {
+		if pt.Match(p) {
+			return true
+		}
+	}
+	return false
+}
+
 // Site is one call that crosses from one station to another.
 type Site struct {
 	File   string
@@ -442,7 +493,7 @@ func (ix *Index) CrossStation() []Use {
 	paths := ix.Paths()
 	sort.Strings(paths)
 	for _, p := range paths {
-		if IsTest(p) {
+		if ix.IsTest(p) {
 			continue
 		}
 		from := ix.Owner(p)
@@ -487,7 +538,7 @@ func (ix *Index) CrossImports() []Use {
 	paths := ix.Paths()
 	sort.Strings(paths)
 	for _, p := range paths {
-		if IsTest(p) {
+		if ix.IsTest(p) {
 			continue
 		}
 		from := ix.Owner(p)
@@ -530,7 +581,7 @@ func (ix *Index) ExternalImports() []Use {
 	paths := ix.Paths()
 	sort.Strings(paths)
 	for _, p := range paths {
-		if IsTest(p) {
+		if ix.IsTest(p) {
 			continue
 		}
 		from := ix.Owner(p)
