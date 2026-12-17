@@ -358,7 +358,7 @@ func traceChanges(rep *match.Report, f matchFlags, res stations.Result, sc scan.
 		Index:   sc.Index,
 		Changed: ranges,
 		Trivial: func(file string, line int) bool { return trivial[file][line] },
-		Outside: func(spec string) []string { return scan.OutsideFor(res.Stations, spec) },
+		Outside: func(file, spec string) []string { return scan.OutsideFor(res.Stations, file, spec) },
 	})
 	rep.ApplyTrace(out.Lits, out.Untraced, out.Unattributed, out.Loose)
 	rep.Covers = out.Covers
