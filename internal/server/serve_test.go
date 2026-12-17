@@ -320,6 +320,7 @@ func TestAnyFileOfAnOpenedPRIsServed(t *testing.T) {
 
 func TestFileGraphIsBuiltOnFirstAskThenAnsweredFromMemory(t *testing.T) {
 	s, ts := newTestServer(t)
+	fileTestRepo(t, s)
 	page := s.pagePath(prurl.Ref{Owner: "o", Repo: "r", Number: 5})
 	os.MkdirAll(filepath.Dir(page), 0o755)
 	os.WriteFile(page, []byte("<html></html>"), 0o644)
@@ -327,7 +328,7 @@ func TestFileGraphIsBuiltOnFirstAskThenAnsweredFromMemory(t *testing.T) {
 	release := make(chan struct{})
 	var built int
 	var mu sync.Mutex
-	s.graph = func(prurl.Ref) (*filegraph.Whole, error) {
+	s.graph = func(prurl.Ref, string) (*filegraph.Whole, error) {
 		<-release
 		mu.Lock()
 		built++
@@ -365,11 +366,12 @@ func TestFileGraphIsBuiltOnFirstAskThenAnsweredFromMemory(t *testing.T) {
 
 func TestFileGraphFailureIsReportedThenRetried(t *testing.T) {
 	s, ts := newTestServer(t)
+	fileTestRepo(t, s)
 	page := s.pagePath(prurl.Ref{Owner: "o", Repo: "r", Number: 5})
 	os.MkdirAll(filepath.Dir(page), 0o755)
 	os.WriteFile(page, []byte("<html></html>"), 0o644)
 	calls := 0
-	s.graph = func(prurl.Ref) (*filegraph.Whole, error) {
+	s.graph = func(prurl.Ref, string) (*filegraph.Whole, error) {
 		calls++
 		if calls == 1 {
 			return nil, errors.New("boom")
