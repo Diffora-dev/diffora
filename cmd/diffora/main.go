@@ -210,16 +210,9 @@ func loadReport(f matchFlags, cmd string, errw io.Writer) (rep match.Report, cod
 		fmt.Fprintf(errw, "diffora: no files changed between %s and %s (compared as `git diff %s...%s`); nothing to match\n", *f.base, *f.head, *f.base, *f.head)
 		return rep, 0, false
 	}
-	rep, err = match.Match(res, changes)
-	if err != nil {
-		fmt.Fprintf(errw, "diffora: %v\n", err)
-		return rep, 2, false
-	}
+	rep = match.Match(res, changes)
 	rep.Base, rep.Head = *f.base, *f.head
-	if err := rep.ApplyFiles(res, files); err != nil {
-		fmt.Fprintf(errw, "diffora: %v\n", err)
-		return rep, 2, false
-	}
+	rep.ApplyFiles(res, files)
 	conflictsOK := true
 	if cmd == "map" {
 		if d, err := repo.DiffText(dir, *f.base, *f.head); err != nil {

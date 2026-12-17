@@ -160,10 +160,7 @@ func placement(t *testing.T, text string) map[string]string {
 	for i, f := range universe {
 		changes[i] = repo.Change{Path: f, Status: "M"}
 	}
-	rep, err := match.Match(res, changes)
-	if err != nil {
-		t.Fatalf("match: %v", err)
-	}
+	rep := match.Match(res, changes)
 	at := map[string]string{}
 	for _, f := range universe {
 		at[f] = "hidden"

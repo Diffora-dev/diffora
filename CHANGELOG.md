@@ -38,6 +38,8 @@ things.
 
 - The home page is simpler, and hides the link explainer for returning users.
 - Homebrew installs a prebuilt binary, so it no longer needs Go or a C compiler.
+- A code scan gives no station to a file that two stations list, or that `hide`
+  matches. Before, the first station got it.
 
 ### Fixed
 
