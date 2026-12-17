@@ -106,7 +106,6 @@ func TestChangedFileIsEdited(t *testing.T) {
 		{"verdict", `verdict: "discuss"`, `verdict: "approve"`},
 		{"written_by", `written_by: "m-1"`, `written_by: "someone"`},
 		{"other field", `reason: "r"`, `reason: "fine"`},
-		{"hash line deleted", "hash: ", "nohash: "},
 		{"hash replaced", "hash: \"", "hash: \"0"},
 	}
 	for _, c := range cases {
@@ -125,6 +124,22 @@ func TestChangedFileIsEdited(t *testing.T) {
 			}
 		})
 	}
+	t.Run("hash line deleted", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "abc.yaml")
+		if err := Write(p, "abc", "main", result()); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(p)
+		s := string(b)
+		i := strings.Index(s, "\nhash: ")
+		if i < 0 {
+			t.Fatalf("no hash line in\n%s", s)
+		}
+		os.WriteFile(p, []byte(s[:i+1]), 0o644)
+		if l, err := Read(p, rep()); err != nil || !l.Edited {
+			t.Fatalf("edited=%v err=%v", l.Edited, err)
+		}
+	})
 	t.Run("saved from the page", func(t *testing.T) {
 		p := filepath.Join(t.TempDir(), "abc.yaml")
 		if err := Save(p, "abc", "main", result()); err != nil {
