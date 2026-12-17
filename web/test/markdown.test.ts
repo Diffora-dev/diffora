@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toHtml } from "../src/markdown.ts";
+import { DOMParser } from "linkedom";
+import { render, toHtml } from "../src/markdown.ts";
 
 test("markdown: the usual inline formatting", () => {
   assert.equal(toHtml("a **b** *c* ~~d~~ `e<f>`"), "<p>a <strong>b</strong> <em>c</em> <del>d</del> <code>e&lt;f&gt;</code></p>");
@@ -18,6 +19,8 @@ test("markdown: links, images, bare URLs and reference links", () => {
   assert.equal(toHtml("![Ready](https://a.test/r.svg)"), '<p><img src="https://a.test/r.svg" alt="Ready"></p>');
   assert.equal(toHtml("see https://a.test/x."), '<p>see <a href="https://a.test/x">https://a.test/x</a>.</p>');
   assert.equal(toHtml("[x][r]\n\n[r]: https://a.test"), '<p><a href="https://a.test">x</a></p>', "the definition itself is hidden");
+  assert.equal(toHtml("[![b](https://a.test/b.svg)](https://a.test)"), '<p><a href="https://a.test"><img src="https://a.test/b.svg" alt="b"></a></p>', "a badge keeps its image");
+  assert.equal(toHtml("`a\u00000\u0000`"), "<p><code>a0</code></p>", "a comment cannot fake a placeholder");
 });
 
 test("markdown: link reference definitions are hidden, like the [vc]: line Vercel's bot starts with", () => {
@@ -64,4 +67,51 @@ test("markdown: Vercel's comment", () => {
   assert.match(html, /<p>The latest updates on your projects\. Learn more about <a href="https:\/\/vercel.link\/github-learn-more">Vercel for GitHub<\/a>\.<\/p>/);
   assert.match(html, /<table><thead><tr><th>Project<\/th><th>Deployment<\/th><th>Actions<\/th><th>Updated<\/th><\/tr><\/thead><tbody><tr><td><a href="https:\/\/vercel.com\/x"><sup><img[^>]*alt="" \/><\/sup><\/a> <a href="https:\/\/vercel.com\/x">vizify-dev<\/a><\/td>/);
   assert.match(html, /<td><img src="https:\/\/vercel.com\/ready.svg" alt="Ready"> <a href="https:\/\/vercel.com\/y">Ready<\/a><\/td>/);
+});
+
+Object.assign(globalThis, { DOMParser });
+
+const box = (src: string): Element => {
+  const doc = new DOMParser().parseFromString("<!doctype html><body></body>", "text/html") as unknown as Document;
+  const div = doc.createElement("div");
+  div.appendChild(render(src, doc));
+  return div;
+};
+
+test("render drops unsafe html", () => {
+  const el = box([
+    '<img src="https://github.com/a.png" onerror="alert(1)"> <div onclick="alert(2)" onmouseover="alert(3)">hi</div>',
+    "",
+    '[md](javascript:alert(4)) <a href="javascript:alert(5)">raw</a> <a href=" JavaScript:alert(6)">case</a> <a href="data:text/html;base64,PHNjcmlwdD4=">data</a>',
+    "",
+    "<svg><script>alert(8)</script></svg>",
+  ].join("\n"));
+  for (const e of Array.from(el.querySelectorAll("*"))) for (const a of e.getAttributeNames()) assert.ok(!a.startsWith("on"), `${e.tagName} keeps ${a}`);
+  assert.equal(el.querySelectorAll("a[href]").length, 0);
+  assert.equal(el.querySelectorAll("a").length, 4);
+  assert.equal(el.querySelectorAll("svg, script").length, 0);
+  assert.ok(!el.innerHTML.includes("alert(8)"));
+});
+
+test("render keeps GitHub images", () => {
+  const el = box('![shot](https://github.com/user-attachments/assets/a.png) <img src="https://private-user-images.githubusercontent.com/1/b.png" alt="b">');
+  assert.deepEqual(Array.from(el.querySelectorAll("img")).map((i) => i.getAttribute("src")), ["https://github.com/user-attachments/assets/a.png", "https://private-user-images.githubusercontent.com/1/b.png"]);
+  assert.equal(el.querySelectorAll("a").length, 0);
+});
+
+test("render turns other images into links", () => {
+  const el = box([
+    '![badge](https://img.shields.io/x.svg) <img src="https://github.com.evil.test/a.png"> ![](https://evilgithubusercontent.com/c.png)',
+    "",
+    '[![build](https://img.shields.io/b.svg)](https://ci.test/) <a href="https://ci.test/2"><img src="https://evil.test/d.png" alt="ci"></a>',
+  ].join("\n"));
+  assert.equal(el.querySelectorAll("img").length, 0);
+  assert.equal(el.querySelectorAll("a a").length, 0);
+  assert.deepEqual(Array.from(el.querySelectorAll("a")).map((a) => [a.getAttribute("href"), a.textContent]), [
+    ["https://img.shields.io/x.svg", "badge"],
+    ["https://github.com.evil.test/a.png", "https://github.com.evil.test/a.png"],
+    ["https://evilgithubusercontent.com/c.png", "https://evilgithubusercontent.com/c.png"],
+    ["https://ci.test/", "build"],
+    ["https://ci.test/2", "ci"],
+  ]);
 });
