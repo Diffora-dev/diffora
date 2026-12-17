@@ -39,6 +39,7 @@ diffora init -C /path/to/repo
 | `-review-backend` | `auto` | Who reviews the first draft: `auto`, `codex`, `same` or `none` |
 | `-review-model` | the reviewer's default | Model for the reviewer |
 | `-codex-bin` | `codex` | The Codex command |
+| `-timeout duration` | `30m` | Time limit for the whole run: drafting, repairs and review, for example `45m`. If it runs out during the review, the first draft is still written when it has no errors |
 
 **Review.** A second agent reviews the draft's stations, edges and coverage, and the drafter applies the fixes. The reviewer should come from a different provider than the drafter, so `auto` uses Codex when `codex login status` says you are logged in, and otherwise falls back to the drafter with a note. `codex` requires Codex and stops before drafting if it is missing or logged out. `same` uses the drafter, and `none` skips the review.
 
