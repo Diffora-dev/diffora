@@ -11,6 +11,12 @@ things.
 
 ## Unreleased
 
+### Fixed
+
+- TypeScript imports that only a `.js`, `.jsx`, `.mts` or `.d.ts` file
+  satisfies are no longer reported as unresolved. `import x = require()` and
+  `import()` with a fixed path now count as imports.
+
 ### Added
 
 - `map` checks whether the pull request conflicts with the latest base branch

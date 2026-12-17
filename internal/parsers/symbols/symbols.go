@@ -72,26 +72,25 @@ func (ix *Index) Paths() []string {
 	return out
 }
 
-// resolveFile finds the source file for a path without an extension or with a
-// built one: x, x.js, x.ts, x/index.ts.
 func (ix *Index) resolveFile(p string) (string, bool) {
 	p = path.Clean(p)
-	base := strings.TrimSuffix(p, path.Ext(p))
-	tries := []string{p}
-	switch path.Ext(p) {
-	case ".js", ".jsx", ".mjs", ".cjs":
-		tries = append(tries, base+".ts", base+".tsx")
+	ext := path.Ext(p)
+	base := strings.TrimSuffix(p, ext)
+	var tries []string
+	switch ext {
+	case ".js", ".jsx", ".cjs":
+		tries = []string{base + ".ts", base + ".tsx", base + ".d.ts", p, base + ".jsx"}
+	case ".mjs":
+		tries = []string{base + ".ts", base + ".tsx", base + ".mts", p}
 	default:
-		tries = append(tries, p+".ts", p+".tsx", p+".js")
+		tries = []string{p + ".ts", p + ".tsx", p, p + ".d.ts", p + ".js", p + ".jsx"}
 	}
-	tries = append(tries, p+"/index.ts", p+"/index.tsx", base+"/index.ts")
+	tries = append(tries, p+"/index.ts", p+"/index.tsx", base+"/index.ts",
+		p+"/index.d.ts", p+"/index.js", p+"/index.jsx", p, p+".mts")
 	for _, t := range tries {
-		if _, ok := ix.files[t]; ok {
+		if _, ok := ix.files[t]; ok || ix.assets[t] {
 			return t, true
 		}
-	}
-	if ix.assets[p] {
-		return p, true
 	}
 	return "", false
 }
