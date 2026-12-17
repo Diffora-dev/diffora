@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createStore } from "../src/comments.ts";
-import { decisionState, decisionStats, sendDecision } from "../src/panel.ts";
+import { decisionState, decisionStats, keptScroll, sendDecision } from "../src/panel.ts";
 import type { Decision, Report } from "../src/types.ts";
 
 const dec = (question: string): Decision => ({ question, context: "", at: "api/retry.ts:12", path: "api/retry.ts", source: "the diff" });
@@ -49,4 +49,12 @@ test("decisionStats counts Agree or sent text, never unsent text", async () => {
   assert.deepEqual(decisionStats(r), { total: 3, answered: 1 });
   await sendDecision(c, "discuss", "talk?", async () => {});
   assert.deepEqual(decisionStats(r), { total: 3, answered: 2 });
+});
+
+test("a redraw of the same panel view keeps the scroll; a new view starts at the top", () => {
+  const root = { dataset: {} as DOMStringMap, querySelector: () => ({ scrollTop: 240 }) as unknown as Element };
+  assert.equal(keptScroll(root, "summary"), 0);
+  assert.equal(keptScroll(root, "summary"), 240);
+  assert.equal(keptScroll(root, "files"), 0);
+  assert.equal(keptScroll(root, "place:api/retry.ts"), 0);
 });

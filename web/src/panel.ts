@@ -186,8 +186,15 @@ function unchangedRow(paths: string[] | undefined): HTMLElement | null {
   return d;
 }
 
+export function keptScroll(root: { dataset: DOMStringMap; querySelector(s: string): Element | null }, view: string): number {
+  const keep = root.dataset.view === view ? root.querySelector(".p-body")?.scrollTop ?? 0 : 0;
+  root.dataset.view = view;
+  return keep;
+}
+
 export function drawPanel(root: HTMLElement, c: PanelCtx): void {
   const { report: r, analysis: a } = c;
+  const scrolled = keptScroll(root, c.place ? `place:${c.place}` : c.tab);
   const head = h("header", "p-head");
   const eyebrow = h("div", "eyebrow");
   eyebrow.append(h("span", "", r.pr ? "Pull request" : "Change"), h("span", "pr", r.pr ? `#${r.pr.number}` : r.base ? `${r.head || "HEAD"} into ${r.base}` : r.head || "HEAD"));
@@ -232,6 +239,7 @@ export function drawPanel(root: HTMLElement, c: PanelCtx): void {
     }
   }
   root.replaceChildren(...(c.place ? [head, body, foot] : [head, tabs, body, foot]));
+  body.scrollTop = scrolled;
   const cur = body.querySelector(".stop.current");
   if (cur && "scrollIntoView" in cur) (cur as HTMLElement).scrollIntoView({ block: "nearest" });
 }
