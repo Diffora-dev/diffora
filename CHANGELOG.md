@@ -40,6 +40,9 @@ things.
   backend, instead of falling back to one stop per station.
 - Non-ASCII file paths (such as `é.go`) keep their unquoted names and line
   counts in `diffora map`.
+- Go code that only mentions a package named differently from its folder is now
+  traced to it, and types declared inside functions no longer count as
+  package-level.
 
 ### Removed
 

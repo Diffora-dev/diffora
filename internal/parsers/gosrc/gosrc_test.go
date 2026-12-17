@@ -93,6 +93,36 @@ func TestDefs(t *testing.T) {
 	}
 }
 
+func TestLocalTypesAreNotPackageDefs(t *testing.T) {
+	f, err := New().Parse("a.go", []byte(`package a
+
+type (
+	Top  struct{}
+	Also = int
+)
+
+func F() {
+	type inFunc struct{}
+	type aliasInFunc = int
+}
+
+func (Top) M() { type inMethod int }
+
+var v = func() { type inClosure int }
+`))
+	if err != nil || f.HasError {
+		t.Fatalf("parse: %v %v", err, f.ErrorSpots)
+	}
+	var got []string
+	for _, d := range f.Defs {
+		got = append(got, d.Name)
+	}
+	sort.Strings(got)
+	if want := []string{"Also", "F", "Top", "Top.M", "v"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("defs: got %v want %v", got, want)
+	}
+}
+
 func TestCalls(t *testing.T) {
 	type c struct{ Callee, Name, Root, In string }
 	var got []c
@@ -119,7 +149,7 @@ func TestRefsIncludeTypesAndValues(t *testing.T) {
 		got = append(got, r.Name+"@"+r.In)
 	}
 	sort.Strings(got)
-	want := []string{"fmt@Server.Handle", "store@", "store@", "store@Server.Handle", "store@Top", "util@Server.Handle", "yaml@Top"}
+	want := []string{"fmt@Server.Handle", "s@Server.Handle", "store@", "store@", "store@Server.Handle", "store@Top", "util@Server.Handle", "yaml@Top"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("refs: got %v want %v", got, want)
 	}
