@@ -119,3 +119,15 @@ func TestRefsCoverTypesAndSkipNames(t *testing.T) {
 		t.Fatalf("refs: got %v want %v", got, want)
 	}
 }
+
+func TestRefsExact(t *testing.T) {
+	want := []lang.Ref{
+		{Name: "Baz", Line: 9}, {Name: "Baz", Line: 9},
+		{Name: "List", Line: 11, In: "Outer.run"},
+		{Name: "Baz", Line: 14, In: "Outer.run"},
+		{Name: "Baz", Line: 16, In: "Outer.Inner.deep"},
+	}
+	if got := parse(t).Refs; !reflect.DeepEqual(got, want) {
+		t.Fatalf("refs:\n got %+v\nwant %+v", got, want)
+	}
+}

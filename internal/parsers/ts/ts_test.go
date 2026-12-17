@@ -71,3 +71,29 @@ func TestDefaultExportNames(t *testing.T) {
 		}
 	}
 }
+
+const refsSample = `import { Store, type Opts } from "./store";
+import * as util from "./util";
+export { Store } from "./store";
+export * from "./util";
+
+export const store: Store = new Store();
+
+export function make(o: Opts) {
+  return { util, value: util.fmt(o) };
+}
+
+export { make as build };
+`
+
+func TestRefsSkipImportsAndReExports(t *testing.T) {
+	f := parse(t, "src/app.ts", refsSample)
+	want := []lang.Ref{
+		{Name: "Store", Line: 6}, {Name: "Store", Line: 6},
+		{Name: "Opts", Line: 8, In: "make"},
+		{Name: "util", Line: 9, In: "make"}, {Name: "util", Line: 9, In: "make"},
+	}
+	if !reflect.DeepEqual(f.Refs, want) {
+		t.Fatalf("refs:\n got %+v\nwant %+v", f.Refs, want)
+	}
+}
