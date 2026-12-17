@@ -60,6 +60,22 @@ func TestCoverage(t *testing.T) {
 	}
 }
 
+func TestTestsLists(t *testing.T) {
+	r := Check(valid+"tests: [\"spec_helpers/**\"]\nnot_tests: [\"e2e/**\"]\n", repoFiles)
+	if len(r.Problems) != 0 {
+		t.Fatalf("unexpected problems: %+v", r.Problems)
+	}
+	if strings.Join(r.Tests, ",") != "spec_helpers/**" || strings.Join(r.NotTests, ",") != "e2e/**" {
+		t.Errorf("tests=%v not_tests=%v", r.Tests, r.NotTests)
+	}
+	for _, key := range []string{"tests", "not_tests"} {
+		r := Check(valid+key+": [\"/e2e/**\"]\n", repoFiles)
+		if codes(r)["bad-glob"] != 1 || r.Errors() != 1 {
+			t.Errorf("%s: want one bad-glob error, got %+v", key, r.Problems)
+		}
+	}
+}
+
 func TestDoubleClaimedAndEmpty(t *testing.T) {
 	src := strings.Replace(valid, `files: ["src/emails/**"]`, `files: ["src/emails/**", "src/payments/*"]`, 1)
 	r := Check(src, repoFiles)
