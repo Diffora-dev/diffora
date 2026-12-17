@@ -1,6 +1,6 @@
 // Command diffora works with a repo's station file.
 //
-//	diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api] [-model name] [-no-log] [-log-dir path] [-claude-bin path]
+//	diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api] [-model name] [-no-log] [-log-dir path] [-claude-bin path] [-timeout 30m]
 //	diffora check [-C dir] [-file path] [-sha rev] [-files-from list.txt]
 //	diffora match -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-json]
 //	diffora map   -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-out file.html] [-open]
@@ -13,6 +13,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -554,6 +555,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	codexBin := fs.String("codex-bin", "codex", "the codex command")
 	noLog := fs.Bool("no-log", false, "do not write a run log (overrides "+config.File+")")
 	logDir := fs.String("log-dir", "", "where to write the run log (overrides "+config.File+")")
+	timeout := fs.Duration("timeout", 30*time.Minute, "time limit for the whole run: drafting, repairs and review")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -622,6 +624,8 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 
 	started := time.Now()
 	fmt.Fprintln(errw, stagePrefix+"layout")
+	ctx, cancel := context.WithTimeout(ctx, *timeout)
+	defer cancel()
 	outcome, err := draft.Run(ctx, b, *dir, files, repairs, errw, lg)
 	if err == nil {
 		if reviewer == nil {
@@ -632,7 +636,11 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	}
 	took := time.Since(started)
 	if err != nil {
-		fmt.Fprintf(errw, "diffora: drafting failed: %v\n", err)
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			fmt.Fprintf(errw, "diffora: drafting timed out after %s; raise the limit with -timeout\n", *timeout)
+		} else {
+			fmt.Fprintf(errw, "diffora: drafting failed: %v\n", err)
+		}
 		if logPath != "" {
 			fmt.Fprintf(errw, "See the log: %s\n", logPath)
 		}
