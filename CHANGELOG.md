@@ -40,6 +40,9 @@ things.
   backend, instead of falling back to one stop per station.
 - Non-ASCII file paths (such as `é.go`) keep their unquoted names and line
   counts in `diffora map`.
+- Comment-only Python changes and docstrings no longer light lines on the map,
+  and code inside multi-line strings that looks like a comment is no longer
+  skipped.
 
 ### Removed
 
