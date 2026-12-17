@@ -2,12 +2,13 @@
 // Drive a diffora page in headless Chrome and save evidence.
 // Usage: node page.mjs <url-or-file> <evidence-prefix> [step ...]
 //   step = click:<accessible name or text>  | press:<key> | wait:<ms> | text:<string that must appear>
-// Writes <prefix>-0.png (load) and <prefix>-<n>.png after each step, plus <prefix>.json
+// Writes <prefix>-0.png (load) and <prefix>-<n>.png after each step, <prefix>.webm (video of the run), plus <prefix>.json
 // (title, console errors, page errors, failed requests, buttons seen, failed text checks).
 // Exit 1 if any console/page error or failed text check, else 0.
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { dirname } from "node:path";
 const require = createRequire(process.env.DV_NODE_MODULES ? process.env.DV_NODE_MODULES + "/" : import.meta.url);
 const { chromium } = require("playwright");
 
@@ -17,7 +18,13 @@ if (!target || !prefix) { console.error("usage: node page.mjs <url-or-file> <evi
 const url = /^https?:|^file:/.test(target) ? target : pathToFileURL(target).href;
 
 const browser = await chromium.launch({ channel: process.env.DV_CHROME_CHANNEL ?? "chrome" });
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const viewport = { width: 1440, height: 900 };
+// Video needs Playwright's ffmpeg; without it, still take the screenshots.
+const newPage = async video => (await browser.newContext({ viewport, ...video })).newPage();
+const page = await newPage({ recordVideo: { dir: dirname(prefix), size: viewport } }).catch(e => {
+  console.error(`page.mjs: no video: ${String(e).split("\n")[0]}`);
+  return newPage();
+});
 const out = { url, consoleErrors: [], pageErrors: [], failedRequests: [], missingText: [], steps: [] };
 page.on("console", m => { if (m.type() === "error") out.consoleErrors.push(m.text()); });
 page.on("pageerror", e => out.pageErrors.push(String(e)));
@@ -49,6 +56,10 @@ for (const s of steps) {
   await page.screenshot({ path: `${prefix}-${n}.png` });
 }
 out.buttons = await page.getByRole("button").evaluateAll(bs => bs.map(b => (b.getAttribute("aria-label") || b.textContent || "").trim()).filter(Boolean));
+const video = page.video();
+await page.context().close();
+await video?.saveAs(`${prefix}.webm`);
+await video?.delete();
 await browser.close();
 writeFileSync(`${prefix}.json`, JSON.stringify(out, null, 2));
 const bad = out.consoleErrors.length + out.pageErrors.length + out.missingText.length + out.steps.filter(s => !s.ok).length;
