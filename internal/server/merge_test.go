@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -68,7 +70,7 @@ func doMerge(method, path, body string, sameOrigin bool, allow func(prurl.Ref) b
 		req.Header.Set("Origin", "http://127.0.0.1:1")
 	}
 	w := httptest.NewRecorder()
-	handleMerge(w, req, allow, func(prurl.Ref) (string, error) { return pageHead, nil })
+	handleMerge(w, req, allow, func(prurl.Ref) (string, error) { return pageHead, nil }, func(prurl.Ref) {})
 	return w
 }
 
@@ -295,5 +297,49 @@ func TestRebaseSendsNoMessage(t *testing.T) {
 	readState(t, doMerge("POST", "/api/merge/o/r/7", `{"method":"rebase","head":"abc123","title":"ignored","message":"ignored"}`, true, anyPR))
 	if strings.Contains(f.puts[0], "commit_") {
 		t.Errorf("rebase sent a message: %s", f.puts[0])
+	}
+}
+
+func TestReloadAfterANewCommitsRefusalRebuildsThePageSoMergeWorks(t *testing.T) {
+	s, ts := newTestServer(t)
+	ref := prurl.Ref{Owner: "o", Repo: "r", Number: 7}
+	dir := repoDir(s.cache, ref)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	commit := func(msg string) string {
+		gitOut(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", msg)
+		return strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD"))
+	}
+	gitOut(t, dir, "init", "-q")
+	old, latest := commit("old"), commit("new")
+	gitOut(t, dir, "update-ref", "refs/diffora/pr/7/head", old)
+	page := s.pagePath(ref)
+	if err := os.MkdirAll(filepath.Dir(page), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(page, []byte("<html>built at "+old+"</html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.build = func(_ prurl.Ref, out string, _ func(string)) error {
+		gitOut(t, dir, "update-ref", "refs/diffora/pr/7/head", latest)
+		return os.WriteFile(out, []byte("<html>built at "+latest+"</html>"), 0o644)
+	}
+	fakeMergeGH(t, &fakeMerge{pr: strings.Replace(openPR, pageHead, latest, 1), repo: allThree})
+	merge := func(head string) string {
+		_, body := postJSON(t, ts.URL+"/api/merge/o/r/7", ts.URL, `{"method":"merge","head":"`+head+`"}`)
+		return body
+	}
+
+	if got := merge(old); !strings.Contains(got, "New commits arrived, reload to see them") {
+		t.Fatalf("first merge: %s", got)
+	}
+	get(t, ts.URL+"/o/r/pull/7")
+	waitFor(t, "rebuilt page", func() bool {
+		_, b := get(t, ts.URL+"/o/r/pull/7")
+		return b == "<html>built at "+latest+"</html>"
+	})
+	if got := merge(latest); !strings.Contains(got, `"merged"`) {
+		t.Fatalf("merge after reload: %s", got)
 	}
 }

@@ -175,7 +175,7 @@ func (s *server) route() http.Handler {
 			return
 		}
 		if strings.HasPrefix(p, mergePath) {
-			handleMerge(w, r, served, func(ref prurl.Ref) (string, error) { return builtHead(repoDir(s.cache, ref), ref.Number) })
+			handleMerge(w, r, served, func(ref prurl.Ref) (string, error) { return builtHead(repoDir(s.cache, ref), ref.Number) }, func(ref prurl.Ref) { os.Remove(s.pagePath(ref)) })
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {

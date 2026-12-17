@@ -205,14 +205,19 @@ func fetchMergeState(ref prurl.Ref) (mergeState, error) {
 	return s, nil
 }
 
-func handleMerge(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) bool, built func(prurl.Ref) (string, error)) {
+func handleMerge(w http.ResponseWriter, r *http.Request, allow func(prurl.Ref) bool, built func(prurl.Ref) (string, error), stale func(prurl.Ref)) {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, mergePath), "/"), "/")
 	ref, ok := servedRef(parts, allow)
 	if !ok || len(parts) != 3 {
 		http.Error(w, "bad merge address", http.StatusBadRequest)
 		return
 	}
-	fail := func(err error) { writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()}) }
+	fail := func(err error) {
+		if err == errNewCommits {
+			stale(ref)
+		}
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+	}
 	switch r.Method {
 	case http.MethodGet:
 		s, err := fetchMergeState(ref)

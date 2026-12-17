@@ -91,7 +91,6 @@ export function openMergeDialog(w: Where, s: OpenMergeState, head: string): Prom
     const onKey = (e: KeyboardEvent): void => {
       if (send.disabled) return;
       if (e.key === "Escape") done(null);
-      // A focused button takes Enter itself; the body takes it as a newline.
       else if (e.key === "Enter" && e.target !== body && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); void go(); }
     };
     window.addEventListener("keydown", onKey);
