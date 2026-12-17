@@ -121,8 +121,6 @@ func (l *localEdit) edit(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(reply)
 }
 
-// ServeLocalEdit serves the built page at page for `diffora view -edit` and opens it.
-// Saves go to file in the clone at dir; rebuild builds the page again after each save.
 func ServeLocalEdit(dir, file, head, page string, ref prurl.Ref, rebuild func() error, open bool, errw io.Writer) int {
 	return serveLocal(&localEdit{dir: dir, file: file, head: head, page: page, ref: ref, rebuild: rebuild}, open, errw)
 }
