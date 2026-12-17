@@ -1,8 +1,3 @@
-// Package stationedit changes a station file the way an author edits the map:
-// rename a station, move it to another zone, add, remove or relabel a line,
-// move a file's claim from one station to another. It edits the text in place,
-// so the comments and the aligned columns an author wrote stay as they are, and
-// the caller checks the result with the station checker before saving it.
 package stationedit
 
 import (
@@ -179,16 +174,15 @@ func get(line string, fs []field, key string) (string, bool) {
 }
 
 func unquote(v string) string {
-	v = strings.TrimSpace(v)
-	if len(v) >= 2 && v[0] == '"' && v[len(v)-1] == '"' {
-		return strings.NewReplacer(`\"`, `"`, `\\`, `\`).Replace(v[1 : len(v)-1])
+	if n, errs := yamlsubset.Parse("v: " + v); len(errs) == 0 && n.Get("v") != nil && n.Get("v").Kind == yamlsubset.Scalar {
+		return n.Get("v").Value
 	}
-	return v
+	return strings.TrimSpace(v)
 }
 
 type span struct {
-	key              string
-	line, start, end int
+	field
+	line int
 }
 
 type entry struct {
@@ -210,7 +204,7 @@ func (e entry) get(key string) (span, bool) {
 }
 
 var (
-	blockStart = regexp.MustCompile(`^(\s*)-\s+(id):(?:\s|$)`)
+	blockStart = regexp.MustCompile(`^(\s*)-\s+([A-Za-z_][A-Za-z0-9_-]*):(?:\s|$)`)
 	blockKey   = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_-]*):(?:\s|$)`)
 )
 
@@ -231,7 +225,7 @@ func entries(lines []string) []entry {
 			if _, isEdge := get(l, fs, "from"); has && !isEdge {
 				e := entry{id: id, first: i, last: i, close: closeAt}
 				for _, f := range fs {
-					e.spans = append(e.spans, span{f.key, i, f.start, f.end})
+					e.spans = append(e.spans, span{f, i})
 				}
 				out = append(out, e)
 			}
@@ -244,8 +238,7 @@ func entries(lines []string) []entry {
 		dash, keyCol := m[3]-m[2], m[4]
 		e := entry{first: i, last: i, keyCol: keyCol, block: true}
 		vs, ve := valueSpan(l, m[5]+1)
-		e.spans = append(e.spans, span{"id", i, vs, ve})
-		e.id = unquote(l[vs:ve])
+		e.spans = append(e.spans, span{field{l[m[4]:m[5]], vs, ve}, i})
 		for j := i + 1; j < len(lines); j++ {
 			b := lines[j]
 			t := strings.TrimSpace(b)
@@ -259,11 +252,15 @@ func entries(lines []string) []entry {
 			e.last = j
 			if k := blockKey.FindStringSubmatchIndex(b); k != nil && ind == keyCol {
 				vs, ve := valueSpan(b, k[3]+1)
-				e.spans = append(e.spans, span{b[k[2]:k[3]], j, vs, ve})
+				e.spans = append(e.spans, span{field{b[k[2]:k[3]], vs, ve}, j})
 			}
 		}
-		out = append(out, e)
 		i = e.last
+		id, hasID := e.get("id")
+		if _, isEdge := e.get("from"); hasID && !isEdge {
+			e.id = unquote(lines[id.line][id.start:id.end])
+			out = append(out, e)
+		}
 	}
 	return out
 }
@@ -292,9 +289,7 @@ func setStationField(lines []string, id, key, value string) ([]string, error) {
 		return lines, nil
 	}
 	if e.block {
-		out := append([]string{}, lines[:e.last+1]...)
-		out = append(out, strings.Repeat(" ", e.keyCol)+key+": "+value)
-		return append(out, lines[e.last+1:]...), nil
+		return slices.Insert(lines, e.last+1, strings.Repeat(" ", e.keyCol)+key+": "+value), nil
 	}
 	l := lines[e.first]
 	lines[e.first] = l[:e.close] + ", " + key + ": " + value + l[e.close:]
@@ -493,9 +488,11 @@ func moveFile(lines []string, m Move) ([]string, error) {
 		}
 		items, ok := listItems(lines, s)
 		if !ok {
-			body := strings.NewReplacer(",", " ", "[", " ", "]", " ", `"`, " ", "'", " ").Replace(strings.Join(lines[e.first:e.last+1], "\n"))
-			if slices.Contains(strings.Fields(body), m.Path) {
-				return nil, handEdit(e.id)
+			sep := strings.NewReplacer(",", " ", "[", " ", "]", " ", `"`, " ", "'", " ")
+			for _, l := range lines[e.first : e.last+1] {
+				if slices.Contains(strings.Fields(sep.Replace(yamlsubset.StripComment(l))), m.Path) {
+					return nil, handEdit(e.id)
+				}
 			}
 			continue
 		}

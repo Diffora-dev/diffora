@@ -246,6 +246,52 @@ edges: []
 	}
 }
 
+func TestBlockStationsInAnyKeyOrderOrSingleQuoted(t *testing.T) {
+	text := `stations:
+  - name: Checkout
+    id: checkout
+    files: [src/a.ts, src/c.ts]
+  - id: 'pay'
+    name: Pay
+    files: [src/b.ts]
+
+edges: []
+`
+	fs := []string{"src/a.ts", "src/b.ts", "src/c.ts"}
+	out := applyTo(t, text, fs, Ops{
+		Rename:  []Rename{{"checkout", "Cart"}, {"pay", "Money"}},
+		Regroup: []Regroup{{"checkout", "Shop"}},
+		Move:    []Move{{Path: "src/a.ts", To: "pay"}},
+		AddEdge: []Edge{{From: "checkout", To: "pay"}},
+	})
+	for _, want := range []string{
+		"  - name: \"Cart\"\n    id: checkout\n    files: [\"src/c.ts\"]\n    group: \"Shop\"\n",
+		"  - id: 'pay'\n    name: \"Money\"\n    files: [\"src/b.ts\", \"src/a.ts\"]\n",
+		"{from: checkout, to: pay}",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+func TestCommentsInABlockListDoNotBlockAMove(t *testing.T) {
+	text := `stations:
+  - id: a
+    name: A
+    files:
+      - src/b.ts  # src/a.ts moved to c
+  - {id: c, name: C, files: [src/a.ts, src/c.ts]}
+  - {id: d, name: D, files: ["src/d.ts"]}
+
+edges: []
+`
+	out := applyTo(t, text, []string{"src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"}, Ops{Move: []Move{{Path: "src/a.ts", To: "d"}}})
+	if !strings.Contains(out, `{id: d, name: D, files: ["src/d.ts", "src/a.ts"]}`) {
+		t.Errorf("the claim did not move:\n%s", out)
+	}
+}
+
 func TestClaimGivesUnownedFilesToAStation(t *testing.T) {
 	withScript := append(append([]string{}, files...), "scripts/backfill.py")
 	out, err := Apply(sample, Ops{Claim: []Claim{{Paths: []string{"scripts/**", "scripts/**"}, To: "payments"}}})

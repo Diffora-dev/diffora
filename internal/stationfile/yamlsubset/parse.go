@@ -91,7 +91,7 @@ func (p *parser) preprocess(src string) []line {
 	var out []line
 	for n, raw := range strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n") {
 		no := n + 1
-		text := strings.TrimRight(stripComment(raw), " \t")
+		text := strings.TrimRight(StripComment(raw), " \t")
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
@@ -113,8 +113,7 @@ func (p *parser) preprocess(src string) []line {
 	return out
 }
 
-// stripComment removes a trailing # comment, ignoring # inside quotes.
-func stripComment(s string) string {
+func StripComment(s string) string {
 	inSingle, inDouble := false, false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
@@ -139,9 +138,6 @@ func stripComment(s string) string {
 	}
 	return s
 }
-
-var StripComment = stripComment
-
 func isSeqItem(t string) bool { return t == "-" || strings.HasPrefix(t, "- ") }
 
 // splitKey splits "key: rest". It only accepts plain keys.
