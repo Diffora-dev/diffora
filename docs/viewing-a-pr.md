@@ -50,7 +50,7 @@ The home page has a box for a GitHub pull request link. A PR also has an address
 
 A saved page holds only the changed files and the ones around them. Through `serve`, the code view opens every file of the PR's head commit: the server reads it from its clone (`/api/file/<owner>/<repo>/<number>?path=<path>`). This works for public repositories the server has already opened; binary files and files over 1 MB are refused.
 
-The first time you open a file the PR did not change, the server reads the whole repository at the PR's head once (about 5 seconds for a 4,000-file Python repository), keeps the file graph in memory, and answers every later file at once (`/api/graph/<owner>/<repo>/<number>?path=<path>`). The graph covers imports, re-exports and calls through an import, tests included. A file with more than 24 of either shows the first 24 and says so. Changed files keep using the graph in the page, which has the traced calls.
+The first time you open a file the PR did not change, the server reads the whole repository at the PR's head once (about 5 seconds for a 4,000-file Python repository), keeps the file graph in memory, and answers every later file at once. It keeps the graphs of 4 head commits and reads the repository again for one it has dropped or for a head that moved (`/api/graph/<owner>/<repo>/<number>?path=<path>`). The graph covers imports, re-exports and calls through an import, tests included. A file with more than 24 of either shows the first 24 and says so. Changed files keep using the graph in the page, which has the traced calls.
 
 ### Ask the agent about the PR
 
