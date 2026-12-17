@@ -117,7 +117,6 @@ func (p *parser) preprocess(src string) []line {
 	return out
 }
 
-// stripComment removes a trailing # comment, ignoring # inside quotes.
 func stripComment(s string) string {
 	inSingle, inDouble := false, false
 	atStart, inFlow := true, false
@@ -131,7 +130,9 @@ func stripComment(s string) string {
 				inDouble = false
 			}
 		case inSingle:
-			if c == '\'' {
+			if c == '\'' && i+1 < len(s) && s[i+1] == '\'' {
+				i++
+			} else if c == '\'' {
 				inSingle = false
 			}
 		case c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t'):

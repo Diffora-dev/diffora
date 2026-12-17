@@ -112,7 +112,7 @@ Each step adds to one problem list and keeps going, so a run shows everything th
 
 | Code | Level | Meaning |
 | --- | --- | --- |
-| `bad-yaml` | error | The file is not valid in the supported YAML subset (tabs, anchors, unclosed brackets, bad indentation, nested list items such as `- - x`, an unquoted value holding `: `) |
+| `bad-yaml` | error | The file is not valid in the supported YAML subset (tabs, anchors, unclosed brackets, bad indentation, nested list items such as `- - x`, an unquoted block value holding `: ` or ending in `:`, a `\u` without four hex digits that name a character) |
 | `duplicate-key` | error | A key appears twice in the same mapping |
 | `bad-shape` | error | A value has the wrong type, such as a station that is not a mapping, or an empty `files` list |
 | `missing-field` | error | A required key is missing (`stations`, `edges`, or a station's `id` or `name`) |
