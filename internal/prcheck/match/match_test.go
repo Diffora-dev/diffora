@@ -113,6 +113,27 @@ func TestMatchFlagsTestFiles(t *testing.T) {
 	}
 }
 
+func TestMatchUsesTheRepoTestSetting(t *testing.T) {
+	files := []string{"a/x.ts", "a/helpers/h.ts", "a/e2e/app.ts"}
+	res := stations.Check("stations:\n  - {id: a, name: A, files: [\"a/**\"]}\nedges: []\ntests: [\"a/helpers/**\"]\nnot_tests: [\"a/e2e/**\"]\n", files)
+	if res.Errors() > 0 {
+		t.Fatalf("fixture invalid: %v", res.Problems)
+	}
+	rep := Match(res, []repo.Change{{Path: "a/x.ts", Status: "M"}, {Path: "a/helpers/h.ts", Status: "M"}, {Path: "a/e2e/app.ts", Status: "M"}})
+	test := map[string]bool{}
+	for _, c := range rep.Stations[0].Changes {
+		test[c.Path] = c.Test
+	}
+	if test["a/x.ts"] || !test["a/helpers/h.ts"] || test["a/e2e/app.ts"] {
+		t.Errorf("%v", test)
+	}
+	rep = Match(res, []repo.Change{{Path: "a/x.ts", Status: "M"}})
+	rep.ApplyFiles(res, files)
+	if got := strings.Join(rep.Stations[0].Unchanged, ","); got != "a/e2e/app.ts" {
+		t.Errorf("unchanged: %q", got)
+	}
+}
+
 func TestApplyFilesListsUnchangedCodeFiles(t *testing.T) {
 	files := []string{"src/payments/a.py", "src/payments/b.py", "src/payments/b.test.py", "src/api/c.py", "docs/x.md", "yarn.lock", "README.md"}
 	res := stations.Check(src, files)

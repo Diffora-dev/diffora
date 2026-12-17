@@ -301,7 +301,7 @@ func Match(res stations.Result, changes []repo.Change) Report {
 	rep.Ambiguous = []Ambiguous{}
 
 	for _, ch := range changes {
-		ch.Test = symbols.IsTest(ch.Path)
+		ch.Test = res.IsTest(ch.Path, symbols.IsTest)
 		hits, hidden := res.Matches(ch.Path)
 		if hidden {
 			rep.Hidden++
@@ -345,7 +345,7 @@ func (r *Report) ApplyFiles(res stations.Result, files []string) {
 		changed[a.Change.Path] = true
 	}
 	for _, f := range files {
-		if changed[f] || symbols.IsTest(f) {
+		if changed[f] || res.IsTest(f, symbols.IsTest) {
 			continue
 		}
 		if hits, hidden := res.Matches(f); !hidden && len(hits) == 1 && hits[0] < len(r.Stations) {

@@ -93,6 +93,15 @@ func TestChangeInExportedFunctionLightsOnlyItsCaller(t *testing.T) {
 	}
 }
 
+func TestRepoTestSettingSkipsMarkedFiles(t *testing.T) {
+	ix := fixture()
+	ix.SetTests(func(p string) bool { return symbols.IsTest(p) || strings.HasPrefix(p, "apps/landing/") })
+	o := Run(Input{Index: ix, Changed: map[string][]repo.Range{"packages/notifications/demo.ts": {{Start: 5, End: 5}}}, Outside: outside})
+	if _, ok := find(o, "landing", "notifications"); ok {
+		t.Errorf("a file marked as a test still lights a line: %+v", o.Lits)
+	}
+}
+
 func TestCalleeAndPackageLines(t *testing.T) {
 	o := run(map[string][]repo.Range{"packages/notifications/verify.ts": {{Start: 8, End: 12}}})
 	if _, ok := find(o, "storefront", "notifications"); !ok {
