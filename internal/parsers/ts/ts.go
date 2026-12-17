@@ -15,6 +15,7 @@ import (
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
 
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/treeutil"
 )
 
 // Parser implements lang.Parser for .ts and .tsx files.
@@ -44,6 +45,7 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 	}
 	defer tree.Close()
 	root := tree.RootNode()
+	fi.Trivial = treeutil.TrivialLines(root, src)
 	fi.HasError = root.HasError()
 	if fi.HasError {
 		fi.ErrorSpots = errorSpots(root, src)

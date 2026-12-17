@@ -27,6 +27,7 @@ func Parse(rel string, src []byte, l *sitter.Language) (lang.File, *sitter.Tree,
 		return fi, nil, err
 	}
 	root := tree.RootNode()
+	fi.Trivial = TrivialLines(root, src)
 	fi.HasError = root.HasError()
 	if fi.HasError {
 		fi.ErrorSpots = ErrorSpots(root, src)

@@ -67,6 +67,7 @@ type File struct {
 	Refs       []Ref
 	HasError   bool     // the grammar reported syntax errors
 	ErrorSpots []string // where, as "line:col  text" (for diagnostics)
+	Trivial    map[int]bool
 }
 
 // Parser reads source files of one language.

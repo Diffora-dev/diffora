@@ -351,7 +351,7 @@ func traceChanges(rep *match.Report, f matchFlags, res stations.Result, sc scan.
 	trivial := map[string]map[int]bool{}
 	if blobs, err := repo.ReadFiles(*f.dir, *f.head, paths); err == nil {
 		for p, b := range blobs {
-			trivial[p] = trace.TrivialLines(b)
+			trivial[p] = trace.TrivialLines(p, b)
 		}
 	}
 	out := trace.Run(trace.Input{
