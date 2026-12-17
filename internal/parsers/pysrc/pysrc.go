@@ -202,7 +202,9 @@ func enclosingDef(n *sitter.Node, src []byte) string {
 			if cls, ok := directClass(p, src); ok && cls != "" {
 				return cls + "." + name
 			}
-			return name
+			if !insideFunction(p) {
+				return name
+			}
 		}
 	}
 	return ""
