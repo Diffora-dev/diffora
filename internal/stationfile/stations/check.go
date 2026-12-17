@@ -43,6 +43,7 @@ type Station struct {
 	// winston for logging); they draw no line and just count as claimed.
 	Packages []string
 	Line     int
+	pats     []*glob.Pattern
 }
 
 // Edge is a line between two stations.
@@ -62,6 +63,7 @@ type Result struct {
 	Hide      []string
 	Problems  []Problem
 	TodoCount int // number of TODO(confirm) marks in the file
+	hide      []*glob.Pattern
 }
 
 // Errors counts problems with level Error.
@@ -69,6 +71,23 @@ func (r Result) Errors() int { return r.count(Error) }
 
 // Warnings counts problems with level Warning.
 func (r Result) Warnings() int { return r.count(Warning) }
+
+func (r Result) Matches(path string) (stations []int, hidden bool) {
+	for i, s := range r.Stations {
+		if s.ID != "" && anyMatch(s.pats, path) {
+			stations = append(stations, i)
+		}
+	}
+	return stations, anyMatch(r.hide, path)
+}
+
+func (r Result) Owner(path string) (id string, hidden bool) {
+	stations, hidden := r.Matches(path)
+	if hidden || len(stations) != 1 {
+		return "", hidden
+	}
+	return r.Stations[stations[0]].ID, false
+}
 
 func (r Result) count(l Level) int {
 	n := 0
@@ -186,20 +205,20 @@ func (c *checker) scalar(n *yamlsubset.Node, what string) (string, bool) {
 	return n.Value, true
 }
 
-func (c *checker) globs(n *yamlsubset.Node, what string) []string {
-	var out []string
+func (c *checker) globs(n *yamlsubset.Node, what string) (out []string, pats []*glob.Pattern) {
 	for _, it := range c.list(n, what) {
 		v, ok := c.scalar(it, what+" entry")
 		if !ok {
 			continue
 		}
-		if _, err := glob.Compile(v); err != nil {
+		p, err := glob.Compile(v)
+		if err != nil {
 			c.add(Error, "bad-glob", it.Line, "%s: %q: %s", what, v, err)
 			continue
 		}
-		out = append(out, v)
+		out, pats = append(out, v), append(pats, p)
 	}
-	return out
+	return out, pats
 }
 
 func (c *checker) stations(root *yamlsubset.Node) map[string]bool {
@@ -260,7 +279,7 @@ func (c *checker) stations(root *yamlsubset.Node) map[string]bool {
 		}
 
 		if fn := it.Get("files"); fn != nil {
-			st.Files = c.globs(fn, "files")
+			st.Files, st.pats = c.globs(fn, "files")
 			if fn.Kind == yamlsubset.Seq && len(fn.Items) == 0 || fn.Kind == yamlsubset.Scalar && fn.Value == "" {
 				c.add(Error, "bad-shape", fn.Line, "station %q has an empty files list; omit files for a station outside the repo", st.ID)
 			}
@@ -379,18 +398,8 @@ func (c *checker) edges(root *yamlsubset.Node, ids map[string]bool) {
 
 func (c *checker) hide(root *yamlsubset.Node) {
 	if hn := root.Get("hide"); hn != nil {
-		c.res.Hide = c.globs(hn, "hide")
+		c.res.Hide, c.res.hide = c.globs(hn, "hide")
 	}
-}
-
-func compileAll(globs []string) []*glob.Pattern {
-	var out []*glob.Pattern
-	for _, g := range globs {
-		if p, err := glob.Compile(g); err == nil {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 func anyMatch(ps []*glob.Pattern, path string) bool {
@@ -404,29 +413,15 @@ func anyMatch(ps []*glob.Pattern, path string) bool {
 
 // coverage checks that every file has exactly one owner: one station or hide.
 func (c *checker) coverage(files []string) {
-	type owner struct {
-		id    string
-		pats  []*glob.Pattern
-		count int
-		line  int
-	}
-	var owners []*owner
-	for _, s := range c.res.Stations {
-		if !s.Outside && s.ID != "" {
-			owners = append(owners, &owner{id: s.ID, pats: compileAll(s.Files), line: s.Line})
-		}
-	}
-	hide := compileAll(c.res.Hide)
-
+	count := make([]int, len(c.res.Stations))
 	for _, f := range files {
+		matches, hidden := c.res.Matches(f)
 		var claim []string
-		for _, o := range owners {
-			if anyMatch(o.pats, f) {
-				o.count++
-				claim = append(claim, o.id)
-			}
+		for _, i := range matches {
+			count[i]++
+			claim = append(claim, c.res.Stations[i].ID)
 		}
-		if anyMatch(hide, f) {
+		if hidden {
 			claim = append(claim, "hide")
 		}
 		switch {
@@ -436,9 +431,9 @@ func (c *checker) coverage(files []string) {
 			c.add(Warning, "unowned-file", 0, "%s", f)
 		}
 	}
-	for _, o := range owners {
-		if o.count == 0 {
-			c.add(Error, "empty-station", o.line, "station %q: its files globs match no files", o.id)
+	for i, s := range c.res.Stations {
+		if !s.Outside && s.ID != "" && count[i] == 0 {
+			c.add(Error, "empty-station", s.Line, "station %q: its files globs match no files", s.ID)
 		}
 	}
 }

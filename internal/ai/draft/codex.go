@@ -49,7 +49,7 @@ func (c Codex) Draft(ctx context.Context, req Request) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	req.Log.Printf("running in %s: %s %s", req.Dir, c.bin(), strings.Join(args, " "))
-	err = cmd.Run()
+	err = runWithWaitDelay(cmd)
 	if stderr.Len() > 0 {
 		req.Log.Block("stderr of "+c.bin(), stderr.String())
 	}

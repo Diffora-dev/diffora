@@ -77,10 +77,7 @@ edges: []
 	if sres.Errors() > 0 {
 		t.Fatalf("station file: %+v", sres)
 	}
-	res, err := scan.Build(all, func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }, sres, parsers.New())
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := scan.Build(all, func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }, sres, parsers.New())
 	if res.Files != 8 || res.WithErrors != 0 {
 		t.Fatalf("parsed %d files, %d with errors (%v)", res.Files, res.WithErrors, res.ErrorFiles)
 	}

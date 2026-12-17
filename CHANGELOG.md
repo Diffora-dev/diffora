@@ -11,6 +11,12 @@ things.
 
 ## Unreleased
 
+### Fixed
+
+- TypeScript imports that only a `.js`, `.jsx`, `.mts` or `.d.ts` file
+  satisfies are no longer reported as unresolved. `import x = require()` and
+  `import()` with a fixed path now count as imports.
+
 ### Added
 
 - `map` checks whether the pull request conflicts with the latest base branch
@@ -32,14 +38,21 @@ things.
 
 - The home page is simpler, and hides the link explainer for returning users.
 - Homebrew installs a prebuilt binary, so it no longer needs Go or a C compiler.
+- A code scan gives no station to a file that two stations list, or that `hide`
+  matches. Before, the first station got it.
 
 ### Fixed
 
+- `init` no longer hangs forever on a stuck `claude` or `codex` command. A run
+  stops after 30 minutes; change the limit with `-timeout`.
 - Broken station files are repaired instead of stopping the build.
 - Very large pull requests get a review route on Linux with the claude CLI
   backend, instead of falling back to one stop per station.
 - Non-ASCII file paths (such as `é.go`) keep their unquoted names and line
   counts in `diffora map`.
+- Go code that only mentions a package named differently from its folder is now
+  traced to it, and types declared inside functions no longer count as
+  package-level.
 
 ### Removed
 

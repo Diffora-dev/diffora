@@ -97,12 +97,7 @@ func TestUsage(t *testing.T) {
 
 func fakeClaude(t *testing.T, reply string) string {
 	t.Helper()
-	script := filepath.Join(t.TempDir(), "claude")
-	body := "#!/bin/sh\ncat <<'EOF'\n```yaml\n" + reply + "```\nEOF\n"
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return script
+	return scriptClaude(t, "cat <<'EOF'\n```yaml\n"+reply+"```\nEOF\n")
 }
 
 func TestInitWritesAndChecksDraft(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
+	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 // fakeParser reads a tiny line format so the scan can be tested without tree-sitter:
@@ -104,5 +105,21 @@ func TestRunReportsStationFileErrors(t *testing.T) {
 	git(t, dir, "commit", "-q", "-m", "x")
 	if _, err := Run(dir, ".diffora/stations.yaml", fakeParser{}); err == nil || !strings.Contains(err.Error(), "diffora check") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestBuildGivesNoStationToDisputedFile(t *testing.T) {
+	sres := stations.Check(`stations:
+  - {id: a, name: A, files: ["src/**", "gen/**"]}
+  - {id: b, name: B, files: ["src/old/**"]}
+edges: []
+hide: ["gen/**"]
+`, nil)
+	files := []string{"src/a.ts", "src/old/x.ts", "gen/y.ts"}
+	r := Build(files, func(string) ([]byte, error) { return []byte("def f\n"), nil }, sres, fakeParser{})
+	for file, want := range map[string]string{"src/a.ts": "a", "src/old/x.ts": "", "gen/y.ts": ""} {
+		if got := r.Index.Owner(file); got != want {
+			t.Errorf("Owner(%s) = %q, want %q", file, got, want)
+		}
 	}
 }

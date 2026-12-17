@@ -84,6 +84,36 @@ test("parseReport accepts match output and rejects other things", () => {
   assert.throws(() => parseReport("null"), /diffora match/);
 });
 
+test("parseReport drops a story without files", () => {
+  const r = parseReport(JSON.stringify({
+    stations: [],
+    stories: [
+      { title: "One", why: "", files: ["a"] },
+      { title: "Bad", why: "" },
+      null,
+      { title: "Two", why: "", files: ["b"] },
+    ],
+  }));
+  assert.deepEqual(r.stories!.map((s) => s.title), ["One", "Two"]);
+});
+
+test("parseReport drops bad stations", () => {
+  const r = parseReport(JSON.stringify({ stations: [null, { name: "no id" }, { id: 7 }, { id: "a", name: "A" }, { id: "b", name: "B" }] }));
+  assert.deepEqual(r.stations.map((s) => s.id), ["a", "b"]);
+});
+
+test("parseReport drops bad changes, edges and covers", () => {
+  const r = parseReport(JSON.stringify({
+    stations: [{ id: "a", name: "A", changes: [null, { status: "M" }, { path: "a/x", status: "M" }] }],
+    edges: [null, { from: "a" }, { from: "a", to: 3 }, { from: "a", to: "b" }],
+    missing: [null, { from: "b" }, { from: "b", to: "a" }],
+    covers: [null, { file: "a/x" }, { def: "f" }, { file: "a/x", def: "f", line: 1 }],
+  }));
+  assert.deepEqual(r.stations[0]!.changes.map((c) => c.path), ["a/x"]);
+  assert.deepEqual(r.edges.map((e) => `${e.from}>${e.to}`), ["a>b", "b>a"]);
+  assert.deepEqual(r.covers!.map((c) => c.def), ["f"]);
+});
+
 test("change kind, degree and breakdown", () => {
   const added = { ...st("n"), changes: [{ path: "n/a", status: "A" as const }] };
   assert.equal(changeKind(added), "added");
