@@ -197,7 +197,8 @@ type StackPR struct {
 
 // Tour is the review file behind the route.
 type Tour struct {
-	File string `json:"file,omitempty"` // path relative to the repo
+	File   string `json:"file,omitempty"` // path relative to the repo
+	Edited bool   `json:"edited,omitempty"`
 }
 
 // Review is what an LLM concluded about the change. Every item carries a source

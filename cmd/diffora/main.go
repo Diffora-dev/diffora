@@ -810,8 +810,11 @@ func addTour(rep *match.Report, dir, head string, reviewer, noStories bool, gene
 			fmt.Fprintf(errw, "diffora: note: cannot use %s (%v); showing one stop per station\n", rel, err)
 		default:
 			rep.Stories, rep.Review = l.Result.Stories, l.Result.Review
-			rep.Tour = &match.Tour{File: rel}
+			rep.Tour = &match.Tour{File: rel, Edited: l.Edited}
 			fmt.Fprintf(errw, "diffora: review: %s\n", rel)
+			if l.Edited {
+				fmt.Fprintf(errw, "diffora: note: %s was edited after it was generated\n", rel)
+			}
 		}
 		return
 	}

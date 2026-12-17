@@ -367,6 +367,8 @@ test("parseReport keeps the review file's path and ignores any status an older p
   const base = { stations: [], changes: [] };
   assert.deepEqual(parseReport(JSON.stringify({ ...base, tour: { status: "approved", file: "f.yaml" } }))?.tour, { file: "f.yaml" });
   assert.equal(parseReport(JSON.stringify(base))?.tour, undefined);
+  assert.deepEqual(parseReport(JSON.stringify({ ...base, tour: { file: "f.yaml", edited: true } }))?.tour, { file: "f.yaml", edited: true });
+  assert.deepEqual(parseReport(JSON.stringify({ ...base, tour: { file: "f.yaml", edited: "yes" } }))?.tour, { file: "f.yaml" });
 });
 
 import { connChange } from "../src/model.ts";
