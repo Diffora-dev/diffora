@@ -45,6 +45,8 @@ things.
 
 - `init` no longer hangs forever on a stuck `claude` or `codex` command. A run
   stops after 30 minutes; change the limit with `-timeout`.
+- Outside stations match Go, Python and Java imports by each language's rules,
+  so Go dependencies no longer all land on a station named `github`.
 - Broken station files are repaired instead of stopping the build.
 - Very large pull requests get a review route on Linux with the claude CLI
   backend, instead of falling back to one stop per station.

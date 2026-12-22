@@ -15,7 +15,7 @@ import (
 
 // prCacheVersion changes when a scan or trace result would come out differently
 // for the same inputs, so older saved results are not used.
-const prCacheVersion = "6"
+const prCacheVersion = "7"
 
 const prCacheDir = ".diffora/cache"
 

@@ -24,7 +24,7 @@ const maxLines = 20000
 type Input struct {
 	Index   *symbols.Index
 	Changed map[string][]repo.Range          // changed lines per file, new version
-	Outside func(spec string) []string       // ids of the outside stations a package belongs to
+	Outside func(file, spec string) []string // ids of the outside stations a package belongs to
 	Trivial func(file string, line int) bool // blank, comment or directive lines; may be nil
 }
 
@@ -234,7 +234,7 @@ func Run(in Input) Output {
 				}
 				switch {
 				case r.Kind == symbols.External:
-					for _, o := range in.Outside(r.Module) {
+					for _, o := range in.Outside(file, r.Module) {
 						a.add(S, o, match.Why{Kind: "package", Def: name, File: file, Line: line, Other: r.Module, OtherLine: r.Call.Line, Symbol: r.Symbol})
 					}
 				case r.Found:
@@ -272,7 +272,7 @@ func innermost(f *lang.File, l int) (lang.Def, bool) {
 // coveredByImport handles a changed line outside every definition: an import
 // or a re-export. It lights the line from this station to the one the module
 // belongs to, and reports whether the line was one of those.
-func coveredByImport(f *lang.File, l int, S, file string, ix *symbols.Index, outside func(string) []string, a *acc) bool {
+func coveredByImport(f *lang.File, l int, S, file string, ix *symbols.Index, outside func(string, string) []string, a *acc) bool {
 	covered := false
 	hit := func(module string, line int) {
 		covered = true
@@ -281,7 +281,7 @@ func coveredByImport(f *lang.File, l int, S, file string, ix *symbols.Index, out
 		case symbols.Internal:
 			a.add(S, ix.Owner(target), match.Why{Kind: "import", File: file, Line: l, Other: target, Symbol: module})
 		case symbols.External:
-			for _, o := range outside(module) {
+			for _, o := range outside(file, module) {
 				a.add(S, o, match.Why{Kind: "package", File: file, Line: l, Other: module, OtherLine: line, Symbol: module})
 			}
 		}
