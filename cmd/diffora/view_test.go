@@ -158,3 +158,19 @@ func TestReadStackWalksTheBranchChain(t *testing.T) {
 		t.Errorf("a PR on its own has no stack, got %+v", s)
 	}
 }
+
+func TestViewRefusesEditWithStationsRev(t *testing.T) {
+	old := gitaccess.GHRun
+	gitaccess.GHRun = func(string, ...string) ([]byte, error) {
+		t.Fatal("gh was called")
+		return nil, nil
+	}
+	defer func() { gitaccess.GHRun = old }()
+	var out, errw bytes.Buffer
+	if code := run([]string{"view", "7", "-edit", "-stations-rev", "abc123"}, &out, &errw); code != 2 {
+		t.Errorf("exit %d, want 2", code)
+	}
+	if !strings.Contains(errw.String(), "-edit cannot be used with -stations-rev") {
+		t.Errorf("message: %q", errw.String())
+	}
+}

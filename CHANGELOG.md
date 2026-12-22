@@ -40,6 +40,10 @@ things.
 - Homebrew installs a prebuilt binary, so it no longer needs Go or a C compiler.
 - A code scan gives no station to a file that two stations list, or that `hide`
   matches. Before, the first station got it.
+- `view -edit` opens the browser only with `-open`; it always prints the address.
+- `view -edit -stations-rev` is refused with exit 2. Saved edits went to the file
+  on disk, but the page was rebuilt from the station file at that commit, so they
+  never showed.
 
 ### Fixed
 
