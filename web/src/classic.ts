@@ -4,7 +4,7 @@
 import { rowsDiff, splitRows, type Row } from "./filerows.ts";
 import { countFor, sideOf, type Store } from "./comments.ts";
 import { createCommenter } from "./linecomments.ts";
-import { baseName } from "./model.ts";
+import { baseName, untested } from "./model.ts";
 import type { Change, ConflictFile, ConflictHunk, Cover, Report } from "./types.ts";
 
 export interface Classic {
@@ -26,8 +26,6 @@ function btn(cls: string, text: string, on: () => void): HTMLButtonElement {
   b.addEventListener("click", on);
   return b;
 }
-
-const untested = (c: Cover): boolean => !(c.tests && c.tests.length) && !(c.via && c.via.length);
 
 type Zone = "owned" | "unowned" | "hidden";
 type Section = { change: Change; head: HTMLElement; body: HTMLElement; open: boolean; chevron: HTMLElement; hidden: HTMLElement };
