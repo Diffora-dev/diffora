@@ -122,12 +122,12 @@ export function openEditor(c: EditorCtx): void {
   };
 
   // The map as it is in the station file (lines the code has but the file lacks are not the author's to edit here).
-  type St = { id: string; name: string; group: string; outside: boolean; isNew?: boolean; globs?: string[] };
   const stations: St[] = r.stations.map((s) => ({ id: s.id, name: s.name, group: s.group ?? "", outside: s.outside }));
   const addForm = { name: "", id: "", idTouched: false, group: "", outside: true, globs: "" };
   const edges = r.edges.filter((e) => !e.gap && !e.count).map((e) => ({ from: e.from, to: e.to, label: e.label ?? "" }));
   const was = { names: new Map(stations.map((s) => [s.id, s.name])), groups: new Map(stations.map((s) => [s.id, s.group])), edges: new Map(edges.map((e) => [e.from + "\u0000" + e.to, e.label])) };
-  const moves: { path: string; to: string }[] = [];
+  const moves: Move[] = [];
+  let wasReview = reviewBody(draft);
 
   const root = h("div", "edm");
   const card = h("div", "edc");
@@ -173,7 +173,7 @@ export function openEditor(c: EditorCtx): void {
     if (tab === "description") (dsub === "summary" ? summaryForm : routeForm)(body);
     else (gsub === "stations" ? stationsForm : linesForm)(body);
     const foot = h("div", "edfoot");
-    const note = h("span", "ednote", error || (tab === "description" ? "Saves the AI Summary and the Route together, into the repo's .diffora/reviews file for this commit." : "Saves stations and lines together, into the repo's .diffora/stations.yaml; comments in it stay."));
+    const note = h("span", "ednote", error || "Saves both tabs: the description into the repo's .diffora/reviews file for this commit, the diagram into .diffora/stations.yaml, keeping its comments.");
     if (error) note.classList.add("bad");
     const save = button("btn primary", busy ? "Saving…" : "Save", () => void commit());
     save.disabled = busy;
@@ -418,30 +418,21 @@ export function openEditor(c: EditorCtx): void {
   }
 
   // ---- Saving
-  async function post(what: "review" | "stations", body: unknown): Promise<string | null> {
-    const res = await fetch(`/api/edit/${what}/${c.where.owner}/${c.where.repo}/${c.where.number}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  async function post(what: "review" | "stations", body: string): Promise<string | null> {
+    const res = await fetch(`/api/edit/${what}/${c.where.owner}/${c.where.repo}/${c.where.number}`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
     if (res.ok) return null;
     try { return ((await res.json()) as { error?: string }).error ?? "The server refused the edit."; } catch { return "The server refused the edit."; }
   }
 
-  function mapOps(): Record<string, unknown> {
-    const ops: Record<string, unknown[]> = { addStation: [], rename: [], regroup: [], addEdge: [], removeEdge: [], relabel: [], move: [] };
-    for (const s of stations) {
-      if (s.isNew) { ops.addStation!.push({ id: s.id, name: s.name.trim(), group: s.group.trim(), files: s.globs ?? [] }); continue; }
-      if (s.name.trim() && s.name !== was.names.get(s.id)) ops.rename!.push({ id: s.id, name: s.name });
-      if (s.group.trim() && s.group !== was.groups.get(s.id)) ops.regroup!.push({ id: s.id, group: s.group });
-    }
-    const now = new Map(edges.map((e) => [e.from + "\u0000" + e.to, e]));
-    for (const [k, label] of was.edges) {
-      const [from, to] = k.split("\u0000") as [string, string];
-      const e = now.get(k);
-      if (!e) ops.removeEdge!.push({ from, to });
-      else if (e.label !== label) ops.relabel!.push({ from, to, label: e.label });
-    }
-    for (const [k, e] of now) if (!was.edges.has(k)) ops.addEdge!.push({ from: e.from, to: e.to, label: e.label });
-    for (const m of moves) ops.move!.push(m);
-    for (const k of Object.keys(ops)) if (!ops[k]!.length) delete ops[k];
-    return ops;
+  function reviewBody(d: Draft): string {
+    const review = {
+      summary: d.summary.trim(),
+      keyChanges: d.keyChanges.map((k) => k.trim()).filter(Boolean),
+      risks: d.risks.filter((k) => k.title.trim() || k.text.trim()).map((k) => ({ ...k, title: k.title.trim(), text: k.text.trim(), source: k.source || "the author" })),
+      decisions: d.decisions.filter((k) => k.question.trim()).map((k) => ({ ...k, question: k.question.trim(), source: k.source || "the author" })),
+      recommendation: d.rec.on ? { verdict: d.rec.verdict, reason: d.rec.reason.trim(), source: "the author" } : undefined,
+    };
+    return JSON.stringify({ stories: d.stories.filter((s) => s.title.trim() && s.files.length), review });
   }
 
   async function commit(): Promise<void> {
@@ -450,19 +441,14 @@ export function openEditor(c: EditorCtx): void {
     draw();
     try {
       let failed: string | null = null;
-      if (tab === "description") {
-        const review = {
-          summary: draft.summary.trim(),
-          keyChanges: draft.keyChanges.map((k) => k.trim()).filter(Boolean),
-          risks: draft.risks.filter((k) => k.title.trim() || k.text.trim()).map((k) => ({ ...k, title: k.title.trim(), text: k.text.trim(), source: k.source || "the author" })),
-          decisions: draft.decisions.filter((k) => k.question.trim()).map((k) => ({ ...k, question: k.question.trim(), source: k.source || "the author" })),
-          recommendation: draft.rec.on ? { verdict: draft.rec.verdict, reason: draft.rec.reason.trim(), source: "the author" } : undefined,
-        };
-        failed = await post("review", { stories: draft.stories.filter((s) => s.title.trim() && s.files.length), review });
-      } else {
-        const ops = mapOps();
-        failed = Object.keys(ops).length ? await post("stations", { ops }) : "You have not changed anything on the map.";
-      }
+      const body = reviewBody(draft);
+      const ops = mapOps({ stations, was, edges, moves });
+      const reviewChanged = body !== wasReview;
+      const mapChanged = Object.keys(ops).length > 0;
+      if (reviewChanged) failed = await post("review", body);
+      if (reviewChanged && !failed) wasReview = body;
+      if (!failed && mapChanged) failed = await post("stations", JSON.stringify({ ops }));
+      if (!reviewChanged && !mapChanged) failed = "You have not changed anything.";
       busy = false;
       if (failed) { error = failed; draw(); return; }
       root.remove();
@@ -476,6 +462,31 @@ export function openEditor(c: EditorCtx): void {
   }
 
   draw();
+}
+
+type St = { id: string; name: string; group: string; outside: boolean; isNew?: boolean; globs?: string[] };
+type Move = { path: string; to: string };
+type Line = { from: string; to: string; label: string };
+type Was = { names: Map<string, string>; groups: Map<string, string>; edges: Map<string, string> };
+
+export function mapOps(m: { stations: St[]; was: Was; edges: Line[]; moves: Move[] }): Record<string, unknown[]> {
+  const ops: Record<string, unknown[]> = { addStation: [], rename: [], regroup: [], addEdge: [], removeEdge: [], relabel: [], move: [] };
+  for (const s of m.stations) {
+    if (s.isNew) { ops.addStation!.push({ id: s.id, name: s.name.trim(), group: s.group.trim(), files: s.globs ?? [] }); continue; }
+    if (s.name.trim() && s.name !== m.was.names.get(s.id)) ops.rename!.push({ id: s.id, name: s.name });
+    if (s.group.trim() !== (m.was.groups.get(s.id) ?? "")) ops.regroup!.push({ id: s.id, group: s.group.trim() });
+  }
+  const now = new Map(m.edges.map((e) => [e.from + "\u0000" + e.to, e]));
+  for (const [k, label] of m.was.edges) {
+    const [from, to] = k.split("\u0000") as [string, string];
+    const e = now.get(k);
+    if (!e) ops.removeEdge!.push({ from, to });
+    else if (e.label !== label) ops.relabel!.push({ from, to, label: e.label });
+  }
+  for (const [k, e] of now) if (!m.was.edges.has(k)) ops.addEdge!.push({ from: e.from, to: e.to, label: e.label });
+  for (const mv of m.moves) ops.move!.push(mv);
+  for (const k of Object.keys(ops)) if (!ops[k]!.length) delete ops[k];
+  return ops;
 }
 
 /** An id from a name: "Billing & Invoices" becomes "billing-invoices". */

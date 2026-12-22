@@ -175,6 +175,27 @@ func TestBlockStationsAreRenamedAndRegrouped(t *testing.T) {
 	}
 }
 
+func TestRegroupToNothingDropsTheGroupKey(t *testing.T) {
+	out := apply(t, Ops{Regroup: []Regroup{{"checkout", ""}, {"stripe", ""}}})
+	for _, want := range []string{
+		`{id: checkout, name: Checkout,     files: ["src/checkout/**", "src/pay.py"]}`,
+		`{id: stripe,   name: Stripe}   # no files: outside the repo`,
+		"  # Shop\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	out = applyTo(t, blockSample, blockFiles, Ops{Regroup: []Regroup{{"checkout", ""}, {"payments", ""}}})
+	want := "  - id: checkout\n    name: Checkout   # what the map shows\n    files: [src/checkout/**, src/pay.py]\n  - id: payments\n    name: \"Payments, Inc\"\n    files: [\"src/payments/**\"]\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("missing %q in:\n%s", want, out)
+	}
+	if strings.Contains(out, `group: ""`) {
+		t.Errorf("an empty group was written:\n%s", out)
+	}
+}
+
 func TestBlockStationsTakeMovesClaimsAndLines(t *testing.T) {
 	out := applyTo(t, blockSample, blockFiles, Ops{
 		Move:    []Move{{Path: "src/pay.py", To: "payments"}},
