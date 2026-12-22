@@ -87,3 +87,13 @@ _Avoid_: land, ship, close
 **Conflict**:
 A file that the pull request and its base branch both changed in ways git cannot merge on its own.
 _Avoid_: clash, merge issue
+
+### Access
+
+**Visitor**:
+Anyone on a PR page, signed in or not. A visitor can read the map but cannot change the draft; starting a scan needs sign-in.
+_Avoid_: guest, anonymous user, viewer
+
+**Editor**:
+A signed-in author, maintainer or admin of the pull request's repository. Only an editor can change the draft.
+_Avoid_: owner, admin, collaborator
