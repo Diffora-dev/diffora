@@ -1,6 +1,9 @@
 package scan
 
 import (
+	"path"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -31,11 +34,51 @@ var nodeBuiltins = map[string]bool{
 	"string_decoder": true, "http2": true, "cluster": true, "vm": true, "v8": true, "tty": true,
 }
 
-// packageRoot returns "@scope/name" or "name" for an import specifier, and ""
-// for node built-ins.
-func packageRoot(spec string) string {
+type importedPackage struct {
+	root  string
+	sep   string
+	guess string
+}
+
+var (
+	codeHosts    = []string{"github.com/", "gitlab.com/", "bitbucket.org/"}
+	majorVersion = regexp.MustCompile(`^v[0-9]+$`)
+)
+
+func packageOf(from, spec string) (importedPackage, bool) {
+	switch path.Ext(from) {
+	case ".go":
+		d := importedPackage{sep: "/"}
+		parts := strings.Split(spec, "/")
+		if !strings.Contains(parts[0], ".") {
+			return d, true
+		}
+		// shortcut: vanity paths and nested GitLab groups are cut by length, read go.mod requires if that matters.
+		n := min(len(parts), 3)
+		if n == 3 && majorVersion.MatchString(parts[2]) {
+			n = 2
+		}
+		d.root, d.guess = strings.Join(parts[:n], "/"), spec
+		for _, h := range codeHosts {
+			d.guess = strings.TrimPrefix(d.guess, h)
+		}
+		return d, true
+	case ".py":
+		root, _, _ := strings.Cut(spec, ".")
+		return importedPackage{root: root, sep: ".", guess: root}, true
+	case ".java":
+		parts := strings.Split(spec, ".")
+		if parts[0] == "java" || parts[0] == "javax" {
+			return importedPackage{sep: "."}, true
+		}
+		pkg := parts
+		if i := slices.IndexFunc(parts, isClassName); i >= 0 {
+			pkg = parts[:i]
+		}
+		return importedPackage{root: strings.Join(parts[:min(len(parts), 2)], "."), sep: ".", guess: strings.Join(pkg, ".")}, true
+	}
 	if strings.HasPrefix(spec, "node:") {
-		return ""
+		return importedPackage{}, false
 	}
 	parts := strings.Split(spec, "/")
 	root := parts[0]
@@ -43,9 +86,15 @@ func packageRoot(spec string) string {
 		root += "/" + parts[1]
 	}
 	if nodeBuiltins[root] {
-		return ""
+		return importedPackage{}, false
 	}
-	return root
+	return importedPackage{root: root, sep: "/", guess: root}, true
+}
+
+func isClassName(part string) bool { return part != "" && part[0] >= 'A' && part[0] <= 'Z' }
+
+func (d importedPackage) claims(entry, spec string) bool {
+	return spec == entry || strings.HasPrefix(spec, entry+d.sep)
 }
 
 // matchOutside works out which imports of outside packages belong to which
@@ -72,13 +121,14 @@ func matchOutside(sts []stations.Station, imports []symbols.Use) ([]OutsideUse, 
 
 	for _, u := range imports {
 		for _, site := range u.Sites {
-			root := packageRoot(site.Callee)
-			if root == "" {
+			d, ok := packageOf(site.File, site.Callee)
+			if !ok {
 				continue
 			}
+			root := d.root
 			hit := false
 			for _, o := range outside {
-				guessed, ok := matches(o, site.Callee, root)
+				guessed, ok := matches(o, site.Callee, d)
 				if !ok {
 					continue
 				}
@@ -94,13 +144,16 @@ func matchOutside(sts []stations.Station, imports []symbols.Use) ([]OutsideUse, 
 			}
 			if !hit {
 				for _, l := range libs {
-					if site.Callee == l || strings.HasPrefix(site.Callee, l+"/") {
+					if d.claims(l, site.Callee) {
 						hit = true
 					}
 				}
 			}
 			if hit {
 				claimed[root] = true
+				continue
+			}
+			if root == "" {
 				continue
 			}
 			c := unclaimed[root]
@@ -133,16 +186,16 @@ func matchOutside(sts []stations.Station, imports []symbols.Use) ([]OutsideUse, 
 	return out, left
 }
 
-func matches(o stations.Station, spec, root string) (guessed, ok bool) {
+func matches(o stations.Station, spec string, d importedPackage) (guessed, ok bool) {
 	if len(o.Packages) > 0 {
 		for _, p := range o.Packages {
-			if spec == p || strings.HasPrefix(spec, p+"/") {
+			if d.claims(p, spec) {
 				return false, true
 			}
 		}
 		return false, false
 	}
-	words := strings.FieldsFunc(strings.ToLower(root), func(r rune) bool {
+	words := strings.FieldsFunc(strings.ToLower(d.guess), func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
 	})
 	joined := "-" + strings.Join(words, "-") + "-"
@@ -151,9 +204,9 @@ func matches(o stations.Station, spec, root string) (guessed, ok bool) {
 
 // OutsideFor returns the ids of the outside stations a module specifier
 // belongs to, by the same rules matchOutside uses.
-func OutsideFor(sts []stations.Station, spec string) []string {
-	root := packageRoot(spec)
-	if root == "" {
+func OutsideFor(sts []stations.Station, from, spec string) []string {
+	d, ok := packageOf(from, spec)
+	if !ok {
 		return nil
 	}
 	var ids []string
@@ -161,7 +214,7 @@ func OutsideFor(sts []stations.Station, spec string) []string {
 		if !o.Outside {
 			continue
 		}
-		if _, ok := matches(o, spec, root); ok {
+		if _, ok := matches(o, spec, d); ok {
 			ids = append(ids, o.ID)
 		}
 	}
