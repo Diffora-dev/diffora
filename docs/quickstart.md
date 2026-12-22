@@ -1,6 +1,15 @@
 # Quickstart
 
-This takes about five minutes. You need `git`.
+## Try it with no install
+
+Take any pull request on a public GitHub repository and replace `github.com` with `www.diffora.dev` in its URL:
+
+```
+https://github.com/Diffora-dev/diffora/pull/60
+https://www.diffora.dev/Diffora-dev/diffora/pull/60
+```
+
+[Open the demo](https://www.diffora.dev/Diffora-dev/diffora/pull/60) to see Diffora review one of its own pull requests. This works for public repositories only. To map your own code, install Diffora below. You need `git`.
 
 ## 1. Install
 
@@ -10,14 +19,13 @@ With [Homebrew](https://brew.sh), on macOS or Linux:
 brew install Diffora-dev/tap/diffora
 ```
 
-Without Homebrew, download the binary for your platform (`darwin-arm64`, `darwin-amd64`, `linux-arm64` or `linux-amd64`) from the [latest release](https://github.com/Diffora-dev/diffora/releases/latest) into a folder on your `PATH`:
+Without Homebrew, build from source. You need Go 1.22 or later and a C compiler:
 
 ```sh
-mkdir -p ~/.local/bin
-curl -fsSL https://github.com/Diffora-dev/diffora/releases/latest/download/diffora-linux-amd64.tar.gz | tar -xz -C ~/.local/bin diffora
+go install github.com/Diffora-dev/diffora/cmd/diffora@latest
 ```
 
-The macOS binaries need macOS 13 or later, and the Linux binaries are statically linked. To build from source instead, see [Installation notes](#installation-notes).
+No C compiler? See [Installation notes](#installation-notes) for a build without one.
 
 ## 2. Draft the station file
 
@@ -27,9 +35,9 @@ From a repository you want to map:
 diffora init -C /path/to/repo
 ```
 
-This asks an LLM to write `.diffora/stations.yaml`. It uses the Anthropic API if `ANTHROPIC_API_KEY` is set, and otherwise your existing Claude Code login (the `claude` command). Either way, you need one of the two. See [Drafting with `init`](/docs/cli-reference#diffora-init).
+This asks an LLM for a first draft of `.diffora/stations.yaml`. It uses the Anthropic API if `ANTHROPIC_API_KEY` is set, and otherwise your existing Claude Code login (the `claude` command). Either way, you need one of the two. See [Drafting with `init`](/docs/cli-reference#diffora-init).
 
-`init` checks its own draft and asks the model to fix problems up to two times. The exit code tells you how it went: `0` is a clean draft, `1` means errors remain in the file it wrote, `2` means it could not run.
+Treat the draft as a starting point to correct, not a finished file. `init` checks it and asks the model to fix problems up to two times. The exit code tells you how it went: `0` means it wrote `.diffora/stations.yaml` with no errors, `1` means errors remain, so it saved the draft as `.diffora/stations.draft.yaml` and did not write `stations.yaml`, and `2` means it could not run.
 
 ## 3. Check it
 
@@ -61,7 +69,7 @@ Start with the review panel: a summary of the PR, its key changes and risks, and
 
 ## Installation notes
 
-- To build from source you need Go 1.22 or later and a C compiler. Run `go install github.com/Diffora-dev/diffora/cmd/diffora@latest`, or `go build -o diffora ./cmd/diffora` in a clone.
+- To build from a clone instead of `go install`, run `go build -o diffora ./cmd/diffora`.
 - Call tracing uses tree-sitter, which needs cgo. For a source build, install the Xcode command line tools on macOS, or `build-essential` on Debian and Ubuntu.
 - To build without a C compiler, use `go build -tags notreesitter ./cmd/diffora`. Every command works except `scan`.
 - `view` and `serve` need `gh` to be signed in, because they ask GitHub whether the pull request exists and is public.
