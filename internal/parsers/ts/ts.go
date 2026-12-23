@@ -15,6 +15,7 @@ import (
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
 
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
+	"github.com/Diffora-dev/diffora/internal/parsers/treeutil"
 )
 
 // Parser implements lang.Parser for .ts and .tsx files.
@@ -113,44 +114,16 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 			}
 		}
 	})
-	fi.Refs = readRefs(root, src, fi.Imports)
+	fi.Refs = treeutil.Refs(root, src, fi.Imports, refNodes)
 	return fi, nil
 }
 
-// readRefs finds every mention of an imported name outside import statements
-// and `export ... from` re-exports.
-func readRefs(root *sitter.Node, src []byte, imports []lang.Import) []lang.Ref {
-	locals := map[string]bool{}
-	for _, im := range imports {
-		for _, s := range im.Specs {
-			locals[s.Local] = true
-		}
-	}
-	if len(locals) == 0 {
-		return nil
-	}
-	var out []lang.Ref
-	var visit func(n *sitter.Node)
-	visit = func(n *sitter.Node) {
-		switch n.Type() {
-		case "import_statement":
-			return
-		case "export_statement":
-			if n.ChildByFieldName("source") != nil {
-				return
-			}
-		case "identifier", "type_identifier", "shorthand_property_identifier":
-			if name := n.Content(src); locals[name] {
-				out = append(out, lang.Ref{Name: name, Line: int(n.StartPoint().Row) + 1, In: enclosingDef(n, src)})
-			}
-			return
-		}
-		for i := 0; i < int(n.ChildCount()); i++ {
-			visit(n.Child(i))
-		}
-	}
-	visit(root)
-	return out
+var refNodes = treeutil.RefNodes{
+	Skip: func(n *sitter.Node) bool {
+		return n.Type() == "import_statement" || (n.Type() == "export_statement" && n.ChildByFieldName("source") != nil)
+	},
+	Names: map[string]bool{"identifier": true, "type_identifier": true, "shorthand_property_identifier": true},
+	In:    enclosingDef,
 }
 
 // topLevel reports whether a variable declarator sits directly in a

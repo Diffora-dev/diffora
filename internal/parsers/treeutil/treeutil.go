@@ -61,6 +61,44 @@ func Line(n *sitter.Node) int { return int(n.StartPoint().Row) + 1 }
 // EndLine is the 1-based line n ends on.
 func EndLine(n *sitter.Node) int { return int(n.EndPoint().Row) + 1 }
 
+type RefNodes struct {
+	Skip     func(*sitter.Node) bool
+	Names    map[string]bool
+	NameOnly func(*sitter.Node) bool
+	Also     func(*sitter.Node) bool // names that count even when not imported
+	In       func(*sitter.Node, []byte) string
+}
+
+func Refs(root *sitter.Node, src []byte, imports []lang.Import, r RefNodes) []lang.Ref {
+	locals := map[string]bool{}
+	for _, im := range imports {
+		for _, s := range im.Specs {
+			locals[s.Local] = true
+		}
+	}
+	if len(locals) == 0 {
+		return nil
+	}
+	var out []lang.Ref
+	var visit func(n *sitter.Node)
+	visit = func(n *sitter.Node) {
+		if r.Skip(n) {
+			return
+		}
+		if r.Names[n.Type()] {
+			if name := n.Content(src); (locals[name] || (r.Also != nil && r.Also(n))) && (r.NameOnly == nil || !r.NameOnly(n)) {
+				out = append(out, lang.Ref{Name: name, Line: Line(n), In: r.In(n, src)})
+			}
+			return
+		}
+		for i := 0; i < int(n.ChildCount()); i++ {
+			visit(n.Child(i))
+		}
+	}
+	visit(root)
+	return out
+}
+
 // ErrorSpots lists the outermost ERROR nodes: line:col plus a short snippet.
 func ErrorSpots(root *sitter.Node, src []byte) []string {
 	var out []string

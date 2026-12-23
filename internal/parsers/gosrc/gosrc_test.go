@@ -160,6 +160,7 @@ func TestRefsExact(t *testing.T) {
 		{Name: "store", Line: 14}, {Name: "store", Line: 16},
 		{Name: "fmt", Line: 20, In: "Server.Handle"}, {Name: "util", Line: 20, In: "Server.Handle"},
 		{Name: "store", Line: 21, In: "Server.Handle"},
+		{Name: "s", Line: 22, In: "Server.Handle"},
 		{Name: "store", Line: 25, In: "Top"}, {Name: "yaml", Line: 25, In: "Top"},
 	}
 	if got := parse(t).Refs; !reflect.DeepEqual(got, want) {
