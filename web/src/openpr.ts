@@ -2,18 +2,11 @@
 // server to build it, show a loading screen over the current page while it does,
 // and go there when it is ready. If it cannot be built, say why and stay put.
 
-const STATUS = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/;
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
+import { h as el, prWhere } from "./dom.ts";
 
 /** Builds the PR at `path` ("/owner/repo/pull/N") and navigates to it when ready. */
 export async function openPR(path: string, label: string): Promise<void> {
-  const m = STATUS.exec(path);
+  const m = prWhere(path);
   if (!m) { location.assign(path); return; }
   const shade = el("div", "openpr");
   shade.setAttribute("role", "status");
@@ -36,7 +29,7 @@ export async function openPR(path: string, label: string): Promise<void> {
   try {
     // The first request starts the build (or serves the page when it already exists).
     await fetch(path, { cache: "no-store" });
-    const status = `/api/status/${m[1]}/${m[2]}/${m[3]}`;
+    const status = `/api/status/${m.owner}/${m.repo}/${m.number}`;
     while (!stopped) {
       const s = (await (await fetch(status, { cache: "no-store" })).json()) as { state: string; step?: string; message?: string };
       if (s.state === "done") { location.assign(path); return; }

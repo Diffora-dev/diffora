@@ -6,6 +6,7 @@ import { createMinimap, type MiniSource } from "./minimap.ts";
 import { openEditor } from "./editor.ts";
 import { openAssign, showSavedNote } from "./assign.ts";
 import { capabilities } from "./caps.ts";
+import { h, prWhere } from "./dom.ts";
 import { mergeView, openMergeDialog, readMergeState } from "./merge.ts";
 import { createChat } from "./chat.ts";
 import { reloadAfterSave, setReloader, setViewStateProvider, takeView } from "./viewstate.ts";
@@ -15,13 +16,6 @@ import type { EdgeData, Report } from "./types.ts";
 import { createZones, readingOrder, zoneStations, type AssignTarget, type MapView } from "./zones.ts";
 
 const app = document.getElementById("app") as HTMLElement;
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
 
 function embedded(): string | null {
   const text = document.getElementById("diffora-data")?.textContent?.trim();
@@ -93,9 +87,9 @@ async function show(full: Report): Promise<void> {
   // What the server behind the page can do (nothing, for a saved page). Asked before anything is drawn.
   const caps = await capabilities();
   // Which pull request this is, from the address a server gave the page ("/owner/repo/pull/123"). A saved page has none.
-  const where = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
+  const where = prWhere();
   // The PR's GitHub comments, when the server behind the page can read and write them.
-  const comments = where && caps.comments ? createStore({ owner: where[1]!, repo: where[2]!, number: where[3]! }) : null;
+  const comments = where && caps.comments ? createStore(where) : null;
   // The map starts on what changed and what is one call away; "Full architecture" shows every station.
   const focused = focusReport(full);
   let scope: "changed" | "full" = focused ? "changed" : "full";
@@ -264,9 +258,8 @@ async function show(full: Report): Promise<void> {
   classic.el.hidden = true;
   stage.append(mapEl, classic.el);
   // The PR chat: only when the server behind the page has an LLM to answer with.
-  const chatAt = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
-  if (chatAt && caps.extra.ask) {
-    const chat = createChat({ report: full, where: { owner: chatAt[1]!, repo: chatAt[2]!, number: chatAt[3]! } });
+  if (where && caps.extra.ask) {
+    const chat = createChat({ report: full, where });
     stage.append(chat.fab, chat.panel);
   }
   function setTab(id: "map" | "classic"): void {
@@ -438,14 +431,14 @@ async function show(full: Report): Promise<void> {
       changedIds: focused ? new Set(focused.stations.map((s) => s.id)) : undefined,
       // open on the form that matches what is on screen: the tab the panel shows, and the scope the map shows
       start: { tab: "description", sub: ptab === "route" ? "route" : "summary", scope: scope },
-      where: { owner: where![1]!, repo: where![2]!, number: where![3]! },
+      where: where!,
       onSaved: reloadAfterSave,
     });
   }
   /** Give unowned files an owner: only when a server that can save the station file is behind the page. */
   function assign(paths: string[], target: AssignTarget | null = null): void {
     if (!assignable || !paths.length) return;
-    openAssign({ paths, target, stations: full.stations, where: { owner: where![1]!, repo: where![2]!, number: where![3]! }, colorOf });
+    openAssign({ paths, target, stations: full.stations, where: where!, colorOf });
   }
   /** The PR-level comments panel: Back returns to whatever was on screen. */
   function openComments(): void {
@@ -472,7 +465,7 @@ async function show(full: Report): Promise<void> {
     void comments.refresh();
   }
   if (where && caps.extra.merge) {
-    const at = { owner: where[1]!, repo: where[2]!, number: where[3]! };
+    const at = where;
     const shown = full.pr?.sha ?? "";
     let stale = false;
     const mb = h("button", "sbtn primary", "Merge");
@@ -671,7 +664,7 @@ async function show(full: Report): Promise<void> {
   await renderMap();
   const v = view as MapView | null;
   if (back?.cam && v) v.setCamera(back.cam);
-  showSavedNote(where ? { owner: where[1]!, repo: where[2]!, number: where[3]! } : null);
+  showSavedNote(where);
 }
 
 const DATA = /<script id="diffora-data" type="application\/json">([\s\S]*?)<\/script>/;

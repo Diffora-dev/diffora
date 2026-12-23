@@ -110,8 +110,11 @@ export function neighbours(graph: FileEdge[] | undefined, path: string): { calle
 }
 
 /** A short label per file: the file name, or the last two folders' worth when two share a name. */
+export function base(p: string): string {
+  return p.slice(p.lastIndexOf("/") + 1);
+}
+
 export function labels(paths: string[]): string[] {
-  const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
   return paths.map((p) => {
     if (paths.filter((q) => base(q) === base(p)).length < 2) return base(p);
     return p.split("/").slice(-2).join("/");

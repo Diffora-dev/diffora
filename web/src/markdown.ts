@@ -127,12 +127,12 @@ function blocks(lines: string[], refs: Refs): string {
     const li = bullet.exec(line);
     if (li) {
       const ordered = /\d/.test(li[2]![0]!);
-      const base = li[1]!.length;
+      const indent = li[1]!.length;
       const items: string[][] = [];
       for (; i < lines.length; i++) {
         const l = lines[i]!;
         const m = bullet.exec(l);
-        if (m && m[1]!.length <= base + 1 && /\d/.test(m[2]![0]!) === ordered) { items.push([m[3]!]); continue; }
+        if (m && m[1]!.length <= indent + 1 && /\d/.test(m[2]![0]!) === ordered) { items.push([m[3]!]); continue; }
         if (blank(l)) { if (!blank(lines[i + 1]) && /^\s{2,}\S/.test(lines[i + 1] ?? "")) { items[items.length - 1]?.push(""); continue; } break; }
         if (/^\s{2,}\S/.test(l) || (!m && items.length && !BLOCK_HTML.test(l) && !/^ {0,3}(#|>|```)/.test(l))) { items[items.length - 1]!.push(l.replace(/^\s{1,4}/, "")); continue; }
         break;

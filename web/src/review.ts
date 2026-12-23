@@ -2,21 +2,10 @@
 // composer (18), the inline thread and composer used in the diff (17), the verdict modal
 // (23, 24) and the toast that follows a submitted review. All text is set with textContent.
 
+import { button, h } from "./dom.ts";
 import { render } from "./markdown.ts";
 import { avatarColor, initials, rangeText, timeAgo, type Pending, type Store, type Thread, type Verdict } from "./comments.ts";
 
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
-function btn(cls: string, text: string, on: () => void): HTMLButtonElement {
-  const b = h("button", cls, text);
-  b.type = "button";
-  b.addEventListener("click", on);
-  return b;
-}
 
 /** One comment: avatar, name, where it lives (GitHub or still a draft), when, and the text. */
 export function entry(c: { author: string; body: string; createdAt?: string; mine?: boolean; draft?: boolean; range?: string }): HTMLElement {
@@ -46,8 +35,8 @@ function composer(o: { placeholder: string; label: string; rows?: number; focus?
   const err = h("div", "cm-err");
   err.hidden = true;
   const row = h("div", "cm-comp-row");
-  const send = btn(`cbtn${o.alt?.primary ? "" : " primary"}`, o.label, () => void go(o.onSend));
-  const alt = o.alt ? btn("cbtn primary", o.alt.label, () => void go(o.alt!.onSend)) : null;
+  const send = button(`cbtn${o.alt?.primary ? "" : " primary"}`, o.label, () => void go(o.onSend));
+  const alt = o.alt ? button("cbtn primary", o.alt.label, () => void go(o.alt!.onSend)) : null;
   async function go(f: (text: string) => void | Promise<void>): Promise<void> {
     const t = ta.value.trim();
     if (!t) { ta.focus(); return; }
@@ -56,7 +45,7 @@ function composer(o: { placeholder: string; label: string; rows?: number; focus?
   }
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void go(o.alt?.primary ? o.alt.onSend : o.onSend); } if (e.key === "Escape" && o.onCancel) { e.stopPropagation(); o.onCancel(); } });
   row.append(h("span", "grow"));
-  if (o.onCancel) row.append(btn("cbtn", "Cancel", o.onCancel));
+  if (o.onCancel) row.append(button("cbtn", "Cancel", o.onCancel));
   row.append(send);
   if (alt) row.append(alt);
   el.append(ta, err, row);
@@ -78,7 +67,7 @@ export function openPRComments(host: HTMLElement, store: Store, onClose: () => v
   el.setAttribute("aria-label", "PR-level comments");
   const head = h("div", "prc-head");
   const count = h("span", "prc-count");
-  head.append(btn("cbtn", "← Back", close), h("h2", "prc-title", "PR-level comments"), h("span", "grow"), count);
+  head.append(button("cbtn", "← Back", close), h("h2", "prc-title", "PR-level comments"), h("span", "grow"), count);
   const list = h("div", "prc-list");
   const foot = h("div", "prc-foot");
   const comp = composer({
@@ -172,7 +161,7 @@ export function threadRow(t: Thread, store: Store, open?: boolean, onCancel?: ()
     });
     reply.replaceChildren(...(t.startLine && t.startLine < t.line ? [h("div", "cm-range", `Commenting on ${rangeText(t.startLine, t.line).toLowerCase()}`)] : []), c.el);
   };
-  const paintReply = (): void => { reply.replaceChildren(btn("cbtn link", t.comments.length || t.pending.length ? "Reply…" : "Comment…", show)); };
+  const paintReply = (): void => { reply.replaceChildren(button("cbtn link", t.comments.length || t.pending.length ? "Reply…" : "Comment…", show)); };
   if (open) show(); else paintReply();
   card.append(reply);
   row.append(card);
@@ -181,7 +170,7 @@ export function threadRow(t: Thread, store: Store, open?: boolean, onCancel?: ()
 
 function pendingEntry(p: Pending, store: Store): HTMLElement {
   const e = entry({ author: store.state.viewer || "you", body: p.body, mine: true, draft: true, range: p.startLine ? rangeText(p.startLine, p.line) : undefined });
-  e.querySelector(".cm-head")!.append(btn("cbtn link small", "Delete", () => store.removePending(p.id)));
+  e.querySelector(".cm-head")!.append(button("cbtn link small", "Delete", () => store.removePending(p.id)));
   return e;
 }
 
@@ -201,7 +190,7 @@ export function paintPendingBanner(el: HTMLElement, store: Store, onSubmit?: () 
     h("span", "pbanner-t", `${n} ${n === 1 ? "comment is" : "comments are"} waiting to sync to GitHub \u00b7 ${files === 1 ? "in 1 file" : `across ${files} files`}`),
     h("span", "grow"),
   );
-  if (onSubmit) el.append(btn("cbtn primary", "Submit review", onSubmit));
+  if (onSubmit) el.append(button("cbtn primary", "Submit review", onSubmit));
 }
 
 // ---- screens 23, 24: the verdict
@@ -255,8 +244,8 @@ export function openVerdict(store: Store, rows: VerdictRow[], start: Verdict = "
     ta.placeholder = "Say what you found…";
     const err = h("div", "cm-err");
     err.hidden = true;
-    const cancel = btn("cbtn lg", "Cancel", () => done(null));
-    const send = btn("cbtn lg success grow", "Submit review · syncs to GitHub", () => void go());
+    const cancel = button("cbtn lg", "Cancel", () => done(null));
+    const send = button("cbtn lg success grow", "Submit review · syncs to GitHub", () => void go());
     async function go(): Promise<void> {
       const body = ta.value.trim();
       if (choice !== "approve" && !body && !store.state.pending.length) {
