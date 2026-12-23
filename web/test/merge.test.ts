@@ -3,15 +3,14 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { dialogKey, mergeView, type MergeState } from "../src/merge.ts";
 
-test("Enter confirms the merge dialog and Escape cancels it", () => {
+test("Enter confirms the merge dialog; Escape is left to the dialog stack", () => {
   assert.equal(dialogKey("Enter", false), "confirm");
-  assert.equal(dialogKey("Escape", false), "cancel");
+  assert.equal(dialogKey("Escape", false), null);
   assert.equal(dialogKey("a", false), null);
 });
 
 test("Enter on a focused button runs that button, so Enter on Cancel cancels", () => {
   assert.equal(dialogKey("Enter", true), null);
-  assert.equal(dialogKey("Escape", true), "cancel");
 });
 
 const state = (extra: Partial<MergeState>): MergeState => ({ state: "open", methods: ["squash"], defaultMethod: "squash", head: "abc123", base: "main", messages: {}, ...extra });
