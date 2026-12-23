@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +33,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/prcheck/filegraph"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
+	"github.com/Diffora-dev/diffora/internal/server/stationedit"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 	"github.com/Diffora-dev/diffora/web/page"
@@ -311,20 +311,13 @@ func (s *server) view(w http.ResponseWriter, r *http.Request) {
 	s.writeHome(w, http.StatusOK, home.State{Mode: home.ModeOpening, URL: ref.GitHubURL(), Poll: fmt.Sprintf("/api/status/%s/%s/%d", ref.Owner, ref.Repo, ref.Number)})
 }
 
-var dataTag = regexp.MustCompile(`(?s)<script id="diffora-data" type="application/json">(.*?)</script>`)
-
 // pageReport reads the report back out of a finished page.
-func pageReport(page string) (match.Report, error) {
-	var rep match.Report
-	b, err := os.ReadFile(page)
+func pageReport(path string) (match.Report, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return rep, err
+		return match.Report{}, err
 	}
-	m := dataTag.FindSubmatch(b)
-	if m == nil {
-		return rep, errors.New("the page has no data")
-	}
-	return rep, json.Unmarshal(m[1], &rep)
+	return page.Read(b)
 }
 
 // localOnly answers only requests addressed to this server: Host must be the
@@ -477,7 +470,7 @@ func (s *server) edit(w http.ResponseWriter, r *http.Request) {
 	switch parts[0] {
 	case "review":
 		dry = false
-		msg, err = s.saveReview(ref, rep, bytes.NewReader(body))
+		msg, err = saveReviewIn(repoDir(s.cache, ref), ref.Number, rep, bytes.NewReader(body))
 	case "stations":
 		saved, err = editStationFile(repoDir(s.cache, ref), fmt.Sprintf("refs/diffora/pr/%d/head", ref.Number), stationfile.DefaultFile, bytes.NewReader(body), dry)
 		msg = saved.File
@@ -512,14 +505,6 @@ type editReply struct {
 	Undo bool `json:"undo,omitempty"`
 }
 
-// saveReview writes the author's summary, risks, decisions, recommendation and
-// route into the PR's review file, checked the same way an LLM reply is: a pin
-// or a file that does not exist in the change is dropped.
-func (s *server) saveReview(ref prurl.Ref, rep match.Report, body io.Reader) (string, error) {
-	return saveReviewIn(repoDir(s.cache, ref), ref.Number, rep, body)
-}
-
-// saveReviewIn is saveReview for the clone in dir.
 func saveReviewIn(dir string, number int, rep match.Report, body io.Reader) (string, error) {
 	var in struct {
 		Stories []match.Story `json:"stories"`
@@ -543,19 +528,14 @@ func saveReviewIn(dir string, number int, rep match.Report, body io.Reader) (str
 	if res.Review != nil {
 		res.Review.By = "the author"
 	}
-	out, err := repo.Git(dir, "rev-parse", fmt.Sprintf("refs/diffora/pr/%d/head", number))
+	sha, file, rel, err := tour.At(dir, fmt.Sprintf("refs/diffora/pr/%d/head", number))
 	if err != nil {
 		return "", errors.New("the repository is not available to save into")
 	}
-	sha := strings.TrimSpace(string(out))
-	if len(sha) > 12 {
-		sha = sha[:12]
-	}
-	file := tour.Path(dir, sha)
 	if err := tour.Save(file, sha, rep.Base, res); err != nil {
 		return "", err
 	}
-	return filepath.ToSlash(filepath.Join(tour.Dir, sha+".yaml")), nil
+	return rel, nil
 }
 
 // repoDir is where the clone of a repository is kept.
@@ -565,15 +545,7 @@ func repoDir(cache string, ref prurl.Ref) string {
 
 // okFilePath says whether a path from the page is a plain path inside the repo.
 func okFilePath(p string) bool {
-	if p == "" || len(p) > 1024 || strings.ContainsAny(p, "\x00\n\r") || strings.HasPrefix(p, "/") || strings.HasPrefix(p, "-") {
-		return false
-	}
-	for _, seg := range strings.Split(p, "/") {
-		if seg == ".." || seg == "" {
-			return false
-		}
-	}
-	return true
+	return len(p) <= 1024 && stationedit.InRepo(p)
 }
 
 // file gives the text of any file in a pull request's head commit, for the

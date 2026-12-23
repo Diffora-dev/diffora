@@ -8,6 +8,7 @@ package mdhtml
 import (
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -58,7 +59,7 @@ func Render(src string) (string, []Heading) {
 			if lvl == 2 || lvl == 3 {
 				heads = append(heads, Heading{lvl, id, stripInline(text)})
 			}
-			out.WriteString("<h" + itoa(lvl) + ` id="` + id + `">` + inline(text) + "</h" + itoa(lvl) + ">\n")
+			out.WriteString("<h" + strconv.Itoa(lvl) + ` id="` + id + `">` + inline(text) + "</h" + strconv.Itoa(lvl) + ">\n")
 			i++
 		case strings.HasPrefix(trim, "|") && i+1 < len(lines) && isSeparator(lines[i+1]):
 			head := cells(trim)
@@ -244,7 +245,7 @@ func inline(s string) string {
 	var spans []string
 	s = codeRe.ReplaceAllStringFunc(s, func(m string) string {
 		spans = append(spans, "<code>"+html.EscapeString(m[1:len(m)-1])+"</code>")
-		return "\x00" + itoa(len(spans)-1) + "\x00"
+		return "\x00" + strconv.Itoa(len(spans)-1) + "\x00"
 	})
 	s = html.EscapeString(s)
 	s = linkRe.ReplaceAllStringFunc(s, func(m string) string {
@@ -262,7 +263,7 @@ func inline(s string) string {
 	s = boldRe.ReplaceAllString(s, "<strong>$1</strong>")
 	s = emRe.ReplaceAllString(s, "$1<em>$2</em>")
 	for i, sp := range spans {
-		s = strings.Replace(s, "\x00"+itoa(i)+"\x00", sp, 1)
+		s = strings.Replace(s, "\x00"+strconv.Itoa(i)+"\x00", sp, 1)
 	}
 	return s
 }
@@ -291,16 +292,4 @@ func slug(text string) string {
 	s := strings.ToLower(stripInline(text))
 	s = nonSlug.ReplaceAllString(s, "-")
 	return strings.Trim(s, "-")
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
 }

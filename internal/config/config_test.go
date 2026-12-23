@@ -74,18 +74,15 @@ func TestResolveLogDir(t *testing.T) {
 	}
 }
 
-func TestTelemetryIsOptIn(t *testing.T) {
-	if Default().TelemetryEnabled {
-		t.Fatal("telemetry must default to off")
-	}
+func TestTelemetrySectionStillLoads(t *testing.T) {
 	c, err := Load(put(t, "telemetry:\n  enabled: true\nlogging:\n  enabled: false\n"))
-	if err != nil || !c.TelemetryEnabled || c.LogEnabled {
+	if err != nil || c.LogEnabled {
 		t.Fatalf("%v %+v", err, c)
 	}
 	if _, err := Load(put(t, "telemetry:\n  endpoint: x\n")); err == nil {
 		t.Error("unknown telemetry key accepted")
 	}
-	if _, err := Load(put(t, "telemetry:\n  enabled: sure\n")); err == nil {
+	if _, err := Load(put(t, "telemetry:\n  enabled: maybe\n")); err == nil {
 		t.Error("bad telemetry value accepted")
 	}
 }

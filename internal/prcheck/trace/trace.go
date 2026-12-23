@@ -6,7 +6,9 @@
 package trace
 
 import (
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
@@ -192,7 +194,7 @@ func Run(in Input) Output {
 			line := defs[name]
 			// callers: who uses this definition (or its class)
 			keys := []string{name}
-			if i := indexDot(name); i > 0 {
+			if i := strings.IndexByte(name, '.'); i > 0 {
 				keys = append(keys, name[:i])
 			}
 			cov := match.Cover{File: file, Def: name, Line: line, Start: extent[name][0], End: extent[name][1]}
@@ -200,13 +202,13 @@ func Run(in Input) Output {
 				cov.Tests = append(cov.Tests, tested[defKey{file, k}]...)
 			}
 			sort.Strings(cov.Tests)
-			cov.Tests = uniq(cov.Tests)
+			cov.Tests = slices.Compact(cov.Tests)
 			if len(cov.Tests) == 0 {
 				// A private helper is exercised by the tests of the function that calls it.
 				for _, via := range sameFileCallers(f, name) {
 					var ts []string
 					vk := []string{via}
-					if i := indexDot(via); i > 0 {
+					if i := strings.IndexByte(via, '.'); i > 0 {
 						vk = append(vk, via[:i])
 					}
 					for _, k := range vk {
@@ -218,7 +220,7 @@ func Run(in Input) Output {
 					}
 				}
 				sort.Strings(cov.Tests)
-				cov.Tests = uniq(cov.Tests)
+				cov.Tests = slices.Compact(cov.Tests)
 			}
 			out.Covers = append(out.Covers, cov)
 			for _, k := range keys {
@@ -339,30 +341,11 @@ func inDef(in, name string) bool {
 	return len(in) > len(name) && in[:len(name)] == name && in[len(name)] == '.'
 }
 
-func indexDot(s string) int {
-	for i := 0; i < len(s); i++ {
-		if s[i] == '.' {
-			return i
-		}
-	}
-	return -1
-}
-
-func uniq(s []string) []string {
-	out := s[:0]
-	for i, v := range s {
-		if i == 0 || v != s[i-1] {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
 // sameFileCallers lists the definitions in f that call the definition def in
 // the same file, found by name. One hop; recursion is ignored.
 func sameFileCallers(f *lang.File, def string) []string {
 	base := def
-	if i := lastDot(def); i >= 0 {
+	if i := strings.LastIndexByte(def, '.'); i >= 0 {
 		base = def[i+1:]
 	}
 	seen := map[string]bool{}
@@ -378,13 +361,4 @@ func sameFileCallers(f *lang.File, def string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func lastDot(s string) int {
-	for i := len(s) - 1; i >= 0; i-- {
-		if s[i] == '.' {
-			return i
-		}
-	}
-	return -1
 }

@@ -12,19 +12,20 @@ import (
 
 // GHRun runs the GitHub CLI in dir. A variable so tests can stand in for it.
 var GHRun = func(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("gh", args...)
-	cmd.Dir = dir
-	return ghOutput(cmd, args)
+	return gh(dir, nil, args)
 }
 
 // GHRunIn is GHRun with a request body on stdin. A variable so tests can stand in for it.
 var GHRunIn = func(stdin []byte, args ...string) ([]byte, error) {
-	cmd := exec.Command("gh", args...)
-	cmd.Stdin = bytes.NewReader(stdin)
-	return ghOutput(cmd, args)
+	return gh("", stdin, args)
 }
 
-func ghOutput(cmd *exec.Cmd, args []string) ([]byte, error) {
+func gh(dir string, stdin []byte, args []string) ([]byte, error) {
+	cmd := exec.Command("gh", args...)
+	cmd.Dir = dir
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
