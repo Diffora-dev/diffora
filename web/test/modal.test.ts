@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { onKey, openLayer } from "../src/modal.ts";
 
-type Fake = { name: string; isConnected: boolean; hidden?: boolean; focus(): void; closest(sel: string): unknown };
+type Fake = { name: string; isConnected: boolean; shown: boolean; focus(): void; closest(sel: string): unknown; getClientRects(): unknown[] };
 const doc = { activeElement: null as Fake | null };
 (globalThis as { document?: unknown }).document = doc;
 
 function el(name: string, inBox = false): Fake {
-  const e: Fake = { name, isConnected: true, focus: () => { doc.activeElement = e; }, closest: (sel) => (inBox && sel === ".cm-ta" ? e : null) };
+  const e: Fake = { name, isConnected: true, shown: true, getClientRects: () => (e.shown ? [{}] : []), focus: () => { doc.activeElement = e; }, closest: (sel) => (inBox && sel === ".cm-ta" ? e : null) };
   return e;
 }
 function root(kids: Fake[] = []): HTMLElement {
@@ -66,6 +66,18 @@ test("tab wraps inside the top dialog", () => {
   el("outside").focus();
   key("Tab");
   assert.equal(doc.activeElement, x);
+  a.close();
+});
+
+test("tab skips controls hidden by css", () => {
+  const [x, y, gone] = [el("x"), el("y"), el("gone")];
+  gone.shown = false;
+  const a = dialog({ kids: [gone, x, y], trap: true });
+  y.focus();
+  key("Tab");
+  assert.equal(doc.activeElement, x);
+  key("Tab", x, true);
+  assert.equal(doc.activeElement, y);
   a.close();
 });
 

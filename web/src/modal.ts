@@ -23,7 +23,7 @@ export function onKey(e: KeyboardEvent): void {
     e.preventDefault();
     top.close();
   } else if (e.key === "Tab" && top.trap) {
-    const els = Array.from(top.root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((x) => !x.closest("[hidden]"));
+    const els = Array.from(top.root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((x) => x.getClientRects().length > 0);
     const i = els.indexOf(document.activeElement as HTMLElement);
     if (!els.length) { e.preventDefault(); return; }
     if (e.shiftKey ? i <= 0 : i < 0 || i === els.length - 1) {
