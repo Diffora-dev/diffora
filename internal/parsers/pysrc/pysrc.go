@@ -92,7 +92,7 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 			})
 		}
 	})
-	fi.Refs = readRefs(root, src, fi.Imports)
+	fi.Refs = treeutil.Refs(root, src, fi.Imports, refNodes)
 	return fi, nil
 }
 
@@ -247,37 +247,13 @@ func rootName(f *sitter.Node, src []byte) string {
 	return ""
 }
 
-// readRefs finds every mention of an imported name outside import statements.
-// A name after a dot (`x.util`) and a keyword argument name (`f(util=1)`) are
-// not mentions of the import.
-func readRefs(root *sitter.Node, src []byte, imports []lang.Import) []lang.Ref {
-	locals := map[string]bool{}
-	for _, im := range imports {
-		for _, s := range im.Specs {
-			locals[s.Local] = true
-		}
-	}
-	if len(locals) == 0 {
-		return nil
-	}
-	var out []lang.Ref
-	var visit func(n *sitter.Node)
-	visit = func(n *sitter.Node) {
-		switch n.Type() {
-		case "import_statement", "import_from_statement":
-			return
-		case "identifier":
-			if name := n.Content(src); locals[name] && !isNameOnly(n) {
-				out = append(out, lang.Ref{Name: name, Line: treeutil.Line(n), In: enclosingDef(n, src)})
-			}
-			return
-		}
-		for i := 0; i < int(n.ChildCount()); i++ {
-			visit(n.Child(i))
-		}
-	}
-	visit(root)
-	return out
+var refNodes = treeutil.RefNodes{
+	Skip: func(n *sitter.Node) bool {
+		return n.Type() == "import_statement" || n.Type() == "import_from_statement"
+	},
+	Names:    map[string]bool{"identifier": true},
+	NameOnly: isNameOnly,
+	In:       enclosingDef,
 }
 
 // isNameOnly reports whether an identifier only names something (an attribute

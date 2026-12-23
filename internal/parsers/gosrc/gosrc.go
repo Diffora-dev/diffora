@@ -98,7 +98,7 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 			})
 		}
 	})
-	fi.Refs = readRefs(root, src, fi.Imports)
+	fi.Refs = treeutil.Refs(root, src, fi.Imports, refNodes)
 	return fi, nil
 }
 
@@ -228,35 +228,13 @@ func rootName(f *sitter.Node, src []byte) string {
 	return ""
 }
 
-// readRefs finds what may mention a package outside the import block: imported
-// names, selector operands and qualified types. The resolver filters them.
-func readRefs(root *sitter.Node, src []byte, imports []lang.Import) []lang.Ref {
-	locals := map[string]bool{}
-	for _, im := range imports {
-		for _, s := range im.Specs {
-			locals[s.Local] = true
-		}
-	}
-	if len(locals) == 0 {
-		return nil
-	}
-	var out []lang.Ref
-	var visit func(n *sitter.Node)
-	visit = func(n *sitter.Node) {
-		switch n.Type() {
-		case "import_declaration":
-			return
-		case "identifier", "package_identifier":
-			parent := n.Parent().Type()
-			if name := n.Content(src); locals[name] || parent == "selector_expression" || parent == "qualified_type" {
-				out = append(out, lang.Ref{Name: name, Line: treeutil.Line(n), In: enclosingDef(n, src)})
-			}
-			return
-		}
-		for i := 0; i < int(n.ChildCount()); i++ {
-			visit(n.Child(i))
-		}
-	}
-	visit(root)
-	return out
+var refNodes = treeutil.RefNodes{
+	Skip:  func(n *sitter.Node) bool { return n.Type() == "import_declaration" },
+	Names: map[string]bool{"identifier": true, "package_identifier": true},
+	// Selector operands and qualified types may name a package; the resolver filters them.
+	Also: func(n *sitter.Node) bool {
+		p := n.Parent().Type()
+		return p == "selector_expression" || p == "qualified_type"
+	},
+	In: enclosingDef,
 }
