@@ -180,7 +180,7 @@ func enclosingDef(n *sitter.Node, src []byte) string {
 }
 
 var callNodes = treeutil.CallNodes{
-	Calls:   map[string]bool{"method_invocation": true},
+	Calls:   map[string]string{"method_invocation": "object"},
 	Members: map[string][2]string{"field_access": {"object", "field"}, "scoped_identifier": {"scope", "name"}},
 	Names:   map[string]bool{"identifier": true, "type_identifier": true, "this": true, "super": true},
 	Wraps:   map[string]bool{"parenthesized_expression": true, "cast_expression": true},

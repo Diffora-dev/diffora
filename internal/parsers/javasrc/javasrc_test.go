@@ -134,7 +134,7 @@ func TestRefsExact(t *testing.T) {
 
 func TestCallsOnAResultAreSkipped(t *testing.T) {
 	src := `import com.foo.Foo;
-class A { void run() { Foo.make().bar(); Foo.make().a.bar(); ((Foo) x).bar(); } }
+class A { void run() { Foo.make().bar(); Foo.make().a.bar(); ((Foo) x).bar(); ((Foo) Foo.make()).bar(); } }
 `
 	f, err := New().Parse("A.java", []byte(src))
 	if err != nil || f.HasError {
@@ -144,7 +144,7 @@ class A { void run() { Foo.make().bar(); Foo.make().a.bar(); ((Foo) x).bar(); } 
 	for _, c := range f.Calls {
 		got = append(got, c.Callee+" root="+c.Root)
 	}
-	want := []string{"Foo.make root=Foo", "Foo.make root=Foo", "((Foo) x).bar root=x"}
+	want := []string{"Foo.make root=Foo", "Foo.make root=Foo", "((Foo) x).bar root=x", "((Foo) Foo.make()).bar root=Foo", "Foo.make root=Foo"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("calls:\n got %q\nwant %q", got, want)
 	}

@@ -215,7 +215,7 @@ func enclosingDef(n *sitter.Node, src []byte) string {
 }
 
 var callNodes = treeutil.CallNodes{
-	Calls:   map[string]bool{"call": true},
+	Calls:   map[string]string{"call": "function"},
 	Members: map[string][2]string{"attribute": {"object", "attribute"}},
 	Names:   map[string]bool{"identifier": true},
 }

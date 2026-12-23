@@ -61,34 +61,37 @@ func Line(n *sitter.Node) int { return int(n.StartPoint().Row) + 1 }
 // EndLine is the 1-based line n ends on.
 func EndLine(n *sitter.Node) int { return int(n.EndPoint().Row) + 1 }
 
-// CallNodes names the node types one language builds a callee from.
 type CallNodes struct {
-	Calls   map[string]bool      // call nodes
-	Members map[string][2]string // member access node → fields holding its object and its name
-	Names   map[string]bool      // nodes that are one plain name
-	Wraps   map[string]bool      // nodes looked through to the last expression inside
+	Calls      map[string]string
+	Members    map[string][2]string
+	Names      map[string]bool
+	Wraps      map[string]bool
+	WrapsChain bool
 }
 
-// Callee reads the callee f of a call: its last name and the first name of
-// its chain (`a.b.c` gives c and a). ok is false when f hangs off another
-// call's result, like `foo().a.bar`: that call is foo's business.
 func Callee(f *sitter.Node, src []byte, c CallNodes) (last, root string, ok bool) {
 	if c.Names[f.Type()] {
 		last = f.Content(src)
 	} else if m, isMember := c.Members[f.Type()]; isMember {
 		last = Field(f, m[1], src)
 	}
-	for n := f; n != nil; {
-		m, isMember := c.Members[n.Type()]
+	chain := true
+	for n, top := f, true; n != nil; top = false {
+		t := n.Type()
+		m, isMember := c.Members[t]
 		switch {
-		case c.Names[n.Type()]:
+		case c.Names[t]:
 			return last, n.Content(src), true
 		case isMember:
 			n = n.ChildByFieldName(m[0])
-		case c.Wraps[n.Type()]:
+		case c.Wraps[t]:
+			chain = chain && c.WrapsChain && !top
 			n = lastNamed(n)
-		case c.Calls[n.Type()]:
-			return "", "", false
+		case c.Calls[t] != "":
+			if chain {
+				return "", "", false
+			}
+			n = n.ChildByFieldName(c.Calls[t])
 		default:
 			return last, "", true
 		}

@@ -108,6 +108,7 @@ export async function load(id: string) {
   ;(await api.fetch(id)).json()
   s!.save()
   ;(s as any).drop()
+  ;(api.get(id))()
   await import("./lazy")
   helper()
 }
@@ -126,6 +127,8 @@ class K { m() { this.n() } n() {} }
 		{"api.fetch", "fetch", "api", "load"},
 		{"s!.save", "save", "s", "load"},
 		{"(s as any).drop", "drop", "", "load"},
+		{"(api.get(id))", "", "api", "load"},
+		{"api.get", "get", "api", "load"},
 		{"helper", "helper", "helper", "load"},
 		{"Store.create", "create", "Store", "helper"},
 		{"this.n", "n", "", "K.m"},

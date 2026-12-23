@@ -112,10 +112,11 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 }
 
 var callNodes = treeutil.CallNodes{
-	Calls:   map[string]bool{"call_expression": true},
-	Members: map[string][2]string{"member_expression": {"object", "property"}},
-	Names:   map[string]bool{"identifier": true},
-	Wraps:   map[string]bool{"await_expression": true, "parenthesized_expression": true, "non_null_expression": true},
+	Calls:      map[string]string{"call_expression": "function"},
+	Members:    map[string][2]string{"member_expression": {"object", "property"}},
+	Names:      map[string]bool{"identifier": true},
+	Wraps:      map[string]bool{"await_expression": true, "parenthesized_expression": true, "non_null_expression": true},
+	WrapsChain: true,
 }
 
 var refNodes = treeutil.RefNodes{
