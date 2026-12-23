@@ -21,6 +21,7 @@ test("markdown: links, images, bare URLs and reference links", () => {
   assert.equal(toHtml("[x][r]\n\n[r]: https://a.test"), '<p><a href="https://a.test">x</a></p>', "the definition itself is hidden");
   assert.equal(toHtml("[![b](https://a.test/b.svg)](https://a.test)"), '<p><a href="https://a.test"><img src="https://a.test/b.svg" alt="b"></a></p>', "a badge keeps its image");
   assert.equal(toHtml("`a\u00000\u0000`"), "<p><code>a0</code></p>", "a comment cannot fake a placeholder");
+  assert.equal(toHtml("[x]\n\n[x]: \u00000\u0000"), '<p><a href="0">x</a></p>', "nor through a reference link target");
 });
 
 test("markdown: link reference definitions are hidden, like the [vc]: line Vercel's bot starts with", () => {
@@ -99,11 +100,26 @@ test("render keeps GitHub images", () => {
   assert.equal(el.querySelectorAll("a").length, 0);
 });
 
+test("render opens links in a new tab without telling the target who sent the reader", () => {
+  const a = box("[x](https://a.test/)").querySelector("a")!;
+  assert.equal(a.getAttribute("target"), "_blank");
+  assert.equal(a.getAttribute("rel"), "noopener noreferrer nofollow");
+});
+
+test("render drops images that are not https", () => {
+  const el = box('<img src="data:text/html,x"> <img src="http://github.com/a.png">');
+  assert.equal(el.querySelectorAll("img, a").length, 0);
+});
+
 test("render turns other images into links", () => {
   const el = box([
     '![badge](https://img.shields.io/x.svg) <img src="https://github.com.evil.test/a.png"> ![](https://evilgithubusercontent.com/c.png)',
     "",
     '[![build](https://img.shields.io/b.svg)](https://ci.test/) <a href="https://ci.test/2"><img src="https://evil.test/d.png" alt="ci"></a>',
+    "",
+    '<img src="https://x.githubusercontent.com.evil.test/e.png" alt="e"> <img src="https://evilgithub.com/f.png" alt="f"> <img src="https://github.com@evil.test/g.png" alt="g">',
+    "",
+    '<a href="https://ci.test/3"><b><img src="https://evil.test/h.png" alt="h"></b></a>',
   ].join("\n"));
   assert.equal(el.querySelectorAll("img").length, 0);
   assert.equal(el.querySelectorAll("a a").length, 0);
@@ -113,5 +129,9 @@ test("render turns other images into links", () => {
     ["https://evilgithubusercontent.com/c.png", "https://evilgithubusercontent.com/c.png"],
     ["https://ci.test/", "build"],
     ["https://ci.test/2", "ci"],
+    ["https://x.githubusercontent.com.evil.test/e.png", "e"],
+    ["https://evilgithub.com/f.png", "f"],
+    ["https://github.com@evil.test/g.png", "g"],
+    ["https://ci.test/3", "h"],
   ]);
 });

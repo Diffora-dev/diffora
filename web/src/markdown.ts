@@ -19,10 +19,9 @@ const REF_DEF = /^ {0,3}\[([^\]]+)\]:\s*(\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\))
 type Refs = Map<string, string>;
 
 /** Inline markdown to HTML: code spans, HTML tags and links are lifted out first so their text is not formatted. */
-function inline(src: string, refs: Refs): string {
+function inline(s: string, refs: Refs): string {
   const hold: string[] = [];
   const keep = (html: string): string => `\u0000${hold.push(html) - 1}\u0000`;
-  let s = src.replace(/\u0000/g, "");
   // code spans
   s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_m, _t, code: string) => keep(`<code>${esc(code.replace(/^ (.*) $/s, "$1"))}</code>`));
   // inline HTML tags and comments, and <https://autolinks>
@@ -158,7 +157,7 @@ function blocks(lines: string[], refs: Refs): string {
 
 /** Markdown to an HTML string. Not safe to insert as it is: pass it through `render`. */
 export function toHtml(src: string): string {
-  const lines = src.replace(/\r\n?/g, "\n").split("\n");
+  const lines = src.replace(/\u0000/g, "").replace(/\r\n?/g, "\n").split("\n");
   const refs: Refs = new Map();
   let fenced = false;
   for (const l of lines) {
