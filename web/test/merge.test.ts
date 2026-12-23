@@ -14,7 +14,7 @@ test("Enter on a focused button runs that button, so Enter on Cancel cancels", (
   assert.equal(dialogKey("Escape", true), "cancel");
 });
 
-const state = (extra: Partial<MergeState>): MergeState => ({ state: "open", methods: ["squash"], defaultMethod: "squash", head: "abc123", base: "main", ...extra });
+const state = (extra: Partial<MergeState>): MergeState => ({ state: "open", methods: ["squash"], defaultMethod: "squash", head: "abc123", base: "main", messages: {}, ...extra });
 
 test("an open PR whose head is the commit the page shows can be merged", () => {
   assert.deepEqual(mergeView(state({}), "abc123"), { merged: false, button: "merge" });
