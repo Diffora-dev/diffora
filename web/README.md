@@ -37,7 +37,7 @@ Open `dist/demo-acme-sample.html` to see a map. Open `dist/template.html` to get
 
 ## Embedding a report
 
-`dist/template.html` is self-contained (CSS and JS inline). Replace the text `__DIFFORA_DATA__` inside `<script id="diffora-data" type="application/json">` with the report JSON, escaping every `</` as `<\/` so file paths cannot end the script tag. `build.mjs` does exactly this for the demo pages.
+`dist/template.html` is self-contained (CSS and JS inline). Replace the text `__DIFFORA_DATA__` inside `<script id="diffora-data" type="application/json">` with the report JSON, escaping every `<` as `\u003c` so no text in it (`</script>`, `<!--<script>`) can end or confuse the script tag. JSON reads `\u003c` back as `<`. `build.mjs` does exactly this for the demo pages (`src/embed.ts`), and Go's `json.Marshal` already writes `<` this way.
 
 ## Notes
 
