@@ -76,13 +76,17 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 		case "method_invocation":
 			name := treeutil.Field(n, "name", src)
 			obj := n.ChildByFieldName("object")
-			if name == "" || (obj != nil && obj.Type() == "method_invocation") {
-				return // a call on the result of another call is that call's business
+			if name == "" {
+				return
 			}
 			c := lang.Call{Name: name, Callee: name, Root: name, Line: treeutil.Line(n), EndLine: treeutil.EndLine(n), In: enclosingDef(n, src)}
 			if obj != nil {
+				_, root, ok := treeutil.Callee(obj, src, callNodes)
+				if !ok {
+					return
+				}
 				c.Callee = obj.Content(src) + "." + name
-				c.Root = rootName(obj, src)
+				c.Root = root
 			}
 			fi.Calls = append(fi.Calls, c)
 		case "object_creation_expression":
@@ -175,30 +179,11 @@ func enclosingDef(n *sitter.Node, src []byte) string {
 	return ""
 }
 
-// rootName returns the first name of a receiver: `a.b.c` gives a.
-func rootName(f *sitter.Node, src []byte) string {
-	for f != nil {
-		switch f.Type() {
-		case "identifier", "type_identifier":
-			return f.Content(src)
-		case "this", "super":
-			return f.Content(src)
-		case "field_access":
-			f = f.ChildByFieldName("object")
-		case "scoped_identifier", "scoped_type_identifier":
-			return firstSegment(f.Content(src))
-		case "method_invocation":
-			f = f.ChildByFieldName("object")
-		case "parenthesized_expression", "cast_expression":
-			if f.NamedChildCount() == 0 {
-				return ""
-			}
-			f = f.NamedChild(int(f.NamedChildCount()) - 1)
-		default:
-			return ""
-		}
-	}
-	return ""
+var callNodes = treeutil.CallNodes{
+	Calls:   map[string]string{"method_invocation": "object"},
+	Members: map[string][2]string{"field_access": {"object", "field"}, "scoped_identifier": {"scope", "name"}},
+	Names:   map[string]bool{"identifier": true, "type_identifier": true, "this": true, "super": true},
+	Wraps:   map[string]bool{"parenthesized_expression": true, "cast_expression": true},
 }
 
 // typeName is the plain name of a type in `new T<X>(...)`: generics are dropped.

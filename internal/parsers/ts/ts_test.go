@@ -97,3 +97,53 @@ func TestRefsSkipImportsAndReExports(t *testing.T) {
 		t.Fatalf("refs:\n got %+v\nwant %+v", f.Refs, want)
 	}
 }
+
+func TestCalls(t *testing.T) {
+	src := `import { api } from "./api"
+import Store from "./store"
+export async function load(id: string) {
+  const s = new Store(id)
+  api.get(id).then(r => r)
+  api.get(id).a.then()
+  ;(await api.fetch(id)).json()
+  s!.save()
+  ;(s as any).drop()
+  ;(api.get(id))()
+  await import("./lazy")
+  helper()
+}
+const helper = () => Store.create().x.y()
+class K { m() { this.n() } n() {} }
+`
+	type c struct{ Callee, Name, Root, In string }
+	var got []c
+	for _, x := range parse(t, "a.ts", src).Calls {
+		got = append(got, c{x.Callee, x.Name, x.Root, x.In})
+	}
+	want := []c{
+		{"Store", "Store", "Store", "load"},
+		{"api.get", "get", "api", "load"},
+		{"api.get", "get", "api", "load"},
+		{"api.fetch", "fetch", "api", "load"},
+		{"s!.save", "save", "s", "load"},
+		{"(s as any).drop", "drop", "", "load"},
+		{"(api.get(id))", "", "api", "load"},
+		{"api.get", "get", "api", "load"},
+		{"helper", "helper", "helper", "load"},
+		{"Store.create", "create", "Store", "helper"},
+		{"this.n", "n", "", "K.m"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestSyntaxErrorsAreReported(t *testing.T) {
+	f, err := ts.New().Parse("bad.ts", []byte("const a = 1\nfunction broken( {\n  return 2\n}\n"))
+	if err != nil || !f.HasError {
+		t.Fatalf("expected the syntax error to be flagged, got %+v %v", f, err)
+	}
+	if want := []string{"2:1  function broken( { return 2 }"}; !reflect.DeepEqual(f.ErrorSpots, want) {
+		t.Fatalf("error spots: got %q want %q", f.ErrorSpots, want)
+	}
+}

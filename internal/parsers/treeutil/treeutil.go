@@ -61,6 +61,51 @@ func Line(n *sitter.Node) int { return int(n.StartPoint().Row) + 1 }
 // EndLine is the 1-based line n ends on.
 func EndLine(n *sitter.Node) int { return int(n.EndPoint().Row) + 1 }
 
+type CallNodes struct {
+	Calls      map[string]string
+	Members    map[string][2]string
+	Names      map[string]bool
+	Wraps      map[string]bool
+	WrapsChain bool
+}
+
+func Callee(f *sitter.Node, src []byte, c CallNodes) (last, root string, ok bool) {
+	if c.Names[f.Type()] {
+		last = f.Content(src)
+	} else if m, isMember := c.Members[f.Type()]; isMember {
+		last = Field(f, m[1], src)
+	}
+	chain := true
+	for n, top := f, true; n != nil; top = false {
+		t := n.Type()
+		m, isMember := c.Members[t]
+		switch {
+		case c.Names[t]:
+			return last, n.Content(src), true
+		case isMember:
+			n = n.ChildByFieldName(m[0])
+		case c.Wraps[t]:
+			chain = chain && c.WrapsChain && !top
+			n = lastNamed(n)
+		case c.Calls[t] != "":
+			if chain {
+				return "", "", false
+			}
+			n = n.ChildByFieldName(c.Calls[t])
+		default:
+			return last, "", true
+		}
+	}
+	return last, "", true
+}
+
+func lastNamed(n *sitter.Node) *sitter.Node {
+	if n.NamedChildCount() == 0 {
+		return nil
+	}
+	return n.NamedChild(int(n.NamedChildCount()) - 1)
+}
+
 type RefNodes struct {
 	Skip     func(*sitter.Node) bool
 	Names    map[string]bool

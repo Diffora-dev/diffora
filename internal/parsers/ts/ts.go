@@ -6,8 +6,6 @@
 package ts
 
 import (
-	"context"
-	"fmt"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -31,25 +29,17 @@ func (Parser) Handles(path string) bool {
 
 // Parse reads one TypeScript or TSX file.
 func (Parser) Parse(rel string, src []byte) (lang.File, error) {
-	fi := lang.File{Path: rel}
-	p := sitter.NewParser()
-	defer p.Close()
+	grammar := typescript.GetLanguage()
 	if strings.HasSuffix(rel, ".tsx") {
-		p.SetLanguage(tsx.GetLanguage())
-	} else {
-		p.SetLanguage(typescript.GetLanguage())
+		grammar = tsx.GetLanguage()
 	}
-	tree, err := p.ParseCtx(context.Background(), nil, src)
+	fi, tree, err := treeutil.Parse(rel, src, grammar)
 	if err != nil {
 		return fi, err
 	}
 	defer tree.Close()
 	root := tree.RootNode()
-	fi.HasError = root.HasError()
-	if fi.HasError {
-		fi.ErrorSpots = errorSpots(root, src)
-	}
-	walk(root, func(n *sitter.Node) {
+	treeutil.Walk(root, func(n *sitter.Node) {
 		switch n.Type() {
 		case "import_statement":
 			fi.Imports = append(fi.Imports, readImport(n, src))
@@ -58,37 +48,37 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 			// `export default () => ...` and other unnamed default exports:
 			// give them a definition named "default" so importers can land on it.
 			if isDefaultExport(n) && n.ChildByFieldName("source") == nil && defaultName(n, src) == "" {
-				fi.Defs = append(fi.Defs, def("default", "function", n))
+				fi.Defs = append(fi.Defs, treeutil.Def("default", "function", n))
 			}
 		case "function_declaration", "generator_function_declaration":
-			if name := fieldText(n, "name", src); name != "" {
-				fi.Defs = append(fi.Defs, def(name, "function", n))
+			if name := treeutil.Field(n, "name", src); name != "" {
+				fi.Defs = append(fi.Defs, treeutil.Def(name, "function", n))
 			}
 		case "class_declaration":
-			if name := fieldText(n, "name", src); name != "" {
-				fi.Defs = append(fi.Defs, def(name, "class", n))
+			if name := treeutil.Field(n, "name", src); name != "" {
+				fi.Defs = append(fi.Defs, treeutil.Def(name, "class", n))
 			}
 		case "method_definition":
-			name := fieldText(n, "name", src)
+			name := treeutil.Field(n, "name", src)
 			if cls := enclosingClass(n, src); cls != "" && name != "" {
 				name = cls + "." + name
 			}
 			if name != "" {
-				fi.Defs = append(fi.Defs, def(name, "method", n))
+				fi.Defs = append(fi.Defs, treeutil.Def(name, "method", n))
 			}
 		case "variable_declarator":
 			v := n.ChildByFieldName("value")
 			if v != nil && (v.Type() == "arrow_function" || v.Type() == "function_expression" || v.Type() == "function") {
-				if name := fieldText(n, "name", src); name != "" {
-					fi.Defs = append(fi.Defs, def(name, "const-function", n))
+				if name := treeutil.Field(n, "name", src); name != "" {
+					fi.Defs = append(fi.Defs, treeutil.Def(name, "const-function", n))
 				}
 			} else if nm := n.ChildByFieldName("name"); nm != nil && nm.Type() == "identifier" && topLevel(n) {
 				// a constant or table object other files import and use
-				fi.Defs = append(fi.Defs, def(nm.Content(src), "const", n))
+				fi.Defs = append(fi.Defs, treeutil.Def(nm.Content(src), "const", n))
 			}
 		case "interface_declaration", "type_alias_declaration", "enum_declaration":
-			if name := fieldText(n, "name", src); name != "" {
-				fi.Defs = append(fi.Defs, def(name, "type", n))
+			if name := treeutil.Field(n, "name", src); name != "" {
+				fi.Defs = append(fi.Defs, treeutil.Def(name, "type", n))
 			}
 		case "call_expression", "new_expression":
 			if mod, ok := dynamicImport(n, src); ok {
@@ -101,12 +91,15 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 			}
 			// `foo(x).catch(...)` is two call nodes; the inner one is the call
 			// to foo, so the outer one (a call on foo's result) is skipped.
-			if f := n.ChildByFieldName(fnField); f != nil && !throughCall(f) {
-				callee := f.Content(src)
+			f := n.ChildByFieldName(fnField)
+			if f == nil {
+				break
+			}
+			if name, root, ok := treeutil.Callee(f, src, callNodes); ok {
 				fi.Calls = append(fi.Calls, lang.Call{
-					Callee:  callee,
-					Name:    lastName(f, src),
-					Root:    rootName(f, src),
+					Callee:  f.Content(src),
+					Name:    name,
+					Root:    root,
 					Line:    int(n.StartPoint().Row) + 1,
 					EndLine: int(n.EndPoint().Row) + 1,
 					In:      enclosingDef(n, src),
@@ -116,6 +109,14 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 	})
 	fi.Refs = treeutil.Refs(root, src, fi.Imports, refNodes)
 	return fi, nil
+}
+
+var callNodes = treeutil.CallNodes{
+	Calls:      map[string]string{"call_expression": "function"},
+	Members:    map[string][2]string{"member_expression": {"object", "property"}},
+	Names:      map[string]bool{"identifier": true},
+	Wraps:      map[string]bool{"await_expression": true, "parenthesized_expression": true, "non_null_expression": true},
+	WrapsChain: true,
 }
 
 var refNodes = treeutil.RefNodes{
@@ -143,40 +144,22 @@ func topLevel(n *sitter.Node) bool {
 	return g != nil && g.Type() == "program"
 }
 
-func def(name, kind string, n *sitter.Node) lang.Def {
-	return lang.Def{Name: name, Kind: kind, StartLine: int(n.StartPoint().Row) + 1, EndLine: int(n.EndPoint().Row) + 1}
-}
-
-func walk(n *sitter.Node, fn func(*sitter.Node)) {
-	fn(n)
-	for i := 0; i < int(n.ChildCount()); i++ {
-		walk(n.Child(i), fn)
-	}
-}
-
-func fieldText(n *sitter.Node, field string, src []byte) string {
-	if c := n.ChildByFieldName(field); c != nil {
-		return c.Content(src)
-	}
-	return ""
-}
-
 func unquote(s string) string { return strings.Trim(s, "\"'`") }
 
 func readImport(n *sitter.Node, src []byte) lang.Import {
-	im := lang.Import{Line: int(n.StartPoint().Row) + 1, EndLine: int(n.EndPoint().Row) + 1, Module: unquote(fieldText(n, "source", src))}
-	walk(n, func(c *sitter.Node) {
+	im := lang.Import{Line: int(n.StartPoint().Row) + 1, EndLine: int(n.EndPoint().Row) + 1, Module: unquote(treeutil.Field(n, "source", src))}
+	treeutil.Walk(n, func(c *sitter.Node) {
 		switch c.Type() {
 		case "import_specifier":
-			imp := fieldText(c, "name", src)
+			imp := treeutil.Field(c, "name", src)
 			loc := imp
-			if a := fieldText(c, "alias", src); a != "" {
+			if a := treeutil.Field(c, "alias", src); a != "" {
 				loc = a
 			}
 			im.Specs = append(im.Specs, lang.Spec{Imported: imp, Local: loc})
 		case "namespace_import", "import_require_clause":
 			if c.Type() == "import_require_clause" {
-				im.Module = unquote(fieldText(c, "source", src))
+				im.Module = unquote(treeutil.Field(c, "source", src))
 			}
 			for i := 0; i < int(c.NamedChildCount()); i++ {
 				if id := c.NamedChild(i); id.Type() == "identifier" {
@@ -221,15 +204,15 @@ func dynamicImport(n *sitter.Node, src []byte) (string, bool) {
 func readExport(n *sitter.Node, src []byte) []lang.Export {
 	line := int(n.StartPoint().Row) + 1
 	end := int(n.EndPoint().Row) + 1
-	mod := unquote(fieldText(n, "source", src))
+	mod := unquote(treeutil.Field(n, "source", src))
 	var out []lang.Export
 	hasClause := false
-	walk(n, func(c *sitter.Node) {
+	treeutil.Walk(n, func(c *sitter.Node) {
 		if c.Type() == "export_specifier" {
 			hasClause = true
-			orig := fieldText(c, "name", src)
+			orig := treeutil.Field(c, "name", src)
 			name := orig
-			if a := fieldText(c, "alias", src); a != "" {
+			if a := treeutil.Field(c, "alias", src); a != "" {
 				name = a
 			}
 			out = append(out, lang.Export{Name: name, Original: orig, Module: mod, Line: line, EndLine: end})
@@ -245,13 +228,13 @@ func readExport(n *sitter.Node, src []byte) []lang.Export {
 		}
 	}
 	if decl := n.ChildByFieldName("declaration"); decl != nil && !isDefaultExport(n) {
-		if name := fieldText(decl, "name", src); name != "" {
+		if name := treeutil.Field(decl, "name", src); name != "" {
 			out = append(out, lang.Export{Name: name, Original: name, Line: line})
 		}
 		if decl.Type() == "lexical_declaration" {
 			for i := 0; i < int(decl.NamedChildCount()); i++ {
 				if v := decl.NamedChild(i); v.Type() == "variable_declarator" {
-					if name := fieldText(v, "name", src); name != "" {
+					if name := treeutil.Field(v, "name", src); name != "" {
 						out = append(out, lang.Export{Name: name, Original: name, Line: line})
 					}
 				}
@@ -276,7 +259,7 @@ func isDefaultExport(n *sitter.Node) bool {
 // It returns "" for an anonymous function, class or object.
 func defaultName(n *sitter.Node, src []byte) string {
 	if decl := n.ChildByFieldName("declaration"); decl != nil {
-		return fieldText(decl, "name", src)
+		return treeutil.Field(decl, "name", src)
 	}
 	v := n.ChildByFieldName("value")
 	if v == nil {
@@ -315,7 +298,7 @@ func firstIdentArg(call *sitter.Node, src []byte) string {
 func enclosingClass(n *sitter.Node, src []byte) string {
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		if p.Type() == "class_declaration" || p.Type() == "class" {
-			return fieldText(p, "name", src)
+			return treeutil.Field(p, "name", src)
 		}
 	}
 	return ""
@@ -326,86 +309,18 @@ func enclosingDef(n *sitter.Node, src []byte) string {
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		switch p.Type() {
 		case "function_declaration", "generator_function_declaration":
-			return fieldText(p, "name", src)
+			return treeutil.Field(p, "name", src)
 		case "method_definition":
-			name := fieldText(p, "name", src)
+			name := treeutil.Field(p, "name", src)
 			if cls := enclosingClass(p, src); cls != "" {
 				return cls + "." + name
 			}
 			return name
 		case "arrow_function", "function_expression", "function":
 			if pp := p.Parent(); pp != nil && pp.Type() == "variable_declarator" {
-				return fieldText(pp, "name", src)
+				return treeutil.Field(pp, "name", src)
 			}
 		}
 	}
 	return ""
-}
-
-// lastName returns the final identifier of a callee: `a.b.c` gives c.
-func lastName(f *sitter.Node, src []byte) string {
-	switch f.Type() {
-	case "member_expression":
-		return fieldText(f, "property", src)
-	case "identifier":
-		return f.Content(src)
-	}
-	return ""
-}
-
-// throughCall reports whether a callee is a member chain hanging off another
-// call, like `foo(x).catch`.
-func throughCall(f *sitter.Node) bool {
-	for f != nil && f.Type() == "member_expression" {
-		f = f.ChildByFieldName("object")
-		for f != nil && (f.Type() == "await_expression" || f.Type() == "parenthesized_expression" || f.Type() == "non_null_expression") && f.NamedChildCount() > 0 {
-			f = f.NamedChild(0)
-		}
-	}
-	return f != nil && f.Type() == "call_expression"
-}
-
-// rootName returns the first identifier of a callee: `a.b.c` gives a.
-func rootName(f *sitter.Node, src []byte) string {
-	for f != nil {
-		switch f.Type() {
-		case "identifier":
-			return f.Content(src)
-		case "member_expression":
-			f = f.ChildByFieldName("object")
-		case "call_expression":
-			f = f.ChildByFieldName("function")
-		case "await_expression", "parenthesized_expression", "non_null_expression":
-			if f.NamedChildCount() == 0 {
-				return ""
-			}
-			f = f.NamedChild(0)
-		default:
-			return ""
-		}
-	}
-	return ""
-}
-
-// errorSpots lists the outermost ERROR nodes: line:col plus a short snippet.
-func errorSpots(root *sitter.Node, src []byte) []string {
-	var out []string
-	var visit func(n *sitter.Node)
-	visit = func(n *sitter.Node) {
-		if n.Type() == "ERROR" {
-			txt := strings.Join(strings.Fields(n.Content(src)), " ")
-			if len(txt) > 90 {
-				txt = txt[:90] + "..."
-			}
-			out = append(out, fmt.Sprintf("%d:%d  %s", n.StartPoint().Row+1, n.StartPoint().Column+1, txt))
-			return
-		}
-		if n.HasError() {
-			for i := 0; i < int(n.ChildCount()); i++ {
-				visit(n.Child(i))
-			}
-		}
-	}
-	visit(root)
-	return out
 }
