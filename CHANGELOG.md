@@ -59,6 +59,9 @@ things.
 - Go code that only mentions a package named differently from its folder is now
   traced to it, and types declared inside functions no longer count as
   package-level.
+- Comment-only Python changes and docstrings no longer light lines on the map,
+  and code inside multi-line strings that looks like a comment is no longer
+  skipped.
 
 ### Removed
 
