@@ -24,6 +24,7 @@ type Index struct {
 	ws     Workspace
 	owner  func(path string) string
 	tabs   *langTables // lookup tables for the Python, Java and Go resolvers
+	tests  func(string) bool
 }
 
 // NewIndex builds an index. owner maps a repo-relative path to its station id
@@ -47,6 +48,15 @@ func (ix *Index) SetFiles(all []string) {
 			ix.assets[p] = true
 		}
 	}
+}
+
+func (ix *Index) SetTests(isTest func(string) bool) { ix.tests = isTest }
+
+func (ix *Index) IsTest(p string) bool {
+	if ix.tests == nil {
+		return IsTest(p)
+	}
+	return ix.tests(p)
 }
 
 // IsAsset reports whether p is a repo file the index did not parse.
@@ -441,7 +451,7 @@ func (ix *Index) CrossStation() []Use {
 	paths := ix.Paths()
 	sort.Strings(paths)
 	for _, p := range paths {
-		if IsTest(p) {
+		if ix.IsTest(p) {
 			continue
 		}
 		from := ix.Owner(p)
@@ -486,7 +496,7 @@ func (ix *Index) CrossImports() []Use {
 	paths := ix.Paths()
 	sort.Strings(paths)
 	for _, p := range paths {
-		if IsTest(p) {
+		if ix.IsTest(p) {
 			continue
 		}
 		from := ix.Owner(p)
@@ -529,7 +539,7 @@ func (ix *Index) ExternalImports() []Use {
 	paths := ix.Paths()
 	sort.Strings(paths)
 	for _, p := range paths {
-		if IsTest(p) {
+		if ix.IsTest(p) {
 			continue
 		}
 		from := ix.Owner(p)

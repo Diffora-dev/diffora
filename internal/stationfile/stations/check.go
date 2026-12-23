@@ -61,9 +61,17 @@ type Result struct {
 	Stations  []Station
 	Edges     []Edge
 	Hide      []string
+	Tests     []string
+	NotTests  []string
 	Problems  []Problem
 	TodoCount int // number of TODO(confirm) marks in the file
 	hide      []*glob.Pattern
+	tests     []*glob.Pattern
+	notTests  []*glob.Pattern
+}
+
+func (r Result) IsTest(path string, builtin func(string) bool) bool {
+	return !anyMatch(r.notTests, path) && (builtin(path) || anyMatch(r.tests, path))
 }
 
 // Errors counts problems with level Error.
@@ -134,7 +142,7 @@ func Check(src string, files []string) Result {
 		return c.finish()
 	}
 
-	c.keys(root, "the file", "stations", "edges", "hide")
+	c.keys(root, "the file", "stations", "edges", "hide", "tests", "not_tests")
 
 	stations := c.stations(root)
 	c.edges(root, stations)
@@ -399,6 +407,12 @@ func (c *checker) edges(root *yamlsubset.Node, ids map[string]bool) {
 func (c *checker) hide(root *yamlsubset.Node) {
 	if hn := root.Get("hide"); hn != nil {
 		c.res.Hide, c.res.hide = c.globs(hn, "hide")
+	}
+	if tn := root.Get("tests"); tn != nil {
+		c.res.Tests, c.res.tests = c.globs(tn, "tests")
+	}
+	if nn := root.Get("not_tests"); nn != nil {
+		c.res.NotTests, c.res.notTests = c.globs(nn, "not_tests")
 	}
 }
 

@@ -30,6 +30,8 @@ The file is plain YAML and strict: an unknown key, a duplicate id or a name that
 | `stations` | yes | The parts of the system |
 | `edges` | yes | Lines between stations (may be empty) |
 | `hide` | no | Globs for files that are not drawn |
+| `tests` | no | Globs for files that count as tests, on top of the built-in name rules (`*_test.go`, `*.test.ts`, `tests/` and the like). Tests draw no lines on the map and are marked as tests in a PR |
+| `not_tests` | no | Globs for files that are never tests, even when a built-in rule or `tests` matches. Example: `["e2e/**"]` when `e2e/` holds product code |
 
 ## Stations
 
