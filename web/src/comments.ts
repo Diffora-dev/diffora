@@ -205,8 +205,9 @@ export function createStore(where: Where, fetchFn: typeof fetch = (...a) => fetc
       emit();
     },
     async submitReview(verdict, body) {
-      await post("/review", { event: verdict, body, comments: state.pending.map(({ path, line, startLine, side, body }) => ({ path, line, side, body, ...(startLine && startLine < line ? { start_line: startLine } : {}) })) });
-      state.pending = [];
+      const sent = state.pending;
+      await post("/review", { event: verdict, body, comments: sent.map(({ path, line, startLine, side, body }) => ({ path, line, side, body, ...(startLine && startLine < line ? { start_line: startLine } : {}) })) });
+      state.pending = state.pending.filter((p) => !sent.includes(p));
       keep();
       emit();
     },

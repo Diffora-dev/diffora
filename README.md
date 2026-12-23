@@ -28,14 +28,14 @@ git clone https://github.com/Diffora-dev/diffora && cd diffora
 diffora view https://github.com/Diffora-dev/diffora/pull/60 -open
 ```
 
-Run `diffora view` inside a clone of the PR's repository. On PR #60 the page is written in about 34 seconds. To try your own code, run it inside a clone of your repository with one of its PR links. The parts of your system come from a short YAML [station file](docs/station-file.md).
+Run `diffora view` inside a clone of the PR's repository. The page takes from half a minute to a couple of minutes, most of it the LLM. To try your own code, run it inside a clone of your repository with one of its PR links. If the repository has no [station file](docs/station-file.md) (the short YAML file that names the parts of your system), `view` has an LLM draft one first, then builds the page.
 
 You need:
 
 - the [GitHub CLI](https://cli.github.com), signed in (`gh auth login`)
-- [Claude Code](https://claude.com/claude-code), signed in, or `ANTHROPIC_API_KEY` set, for the written review
+- [Claude Code](https://claude.com/claude-code), signed in, or `ANTHROPIC_API_KEY` set, to draft a missing station file and write the review
 
-The Homebrew formula builds Diffora from the source tarball. For other options, see the [Quickstart](docs/quickstart.md).
+For other install options, see the [Quickstart](docs/quickstart.md).
 
 ## Why
 

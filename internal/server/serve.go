@@ -172,12 +172,16 @@ func (s *server) route() http.Handler {
 			s.askPR(w, r)
 			return
 		}
+		served := func(ref prurl.Ref) bool {
+			_, err := os.Stat(s.pagePath(ref))
+			return err == nil
+		}
 		if strings.HasPrefix(p, commentsPath) {
-			// Only a PR this server opened: the API runs as the user's gh login.
-			handleComments(w, r, func(ref prurl.Ref) bool {
-				_, err := os.Stat(s.pagePath(ref))
-				return err == nil
-			})
+			handleComments(w, r, served)
+			return
+		}
+		if strings.HasPrefix(p, mergePath) {
+			handleMerge(w, r, served)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -194,7 +198,7 @@ func (s *server) route() http.Handler {
 			s.writeHome(w, http.StatusNotFound, home.State{Mode: home.ModeFailed, Message: "that page is not in the docs"})
 		case p == page.CapabilitiesPath:
 			// edits land in this server's clone; there is no undo across page builds here
-			page.ServeCapabilities(w, page.Capabilities{Edit: true, Assign: true, Files: true, Graph: true, Comments: true, Extra: map[string]bool{"ask": s.ask != nil}})
+			page.ServeCapabilities(w, page.Capabilities{Edit: true, Assign: true, Files: true, Graph: true, Comments: true, Extra: map[string]bool{"ask": s.ask != nil, "merge": true}})
 		case strings.HasPrefix(p, "/api/status/"):
 			s.status(w, r)
 		case strings.HasPrefix(p, "/api/file/"):
@@ -275,6 +279,8 @@ func (s *server) view(w http.ResponseWriter, r *http.Request) {
 
 	if r.URL.Query().Get("refresh") == "1" {
 		os.Remove(page)
+		http.Redirect(w, r, ref.Path(), http.StatusFound)
+		return
 	}
 	if _, err := os.Stat(page); err == nil {
 		w.Header().Set("Cache-Control", "no-store")

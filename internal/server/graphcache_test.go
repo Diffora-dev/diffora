@@ -57,6 +57,7 @@ func TestFileGraphFollowsTheNewHeadAfterRefresh(t *testing.T) {
 		return os.WriteFile(out, []byte("<html></html>"), 0o644)
 	}
 	get(t, ts.URL+"/o/r/pull/5?refresh=1")
+	get(t, ts.URL+"/o/r/pull/5") // refresh redirects here; this visit starts the rebuild
 	waitFor(t, "the rebuilt page", func() bool {
 		_, body := get(t, ts.URL+"/api/status/o/r/5")
 		return strings.Contains(body, "done")
