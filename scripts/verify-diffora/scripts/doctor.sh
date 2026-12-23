@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Read-only: is this run worth driving? Prints one line per check, exits 1 if any check fails.
 # Usage: doctor.sh   (needs DV_RUN, DV_BIN, DV_FX from launch.sh)
-REPO=$(cd "$(dirname "$0")/../../../.." && pwd)
+REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 fail=0; ok() { echo "ok    $*"; }; bad() { echo "FAIL  $*"; fail=1; }
 [[ -n ${DV_RUN:-} && -d $DV_RUN ]] && ok "run dir $DV_RUN" || bad "DV_RUN unset or missing: eval \"\$(launch.sh)\""
 [[ -x ${DV_BIN:-} ]] && ok "binary $DV_BIN" || bad "binary missing: rerun launch.sh"

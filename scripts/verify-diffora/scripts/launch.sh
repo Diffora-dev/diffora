@@ -2,7 +2,7 @@
 # Build diffora from this checkout and create an offline Acme fixture repo with a PR branch.
 # Usage: launch.sh [run-dir]    Prints the env lines to eval: eval "$(launch.sh)"
 set -euo pipefail
-REPO=$(cd "$(dirname "$0")/../../../.." && pwd)
+REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 RUN=${1:-${TMPDIR:-/tmp}/diffora-verify/run-$(date +%Y%m%d-%H%M%S)}
 while [[ $RUN == *//* ]]; do RUN=${RUN//\/\//\/}; done; RUN=${RUN%/}
 mkdir -p "$RUN/bin" "$RUN/work" "$RUN/evidence"
