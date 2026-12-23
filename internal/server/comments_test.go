@@ -52,9 +52,11 @@ func doComments(method, path, body string, sameOrigin bool, allow func(prurl.Ref
 	return w
 }
 
+func anyPR(prurl.Ref) bool { return true }
+
 func TestCommentsAreReadFromBothLists(t *testing.T) {
 	fakeGH(t)
-	w := doComments("GET", "/api/comments/o/r/7", "", false, nil)
+	w := doComments("GET", "/api/comments/o/r/7", "", false, anyPR)
 	if w.Code != 200 {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
@@ -78,7 +80,7 @@ func TestCommentsAreReadFromBothLists(t *testing.T) {
 
 func TestPRCommentIsPostedThenListed(t *testing.T) {
 	posts := fakeGH(t)
-	w := doComments("POST", "/api/comments/o/r/7/pr", `{"body":"  please add a rollback note "}`, true, nil)
+	w := doComments("POST", "/api/comments/o/r/7/pr", `{"body":"  please add a rollback note "}`, true, anyPR)
 	if w.Code != 200 {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
@@ -89,7 +91,7 @@ func TestPRCommentIsPostedThenListed(t *testing.T) {
 
 func TestWritesNeedTheServedPage(t *testing.T) {
 	posts := fakeGH(t)
-	if w := doComments("POST", "/api/comments/o/r/7/pr", `{"body":"x"}`, false, nil); w.Code != http.StatusBadRequest {
+	if w := doComments("POST", "/api/comments/o/r/7/pr", `{"body":"x"}`, false, anyPR); w.Code != http.StatusBadRequest {
 		t.Errorf("a cross-site write got %d", w.Code)
 	}
 	if len(*posts) != 0 {
@@ -108,7 +110,7 @@ func TestOnlyTheServedPRIsAllowed(t *testing.T) {
 func TestReviewMapsVerdictAndKeepsInlineComments(t *testing.T) {
 	posts := fakeGH(t)
 	body := `{"event":"changes","body":"retry first","comments":[{"path":"a.py","line":25,"side":"","body":" timeout? "}]}`
-	if w := doComments("POST", "/api/comments/o/r/7/review", body, true, nil); w.Code != 200 {
+	if w := doComments("POST", "/api/comments/o/r/7/review", body, true, anyPR); w.Code != 200 {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
 	p := (*posts)[0]
@@ -122,7 +124,7 @@ func TestReviewMapsVerdictAndKeepsInlineComments(t *testing.T) {
 func TestMultiLineCommentGoesToGitHubWithItsRange(t *testing.T) {
 	posts := fakeGH(t)
 	body := `{"event":"comment","comments":[{"path":"a.py","line":25,"start_line":22,"side":"LEFT","body":"these"},{"path":"a.py","line":9,"start_line":9,"body":"one"}]}`
-	if w := doComments("POST", "/api/comments/o/r/7/review", body, true, nil); w.Code != 200 {
+	if w := doComments("POST", "/api/comments/o/r/7/review", body, true, anyPR); w.Code != 200 {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
 	p := (*posts)[0]
@@ -135,7 +137,7 @@ func TestMultiLineCommentGoesToGitHubWithItsRange(t *testing.T) {
 		t.Errorf("a one-line comment must not carry a start: %s", p)
 	}
 	bad := `{"event":"comment","comments":[{"path":"a.py","line":3,"start_line":5,"body":"x"}]}`
-	if w := doComments("POST", "/api/comments/o/r/7/review", bad, true, nil); w.Code != http.StatusUnprocessableEntity {
+	if w := doComments("POST", "/api/comments/o/r/7/review", bad, true, anyPR); w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a backwards range got %d", w.Code)
 	}
 }
@@ -169,7 +171,7 @@ func TestReviewValidation(t *testing.T) {
 		"inline comment without a line":   `{"event":"comment","comments":[{"path":"a.py","body":"x"}]}`,
 		"inline comment without any text": `{"event":"comment","comments":[{"path":"a.py","line":3,"body":" "}]}`,
 	} {
-		if w := doComments("POST", "/api/comments/o/r/7/review", body, true, nil); w.Code != http.StatusUnprocessableEntity {
+		if w := doComments("POST", "/api/comments/o/r/7/review", body, true, anyPR); w.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s: got %d", name, w.Code)
 		}
 	}
@@ -177,7 +179,7 @@ func TestReviewValidation(t *testing.T) {
 		t.Errorf("invalid reviews reached GitHub: %v", *posts)
 	}
 	// an approval needs no words
-	if w := doComments("POST", "/api/comments/o/r/7/review", `{"event":"approve"}`, true, nil); w.Code != 200 {
+	if w := doComments("POST", "/api/comments/o/r/7/review", `{"event":"approve"}`, true, anyPR); w.Code != 200 {
 		t.Errorf("approve got %d: %s", w.Code, w.Body)
 	}
 }
@@ -185,7 +187,7 @@ func TestReviewValidation(t *testing.T) {
 func TestSingleLineCommentIsPostedAtOnceOnTheLatestCommit(t *testing.T) {
 	posts := fakeGH(t)
 	body := `{"path":"a.py","line":25,"startLine":22,"side":"RIGHT","body":" retry? "}`
-	if w := doComments("POST", "/api/comments/o/r/7/line", body, true, nil); w.Code != 200 {
+	if w := doComments("POST", "/api/comments/o/r/7/line", body, true, anyPR); w.Code != 200 {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
 	if len(*posts) != 1 {
@@ -200,7 +202,7 @@ func TestSingleLineCommentIsPostedAtOnceOnTheLatestCommit(t *testing.T) {
 
 func TestReplyInAThreadIsAReply(t *testing.T) {
 	posts := fakeGH(t)
-	if w := doComments("POST", "/api/comments/o/r/7/line", `{"inReplyTo":10,"body":"done"}`, true, nil); w.Code != 200 {
+	if w := doComments("POST", "/api/comments/o/r/7/line", `{"inReplyTo":10,"body":"done"}`, true, anyPR); w.Code != 200 {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
 	p := (*posts)[0]
@@ -217,11 +219,11 @@ func TestSingleLineCommentValidation(t *testing.T) {
 		"backwards range": `{"path":"a.py","line":3,"startLine":5,"body":"x"}`,
 		"empty reply":     `{"inReplyTo":10,"body":""}`,
 	} {
-		if w := doComments("POST", "/api/comments/o/r/7/line", body, true, nil); w.Code != http.StatusUnprocessableEntity {
+		if w := doComments("POST", "/api/comments/o/r/7/line", body, true, anyPR); w.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s: got %d", name, w.Code)
 		}
 	}
-	if w := doComments("POST", "/api/comments/o/r/7/line", `{"path":"a.py","line":3,"body":"x"}`, false, nil); w.Code != http.StatusBadRequest {
+	if w := doComments("POST", "/api/comments/o/r/7/line", `{"path":"a.py","line":3,"body":"x"}`, false, anyPR); w.Code != http.StatusBadRequest {
 		t.Errorf("a cross-site write got %d", w.Code)
 	}
 	if len(*posts) != 0 {

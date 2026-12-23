@@ -123,6 +123,11 @@ func runView(args []string, out, errw io.Writer) int {
 		fmt.Fprintf(errw, "diffora: could not fetch PR #%d from %s: %v\n", info.Number, *remote, err)
 		return 2
 	}
+	sha, err := repo.Git(*dir, "rev-parse", headRef)
+	if err != nil {
+		fmt.Fprintf(errw, "diffora: could not read PR #%d's head commit: %v\n", info.Number, err)
+		return 2
+	}
 	fmt.Fprintf(errw, "diffora: PR #%d %q: %s into %s\n", info.Number, info.Title, info.HeadRefName, info.BaseRefName)
 
 	if code, ok := ensureStationFile(*dir, *file, headRef, *stationsRev, *backend, *model, *claudeBin, errw); !ok {
@@ -149,7 +154,7 @@ func runView(args []string, out, errw io.Writer) int {
 			mapArgs = append(mapArgs, flagName)
 		}
 	}
-	pr := &match.PR{Number: info.Number, Title: info.Title, URL: info.URL, Base: info.BaseRefName, Head: info.HeadRefName}
+	pr := &match.PR{Number: info.Number, Title: info.Title, URL: info.URL, Base: info.BaseRefName, Head: info.HeadRefName, SHA: strings.TrimSpace(string(sha))}
 	pr.Stack, pr.StackBase = readStack(*dir, info.Number, info.Title, info.BaseRefName, info.HeadRefName)
 	if !*edit {
 		if *open {

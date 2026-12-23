@@ -179,6 +179,7 @@ type PR struct {
 	URL    string `json:"url,omitempty"`
 	Base   string `json:"base"`
 	Head   string `json:"head"`
+	SHA    string `json:"sha,omitempty"`
 	// Stack is set when this PR is one of a stack (PRs whose branches build on
 	// each other), bottom first. Empty for a PR on its own.
 	Stack     []StackPR `json:"stack,omitempty"`

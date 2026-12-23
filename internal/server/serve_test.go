@@ -100,6 +100,28 @@ func TestPROpensThenServesTheMap(t *testing.T) {
 	}
 }
 
+func TestRefreshDropsTheSavedPageThenGoesToThePlainAddress(t *testing.T) {
+	s, ts := newTestServer(t)
+	page := s.pagePath(prurl.Ref{Owner: "o", Repo: "r", Number: 5})
+	os.MkdirAll(filepath.Dir(page), 0o755)
+	os.WriteFile(page, []byte("<html>old map</html>"), 0o644)
+
+	r, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Get(ts.URL + "/o/r/pull/5?refresh=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	if r.StatusCode != 302 || r.Header.Get("Location") != "/o/r/pull/5" {
+		t.Fatalf("refresh: %d %q, want 302 to /o/r/pull/5", r.StatusCode, r.Header.Get("Location"))
+	}
+	if _, err := os.Stat(page); !os.IsNotExist(err) {
+		t.Fatalf("the old page is still saved: %v", err)
+	}
+	if code, body := get(t, ts.URL+"/o/r/pull/5"); code != 200 || !strings.Contains(body, `data-mode="opening"`) {
+		t.Fatalf("after refresh: %d %.200s", code, body)
+	}
+}
+
 func TestMissingPublicPRShowsNotFoundOnceThenRetries(t *testing.T) {
 	s, ts := newTestServer(t)
 	calls := 0

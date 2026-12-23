@@ -51,7 +51,8 @@ func TestViewFetchesThePRAndBuildsItsPage(t *testing.T) {
 		t.Errorf("gh asked %v", asked)
 	}
 	b, _ := os.ReadFile(target)
-	for _, want := range []string{`"pr":{"number":7,"title":"Add refunds"`, `"base":"main"`, `"head":"refund-flow"`, "src/payments/refund.py"} {
+	sha := strings.TrimSpace(gitOut(t, dir, "rev-parse", "refund-flow"))
+	for _, want := range []string{`"pr":{"number":7,"title":"Add refunds"`, `"base":"main"`, `"head":"refund-flow"`, `"sha":"` + sha + `"`, "src/payments/refund.py"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("page lacks %s", want)
 		}

@@ -6,6 +6,7 @@ import { createMinimap, type MiniSource } from "./minimap.ts";
 import { openEditor } from "./editor.ts";
 import { openAssign, showSavedNote } from "./assign.ts";
 import { capabilities } from "./caps.ts";
+import { mergeView, openMergeDialog, readMergeState } from "./merge.ts";
 import { createChat } from "./chat.ts";
 import { reloadAfterSave, setReloader, setViewStateProvider, takeView } from "./viewstate.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
@@ -118,6 +119,7 @@ async function show(full: Report): Promise<void> {
   let overlay: Overlay | null = null;
   let ptab: PanelTab = report.review ? "summary" : "route";
   let mini: { el: HTMLElement; destroy(): void } | null = null;
+  let merged = false;
 
   // ---- skeleton ----
   const wrap = h("div", "app");
@@ -228,7 +230,7 @@ async function show(full: Report): Promise<void> {
   seg.append(segBefore, segAfter);
   let prc: PanelHandle | null = null;
   if (comments) {
-    const cb = h("button", "sbtn outline", "Comment on PR");
+    const cb = h("button", "sbtn outline write", "Comment on PR");
     cb.type = "button";
     cb.title = "Read and add to the PR's conversation on GitHub";
     cb.addEventListener("click", () => openComments());
@@ -461,7 +463,7 @@ async function show(full: Report): Promise<void> {
     return rows;
   }
   async function submitReview(): Promise<void> {
-    if (!comments) return;
+    if (!comments || merged) return;
     const sent = await openVerdict(comments, verdictRows(), full.review?.recommendation?.verdict === "changes" ? "changes" : "approve");
     if (sent) toast(sent === "approve" ? "Review submitted \u00b7 approved on GitHub" : sent === "changes" ? "Review submitted \u00b7 changes requested on GitHub" : "Review submitted \u00b7 comments sent to GitHub");
   }
@@ -469,11 +471,60 @@ async function show(full: Report): Promise<void> {
     comments.subscribe(() => renderPanel());
     void comments.refresh();
   }
+  if (where && caps.extra.merge) {
+    const at = { owner: where[1]!, repo: where[2]!, number: where[3]! };
+    const shown = full.pr?.sha ?? "";
+    let stale = false;
+    const mb = h("button", "sbtn primary", "Merge");
+    mb.type = "button";
+    mb.hidden = true;
+    tb.append(mb);
+    const banner = h("div", "mbanner");
+    banner.setAttribute("role", "status");
+    banner.hidden = true;
+    unsent.after(banner);
+    const markMerged = (base: string): void => {
+      merged = true;
+      wrap.classList.add("merged");
+      mb.remove();
+      banner.textContent = `Merged into ${base}`;
+      banner.hidden = false;
+      overlay?.close();
+      renderPanel();
+    };
+    const take = (s: Awaited<ReturnType<typeof readMergeState>>): boolean => {
+      const v = mergeView(s, shown);
+      if (v.merged) markMerged(s.base);
+      stale = v.button === "reload";
+      mb.textContent = stale ? "Reload to merge" : "Merge";
+      mb.title = stale ? "New commits arrived since this page was built" : "";
+      mb.hidden = !v.button;
+      return v.button === "merge";
+    };
+    readMergeState(at).then(take, () => { mb.hidden = false; });
+    mb.addEventListener("click", async () => {
+      if (stale) return location.assign(`${location.pathname}?refresh=1`);
+      mb.disabled = true;
+      try {
+        const s = await readMergeState(at);
+        if (!take(s)) {
+          if (stale) toast("New commits arrived, reload to see them");
+          return;
+        }
+        const done = await openMergeDialog(at, s, shown);
+        if (done?.state === "merged") markMerged(done.base);
+      } catch (e) {
+        toast((e as Error).message);
+      } finally {
+        mb.disabled = false;
+      }
+    });
+  }
   function renderPanel(): void {
     const cs = comments?.state;
     drawPanel(panel, {
       comments: comments && cs ? { count: cs.pr.length, authors: [...new Set(cs.pr.map((x) => x.author))], pending: cs.pending.length, onOpen: openComments } : undefined,
-      onSubmitReview: comments ? () => void submitReview() : undefined, report, tab: ptab, onTab: (t) => { ptab = t; renderPanel(); }, colorOf, analysis, stops, step, place, onStep: goStep, onPlace: pick, onZoom: (id) => view?.frame([id], 0.5, 120), onOpenFile: (path) => overlay?.open(path), onEdit: editable ? edit : undefined, onAssign: assignable ? (paths) => assign(paths) : undefined });
+      onSubmitReview: comments && !merged ? () => void submitReview() : undefined, report, tab: ptab, onTab: (t) => { ptab = t; renderPanel(); }, colorOf, analysis, stops, step, place, onStep: goStep, onPlace: pick, onZoom: (id) => view?.frame([id], 0.5, 120), onOpenFile: (path) => overlay?.open(path), onEdit: editable ? edit : undefined, onAssign: assignable ? (paths) => assign(paths) : undefined });
   }
   function renderChrome(): void {
     gapBtn.setAttribute("aria-pressed", String(showMissing));
