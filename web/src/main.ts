@@ -1,4 +1,4 @@
-import { analyze, buildStops, conflictText, connChange, deriveReport, edgeClasses, focusReport, groupsOf, onlyNewFiles, parseReport, UNOWNED_ID, visibleEdges, type Analysis, type Stop } from "./model.ts";
+import { analyze, buildStops, conflictText, connChange, deriveReport, edgeClasses, focusReport, groupsOf, onlyNewFiles, parseReport, UNOWNED_ID, untested, visibleEdges, type Analysis, type Stop } from "./model.ts";
 import { createClassic } from "./classic.ts";
 import { createStore } from "./comments.ts";
 import { openPRComments, openVerdict, paintPendingBanner, toast, type PanelHandle, type VerdictRow } from "./review.ts";
@@ -12,7 +12,7 @@ import { reloadAfterSave, setReloader, setViewStateProvider, takeView } from "./
 import { createOverlay, type Overlay } from "./overlay.ts";
 import { decisionStats, drawPanel, type PanelTab } from "./panel.ts";
 import type { EdgeData, Report } from "./types.ts";
-import { createZones, readingOrder, untested, zoneStations, type AssignTarget, type MapView } from "./zones.ts";
+import { createZones, readingOrder, zoneStations, type AssignTarget, type MapView } from "./zones.ts";
 
 const app = document.getElementById("app") as HTMLElement;
 

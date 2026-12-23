@@ -92,6 +92,10 @@ func runView(args []string, out, errw io.Writer) int {
 		fmt.Fprintln(errw, "usage: diffora view <PR number or URL> [-C dir] [-remote origin] [-out file.html] [-open]")
 		return 2
 	}
+	if *edit && *stationsRev != "" {
+		fmt.Fprintln(errw, "diffora: -edit cannot be used with -stations-rev: saves go to the station file on disk, but the page would keep reading it at that commit")
+		return 2
+	}
 
 	ghArgs := []string{"pr", "view", spec, "--json", "number,title,url,baseRefName,headRefName"}
 	raw, err := gitaccess.GHRun(*dir, ghArgs...)
@@ -182,7 +186,7 @@ func runView(args []string, out, errw io.Writer) int {
 			return fmt.Errorf("building the page failed (exit %d)", c)
 		}
 		return nil
-	}, errw)
+	}, *open, errw)
 }
 
 // readStack finds the PRs stacked around one PR: each PR whose head branch is the

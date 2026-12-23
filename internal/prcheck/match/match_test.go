@@ -26,11 +26,7 @@ func mustMatch(t *testing.T, changes []repo.Change) Report {
 	if res.Errors() > 0 {
 		t.Fatalf("fixture invalid: %v", res.Problems)
 	}
-	r, err := Match(res, changes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r
+	return Match(res, changes)
 }
 
 func TestMatchBuckets(t *testing.T) {
@@ -79,14 +75,8 @@ func TestNoChanges(t *testing.T) {
 func TestDeletedFileClaimedTwice(t *testing.T) {
 	// A file that no longer exists is not checked for double claims, so two
 	// overlapping globs can both match it.
-	res := stations.Result{Stations: []stations.Station{
-		{ID: "a", Name: "A", Files: []string{"src/**"}},
-		{ID: "b", Name: "B", Files: []string{"src/old/**"}},
-	}}
-	r, err := Match(res, []repo.Change{{Path: "src/old/gone.go", Status: "D"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := stations.Check("stations:\n  - {id: a, name: A, files: [\"src/**\"]}\n  - {id: b, name: B, files: [\"src/old/**\"]}\nedges: []\n", nil)
+	r := Match(res, []repo.Change{{Path: "src/old/gone.go", Status: "D"}})
 	if len(r.Ambiguous) != 1 || len(r.Ambiguous[0].Stations) != 2 || len(r.Lit()) != 0 {
 		t.Errorf("%+v", r)
 	}
@@ -94,10 +84,7 @@ func TestDeletedFileClaimedTwice(t *testing.T) {
 
 func TestNoEdgesIsEmptyListInJSON(t *testing.T) {
 	res := stations.Check("stations:\n  - {id: a, name: A, files: [\"a/**\"]}\nedges: []\n", []string{"a/x"})
-	rep, err := Match(res, []repo.Change{{Path: "a/x", Status: "M"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	rep := Match(res, []repo.Change{{Path: "a/x", Status: "M"}})
 	b, _ := json.Marshal(rep)
 	if !strings.Contains(string(b), `"edges":[]`) {
 		t.Errorf("edges not an empty list: %s", b)
@@ -118,11 +105,8 @@ func TestApplyVerifyMarksStatusAndLitGaps(t *testing.T) {
 }
 
 func TestMatchFlagsTestFiles(t *testing.T) {
-	res := stations.Result{Stations: []stations.Station{{ID: "a", Name: "A", Files: []string{"a/**"}}}}
-	rep, err := Match(res, []repo.Change{{Path: "a/x.ts", Status: "M"}, {Path: "a/x.test.ts", Status: "A"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := stations.Check("stations:\n  - {id: a, name: A, files: [\"a/**\"]}\nedges: []\n", nil)
+	rep := Match(res, []repo.Change{{Path: "a/x.ts", Status: "M"}, {Path: "a/x.test.ts", Status: "A"}})
 	cs := rep.Stations[0].Changes
 	if len(cs) != 2 || !cs[0].Test || cs[0].Path != "a/x.test.ts" || cs[1].Test {
 		t.Errorf("%+v", cs)
@@ -132,13 +116,8 @@ func TestMatchFlagsTestFiles(t *testing.T) {
 func TestApplyFilesListsUnchangedCodeFiles(t *testing.T) {
 	files := []string{"src/payments/a.py", "src/payments/b.py", "src/payments/b.test.py", "src/api/c.py", "docs/x.md", "yarn.lock", "README.md"}
 	res := stations.Check(src, files)
-	r, err := Match(res, []repo.Change{{Path: "src/payments/a.py", Status: "M"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := r.ApplyFiles(res, files); err != nil {
-		t.Fatal(err)
-	}
+	r := Match(res, []repo.Change{{Path: "src/payments/a.py", Status: "M"}})
+	r.ApplyFiles(res, files)
 	got := map[string][]string{}
 	for _, s := range r.Stations {
 		got[s.ID] = s.Unchanged

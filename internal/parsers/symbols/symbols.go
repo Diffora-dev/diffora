@@ -72,26 +72,25 @@ func (ix *Index) Paths() []string {
 	return out
 }
 
-// resolveFile finds the source file for a path without an extension or with a
-// built one: x, x.js, x.ts, x/index.ts.
 func (ix *Index) resolveFile(p string) (string, bool) {
 	p = path.Clean(p)
-	base := strings.TrimSuffix(p, path.Ext(p))
-	tries := []string{p}
-	switch path.Ext(p) {
-	case ".js", ".jsx", ".mjs", ".cjs":
-		tries = append(tries, base+".ts", base+".tsx")
+	ext := path.Ext(p)
+	base := strings.TrimSuffix(p, ext)
+	var tries []string
+	switch ext {
+	case ".js", ".jsx", ".cjs":
+		tries = []string{base + ".ts", base + ".tsx", base + ".d.ts", p, base + ".jsx"}
+	case ".mjs":
+		tries = []string{base + ".ts", base + ".tsx", base + ".mts", p}
 	default:
-		tries = append(tries, p+".ts", p+".tsx", p+".js")
+		tries = []string{p + ".ts", p + ".tsx", p, p + ".d.ts", p + ".js", p + ".jsx"}
 	}
-	tries = append(tries, p+"/index.ts", p+"/index.tsx", base+"/index.ts")
+	tries = append(tries, p+"/index.ts", p+"/index.tsx", base+"/index.ts",
+		p+"/index.d.ts", p+"/index.js", p+"/index.jsx", p, p+".mts")
 	for _, t := range tries {
-		if _, ok := ix.files[t]; ok {
+		if _, ok := ix.files[t]; ok || ix.assets[t] {
 			return t, true
 		}
-	}
-	if ix.assets[p] {
-		return p, true
 	}
 	return "", false
 }
@@ -276,10 +275,9 @@ func (ix *Index) ResolveCalls(p string) []Resolved {
 	locals := map[string]localImport{}
 	for _, im := range f.Imports {
 		for _, s := range im.Specs {
-			locals[s.Local] = localImport{im.Module, s.Imported}
+			locals[ix.boundName(p, im, s)] = localImport{im.Module, s.Imported}
 		}
 	}
-	ix.addLangLocals(f, locals)
 	isJava := path.Ext(p) == ".java"
 	var out []Resolved
 	for _, c := range f.Calls {
@@ -328,7 +326,7 @@ func (ix *Index) ResolveCalls(p string) []Resolved {
 // them (a table object, a constant, a type, a function passed along). One
 // result per name and file, at its first mention. Names that p calls are
 // already covered by ResolveCalls. The Call field holds the mention, with
-// Callee set to the local name.
+// Callee set to the name the file uses.
 func (ix *Index) ResolveRefs(p string) []Resolved {
 	f, ok := ix.files[p]
 	if !ok || len(f.Refs) == 0 {
@@ -347,11 +345,12 @@ func (ix *Index) ResolveRefs(p string) []Resolved {
 	var out []Resolved
 	for _, im := range f.Imports {
 		for _, s := range im.Specs {
-			r, ok := first[s.Local]
-			if !ok || called[s.Local] {
+			name := ix.boundName(p, im, s)
+			r, ok := first[name]
+			if !ok || called[name] {
 				continue
 			}
-			res := Resolved{From: p, Call: lang.Call{Callee: s.Local, Name: s.Local, Root: s.Local, Line: r.Line, In: r.In}, Module: im.Module, Symbol: s.Imported}
+			res := Resolved{From: p, Call: lang.Call{Callee: name, Name: name, Root: name, Line: r.Line, In: r.In}, Module: im.Module, Symbol: s.Imported}
 			to, kind := ix.ResolveModule(p, im.Module)
 			res.Kind = kind
 			if kind == Internal {

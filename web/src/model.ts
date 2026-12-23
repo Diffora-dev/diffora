@@ -1,7 +1,7 @@
 // Pure logic: which stations are lit, which are their neighbours, what to show.
 // No DOM here, so it can be tested with node.
 
-import type { Change, EdgeData, Decision, Recommendation, Report, Review, Risk, StationData, Why } from "./types.ts";
+import type { Change, Cover, EdgeData, Decision, Recommendation, Report, Review, Risk, StationData, Why } from "./types.ts";
 
 /** The id of the pseudo-station that holds files no station owns. */
 export const UNOWNED_ID = "__unowned__";
@@ -215,6 +215,8 @@ export function connections(r: Report, id: string, withGaps = false): { dir: "ou
   return out;
 }
 
+const hasText = (x: unknown, key: string): boolean => !!x && typeof (x as Record<string, unknown>)[key] === "string";
+
 /** Parses and sanity-checks report JSON. Throws an Error with a readable message. */
 export function parseReport(text: string): Report {
   let v: unknown;
@@ -228,8 +230,9 @@ export function parseReport(text: string): Report {
     throw new Error("this does not look like the output of `diffora match -json`");
   }
   const edges = [...(o.edges ?? [])];
+  const missing = (o.missing ?? []).filter((g) => hasText(g, "from") && hasText(g, "to"));
   // Lines the code has and the file lacks are drawn as extra lines, tagged gap.
-  for (const g of o.missing ?? []) {
+  for (const g of missing) {
     edges.push({
       from: g.from,
       to: g.to,
@@ -244,21 +247,21 @@ export function parseReport(text: string): Report {
   return {
     base: String(o.base ?? ""),
     head: String(o.head ?? ""),
-    stations: o.stations.map((s) => ({ ...s, changes: s.changes ?? [] })),
-    edges,
+    stations: o.stations.filter((s) => hasText(s, "id")).map((s) => ({ ...s, changes: Array.isArray(s.changes) ? s.changes.filter((c) => hasText(c, "path")) : [] })),
+    edges: edges.filter((e) => hasText(e, "from") && hasText(e, "to")),
     traced: !!o.traced,
     unlisted: o.unlisted ?? [],
     untraced: o.untraced ?? [],
     unattributed: o.unattributed ?? 0,
     loose: o.loose ?? [],
     verified: !!o.verified,
-    missing: o.missing ?? [],
-    covers: o.covers ?? [],
+    missing,
+    covers: (o.covers ?? []).filter((c) => hasText(c, "file") && hasText(c, "def")),
     diffs: o.diffs ?? {},
     conflicts: o.conflicts,
     lines: o.lines ?? {},
     graph: o.graph,
-    stories: Array.isArray(o.stories) ? o.stories : undefined,
+    stories: Array.isArray(o.stories) ? o.stories.filter((s) => s && Array.isArray(s.files)) : undefined,
     review: cleanReview(o.review),
     beforeKnown: !!o.beforeKnown,
     focus: o.focus === true ? true : undefined,
@@ -298,6 +301,10 @@ export interface Stop {
   id?: string; // station id for kind "station"
   files?: string[]; // changed files a "story" covers
   stations?: string[]; // stations those files sit in
+}
+
+export function untested(c: Cover): boolean {
+  return !c.tests?.length;
 }
 
 /**
@@ -341,7 +348,7 @@ export function buildStops(r: Report, a: Analysis, order: string[]): Stop[] {
   }
   const covers = r.covers ?? [];
   if (covers.length > 0) {
-    const bare = covers.filter((c) => !(c.tests?.length));
+    const bare = covers.filter(untested);
     stops.push({
       kind: "tests",
       title: "Changed logic and tests",

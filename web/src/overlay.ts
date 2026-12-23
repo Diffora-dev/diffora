@@ -8,7 +8,7 @@ import { labels, neighbours, rowsDiff, rowsFull, splitRows, type Neighbour, type
 import { sideOf, type Store } from "./comments.ts";
 import { createCommenter, type Commenter } from "./linecomments.ts";
 import type { Cover, Report } from "./types.ts";
-import { untested } from "./zones.ts";
+import { untested } from "./model.ts";
 
 export interface Overlay {
   destroy(): void;

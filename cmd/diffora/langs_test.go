@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,10 +79,7 @@ edges: []
 	if sres.Errors() > 0 {
 		t.Fatalf("station file: %+v", sres)
 	}
-	res, err := scan.Build(all, func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }, sres, parsers.New())
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := scan.Build(all, func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }, sres, parsers.New())
 	if res.Files != 8 || res.WithErrors != 0 {
 		t.Fatalf("parsed %d files, %d with errors (%v)", res.Files, res.WithErrors, res.ErrorFiles)
 	}
@@ -102,4 +101,51 @@ edges: []
 	if n := res.Imports["unresolved"]; n != 0 {
 		t.Fatalf("%d imports did not resolve: %+v", n, res.Unresolved)
 	}
+}
+
+func TestPRCheckOutsideImports(t *testing.T) {
+	t.Run("PR check matches a Go import to its outside station", func(t *testing.T) {
+		dir := t.TempDir()
+		gitIn(t, dir, "init", "-q", "-b", "main")
+		write(t, dir, "go.mod", "module example.com/shop\n")
+		write(t, dir, ".diffora/stations.yaml", `stations:
+  - {id: app, name: App, files: ["app/**", "go.mod"]}
+  - {id: stripe, name: Stripe}
+  - {id: github, name: GitHub}
+edges:
+  - {from: app, to: stripe}
+  - {from: app, to: github}
+hide: [".diffora/**"]
+`)
+		code := "package app\n\nimport \"github.com/stripe/stripe-go/v76/charge\"\n\nfunc Pay() {\n\tcharge.New(nil)\n}\n"
+		write(t, dir, "app/pay.go", code)
+		gitIn(t, dir, "add", "-A")
+		gitIn(t, dir, "commit", "-q", "-m", "base")
+		gitIn(t, dir, "checkout", "-q", "-b", "pr")
+		write(t, dir, "app/pay.go", strings.Replace(code, "New(nil)", "Get(nil)", 1))
+		gitIn(t, dir, "commit", "-q", "-a", "-m", "pr")
+
+		var out, errw bytes.Buffer
+		if code := run([]string{"match", "-C", dir, "-base", "main", "-json"}, &out, &errw); code != 0 {
+			t.Fatalf("exit %d: %s", code, errw.String())
+		}
+		var rep struct {
+			Edges []struct {
+				From, To string
+				Lit      bool
+			}
+		}
+		if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+			t.Fatalf("bad json: %v\n%s", err, out.String())
+		}
+		var lit []string
+		for _, e := range rep.Edges {
+			if e.Lit {
+				lit = append(lit, e.From+">"+e.To)
+			}
+		}
+		if got := strings.Join(lit, ","); got != "app>stripe" {
+			t.Errorf("lit lines = %q, want app>stripe", got)
+		}
+	})
 }

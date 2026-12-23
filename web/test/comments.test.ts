@@ -102,3 +102,38 @@ test("store: posting one line comment now goes to /line and leaves the drafts al
   await s.postLine({ path: "a.py", line: 3, side: "RIGHT", body: "thanks", inReplyTo: 1 });
   assert.deepEqual(JSON.parse(String(seen[1]!.init!.body)), { inReplyTo: 1, body: "thanks" }, "a reply carries only its parent and text");
 });
+
+function heldFetch(reply: { ok: boolean; json: unknown }) {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const fetchFn = (async () => {
+    await gate;
+    return { ok: reply.ok, status: reply.ok ? 200 : 422, json: async () => reply.json } as Response;
+  }) as unknown as typeof fetch;
+  return { fetchFn, release };
+}
+
+test("store: a draft added during submit is kept", async () => {
+  const mem = memory();
+  const where = { owner: "o", repo: "r", number: "7" };
+  const { fetchFn, release } = heldFetch({ ok: true, json: { pr: [], inline: [] } });
+  const s = createStore(where, fetchFn, mem);
+  s.addPending({ path: "a.py", line: 3, side: "RIGHT", body: "sent" });
+  const submit = s.submitReview("comment", "");
+  s.addPending({ path: "a.py", line: 5, side: "RIGHT", body: "late" });
+  release();
+  await submit;
+  assert.deepEqual(s.state.pending.map((p) => p.body), ["late"]);
+  assert.deepEqual(createStore(where, fakeFetch([], []), mem).state.pending.map((p) => p.body), ["late"], "the late draft survives a reload");
+});
+
+test("store: a failed submit keeps every draft", async () => {
+  const { fetchFn, release } = heldFetch({ ok: false, json: { error: "gh: Unprocessable" } });
+  const s = createStore({ owner: "o", repo: "r", number: "7" }, fetchFn, memory());
+  s.addPending({ path: "a.py", line: 3, side: "RIGHT", body: "old" });
+  const submit = s.submitReview("comment", "");
+  s.addPending({ path: "a.py", line: 5, side: "RIGHT", body: "new" });
+  release();
+  await assert.rejects(submit, /Unprocessable/);
+  assert.deepEqual(s.state.pending.map((p) => p.body), ["old", "new"]);
+});

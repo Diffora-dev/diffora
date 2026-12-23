@@ -65,7 +65,7 @@ export DV_NODE_MODULES=$HOME/.cache/diffora-verify/node/node_modules
 node $S/page.mjs "$DV_EVIDENCE/map.html" "$DV_EVIDENCE/map" text:Payments "click:Classic Diff" text:charge_card
 ```
 
-Steps: `click:<accessible name or visible text>` (buttons and tabs first, then text), `text:<string that must be visible>`, `press:<key>`, `wait:<ms>`. It writes `<prefix>-0.png` on load, `<prefix>-<n>.png` after each step, and `<prefix>.json` with console errors, page errors, failed requests, failed steps, missing texts and every button's name. It exits 1 if any of those is non-empty, and gives up after 90 s.
+Steps: `click:<accessible name or visible text>` (buttons and tabs first, then text), `text:<string that must be visible>`, `press:<key>`, `wait:<ms>`. It writes `<prefix>-0.png` on load, `<prefix>-<n>.png` after each step, `<prefix>.webm` (a video of the whole run), and `<prefix>.json` with console errors, page errors, failed requests, failed steps, missing texts and every button's name. It exits 1 if any of those is non-empty, and gives up after 90 s.
 
 Stable handles on the map page are accessible names and visible labels: the tabs `Map` and `Classic Diff`; the toolbar buttons `Changed`, `Full architecture`, `Flow`, `Before`, `After`; the levels `Repo`, `Zone`, `File`, `Code`, `Network`; `Next →` / `← Back` in the route; zone labels (`SHOP`, `UNOWNED`) and station names. Never click by coordinates.
 
@@ -99,4 +99,4 @@ Stops the server this run started (by the pid in `$DV_RUN/serve.pid`, after conf
 | `scripts/page.mjs <url-or-file> <prefix> [step…]` | Drive a page in headless Chrome; save PNGs and JSON |
 | `scripts/cleanup.sh` | Stop this run's server; delete scratch; keep evidence |
 
-One-time setup if `doctor.sh` reports Playwright missing: `mkdir -p ~/.cache/diffora-verify/node && cd ~/.cache/diffora-verify/node && npm init -y && npm i playwright`. `page.mjs` uses the installed Google Chrome (`channel: chrome`), so no browser download is needed; set `DV_CHROME_CHANNEL=chromium` after `npx playwright install chromium` on a machine without Chrome.
+One-time setup if `doctor.sh` reports Playwright missing: `mkdir -p ~/.cache/diffora-verify/node && cd ~/.cache/diffora-verify/node && npm init -y && npm i playwright`. `page.mjs` uses the installed Google Chrome (`channel: chrome`), so no browser download is needed (video needs one small one: `npx playwright install ffmpeg`); set `DV_CHROME_CHANNEL=chromium` after `npx playwright install chromium` on a machine without Chrome.

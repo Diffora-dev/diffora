@@ -3,13 +3,19 @@ package draft
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
-// allowedTools lets the agent read the repo and nothing else.
-const allowedTools = "Read,Glob,Grep,Bash(git ls-files:*),Bash(git log:*),Bash(git show:*)"
+const (
+	allowedTools    = "Read,Glob,Grep,Bash(git ls-files:*),Bash(git log:*),Bash(git show:*)"
+	availableTools  = "Read,Glob,Grep,Bash"
+	disallowedTools = "Write,Edit,NotebookEdit,WebFetch,WebSearch"
+)
 
 // CLI drafts by running the `claude` command in print mode inside the repo,
 // so it reuses the user's existing Claude Code login.
@@ -28,7 +34,7 @@ func (c CLI) bin() string {
 
 // Args are the command line arguments for one call.
 func (c CLI) Args(prompt string) []string {
-	return []string{"-p", prompt, "--allowedTools", allowedTools}
+	return []string{"-p", prompt, "--tools", availableTools, "--allowedTools", allowedTools, "--disallowedTools", disallowedTools}
 }
 
 func (c CLI) Draft(ctx context.Context, req Request) (string, error) {
@@ -40,7 +46,7 @@ func (c CLI) Draft(ctx context.Context, req Request) (string, error) {
 	shown := append([]string(nil), args...)
 	shown[1] = "<prompt>"
 	req.Log.Printf("running in %s: %s %s", req.Dir, c.bin(), strings.Join(shown, " "))
-	err := cmd.Run()
+	err := runWithWaitDelay(cmd)
 	if stderr.Len() > 0 {
 		req.Log.Block("stderr of "+c.bin(), stderr.String())
 	}
@@ -48,6 +54,15 @@ func (c CLI) Draft(ctx context.Context, req Request) (string, error) {
 		return "", fmt.Errorf("%s failed: %w: %s", c.bin(), err, tail(stderr.String(), 500))
 	}
 	return stdout.String(), nil
+}
+
+func runWithWaitDelay(cmd *exec.Cmd) error {
+	cmd.WaitDelay = 5 * time.Second
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return nil
+	}
+	return err
 }
 
 func tail(s string, n int) string {
@@ -61,8 +76,14 @@ func tail(s string, n int) string {
 // Complete runs `claude -p` with no tools, the prompt on stdin, and returns its
 // reply. Stdin because Linux caps one argument at 128 KiB.
 func (c CLI) Complete(ctx context.Context, prompt string, lg *Log) (string, error) {
-	cmd := exec.CommandContext(ctx, c.bin(), "-p")
+	dir, err := os.MkdirTemp("", "diffora-claude-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	cmd := exec.CommandContext(ctx, c.bin(), "-p", "--tools", "", "--strict-mcp-config")
 	cmd.Stdin = strings.NewReader(prompt)
+	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	lg.Printf("running %s -p < <prompt> (%d bytes)", c.bin(), len(prompt))

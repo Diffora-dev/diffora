@@ -63,7 +63,7 @@ func fixture() *symbols.Index {
 	return symbols.NewIndex(files, ws, owner)
 }
 
-func outside(spec string) []string {
+func outside(_, spec string) []string {
 	if spec == "resend" {
 		return []string{"resend"}
 	}

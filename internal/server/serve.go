@@ -66,7 +66,7 @@ type server struct {
 
 	// graph reads a pull request's whole repo and returns its file-level graph.
 	// A variable so tests can stand in for the parser.
-	graph func(ref prurl.Ref) (*filegraph.Whole, error)
+	graph func(ref prurl.Ref, head string) (*filegraph.Whole, error)
 
 	// ask answers a reviewer's question about a PR from the page's report. Nil
 	// when no LLM is reachable: the page then shows no chat. A variable so tests
@@ -77,8 +77,11 @@ type server struct {
 	jobs   map[string]*job
 	repos  map[string]*sync.Mutex
 	graphs map[string]*graphJob
+	asked  int
 	graphQ chan struct{} // one whole-repo read at a time: it is the heavy part
 }
+
+const keptGraphs = 4
 
 // graphJob is the whole-repo graph of one pull request, built the first time
 // a file asks for its callers and callees.
@@ -86,22 +89,25 @@ type graphJob struct {
 	state string // building, ready, failed
 	w     *filegraph.Whole
 	msg   string
+	used  int
 }
 
 func newServer(cache string) *server {
 	s := &server{cache: cache, log: slog.New(slog.NewTextHandler(io.Discard, nil)), jobs: map[string]*job{}, repos: map[string]*sync.Mutex{}, graphs: map[string]*graphJob{}, graphQ: make(chan struct{}, 1)}
-	s.graph = func(ref prurl.Ref) (*filegraph.Whole, error) { return buildWholeGraph(repoDir(cache, ref), ref.Number) }
+	s.graph = func(ref prurl.Ref, head string) (*filegraph.Whole, error) {
+		return buildWholeGraph(repoDir(cache, ref), head)
+	}
 	return s
 }
 
 // buildWholeGraph scans the repo at the pull request's head and resolves every
 // import and call between its files. The station file is not needed: the graph
 // is about files, not stations.
-func buildWholeGraph(dir string, number int) (*filegraph.Whole, error) {
+func buildWholeGraph(dir, head string) (*filegraph.Whole, error) {
 	if parsers.New == nil {
 		return nil, errors.New("this build has no code parser")
 	}
-	sc, err := scan.RunAt(dir, fmt.Sprintf("refs/diffora/pr/%d/head", number), stations.Result{}, parsers.New())
+	sc, err := scan.RunAt(dir, head, stations.Result{}, parsers.New())
 	if err != nil {
 		return nil, err
 	}
@@ -460,12 +466,20 @@ func (s *server) edit(w http.ResponseWriter, r *http.Request) {
 	var msg string
 	var saved stationSave
 	dry := r.URL.Query().Get("dry") == "1"
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, `{"error":"could not read the edit"}`, http.StatusUnprocessableEntity)
+		return
+	}
+	mu := s.repoLock(ref)
+	mu.Lock()
+	defer mu.Unlock()
 	switch parts[0] {
 	case "review":
 		dry = false
-		msg, err = s.saveReview(ref, rep, http.MaxBytesReader(w, r.Body, 1<<20))
+		msg, err = s.saveReview(ref, rep, bytes.NewReader(body))
 	case "stations":
-		saved, err = editStationFile(repoDir(s.cache, ref), fmt.Sprintf("refs/diffora/pr/%d/head", ref.Number), stationfile.DefaultFile, http.MaxBytesReader(w, r.Body, 1<<20), dry)
+		saved, err = editStationFile(repoDir(s.cache, ref), fmt.Sprintf("refs/diffora/pr/%d/head", ref.Number), stationfile.DefaultFile, bytes.NewReader(body), dry)
 		msg = saved.File
 	default:
 		http.Error(w, "unknown edit", http.StatusNotFound)
@@ -624,14 +638,23 @@ func (s *server) fileGraph(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this pull request has not been opened", http.StatusNotFound)
 		return
 	}
-	k := key(ref)
+	out, err := repo.Git(repoDir(s.cache, ref), "rev-parse", "--verify", fmt.Sprintf("refs/diffora/pr/%d/head", ref.Number))
+	if err != nil {
+		s.log.Warn("graph head not found", "pr", ref.Key(), "err", err.Error())
+		http.Error(w, "could not read the pull request", http.StatusInternalServerError)
+		return
+	}
+	head := strings.TrimSpace(string(out))
+	k := strings.ToLower(ref.Owner+"/"+ref.Repo) + "@" + head
 	s.mu.Lock()
 	g := s.graphs[k]
 	if g == nil {
 		g = &graphJob{state: "building"}
 		s.graphs[k] = g
-		go s.buildGraph(ref, k, g)
+		go s.buildGraph(ref, head, g)
 	}
+	s.asked++
+	g.used = s.asked
 	state, whole, msg := g.state, g.w, g.msg
 	if state == "failed" {
 		delete(s.graphs, k) // the next ask tries again
@@ -653,12 +676,28 @@ func (s *server) fileGraph(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *server) buildGraph(ref prurl.Ref, k string, g *graphJob) {
+func (s *server) dropOldGraph() {
+	ready, oldest := 0, ""
+	for k, g := range s.graphs {
+		if g.state != "ready" {
+			continue
+		}
+		ready++
+		if oldest == "" || g.used < s.graphs[oldest].used {
+			oldest = k
+		}
+	}
+	if ready > keptGraphs {
+		delete(s.graphs, oldest)
+	}
+}
+
+func (s *server) buildGraph(ref prurl.Ref, head string, g *graphJob) {
 	s.graphQ <- struct{}{}
 	defer func() { <-s.graphQ }()
 	start := time.Now()
 	s.log.Info("graph started", "pr", ref.Key())
-	w, err := s.graph(ref)
+	w, err := s.graph(ref, head)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil {
@@ -667,6 +706,7 @@ func (s *server) buildGraph(ref prurl.Ref, k string, g *graphJob) {
 		return
 	}
 	g.state, g.w = "ready", w
+	s.dropOldGraph()
 	s.log.Info("graph done", "pr", ref.Key(), "edges", w.N, "seconds", time.Since(start).Seconds())
 }
 
