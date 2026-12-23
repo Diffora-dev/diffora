@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { dialogKey, mergeView, type MergeState } from "../src/merge.ts";
 
@@ -26,6 +27,10 @@ test("a page built before newer commits offers a rebuild, not a merge", () => {
 
 test("once merged, review and comment actions are off and no button is left", () => {
   assert.deepEqual(mergeView(state({ state: "merged" }), "abc123"), { merged: true, button: null });
+  const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  for (const sel of [".write", ".pbanner", ".cl-plus", ".cm-comp", ".cm-reply"]) {
+    assert.match(css, new RegExp(`\\.merged \\${sel}(?![\\w-])[^{]*\\{[^}]*display:\\s*none`), `${sel} stays on after a merge`);
+  }
 });
 
 test("a closed, unmerged PR gets no button and keeps its actions", () => {
