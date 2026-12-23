@@ -29,19 +29,8 @@ func BuildWhole(ix *symbols.Index) *Whole {
 		set[k] = set[k] || call
 	}
 	for _, p := range ix.Paths() {
-		f, _ := ix.File(p)
-		for _, im := range f.Imports {
-			if t, kind := ix.ResolveModule(p, im.Module); kind == symbols.Internal {
-				add(p, t, false)
-			}
-		}
-		for _, ex := range f.Exports {
-			if ex.Module == "" {
-				continue
-			}
-			if t, kind := ix.ResolveModule(p, ex.Module); kind == symbols.Internal {
-				add(p, t, false)
-			}
+		for _, t := range fileImportEdges(ix, p) {
+			add(p, t, false)
 		}
 		for _, r := range ix.ResolveCalls(p) {
 			if r.Found {
@@ -69,6 +58,25 @@ func BuildWhole(ix *symbols.Index) *Whole {
 		}
 	}
 	return w
+}
+
+func fileImportEdges(ix *symbols.Index, p string) []string {
+	f, _ := ix.File(p)
+	var out []string
+	for _, im := range f.Imports {
+		if t, kind := ix.ResolveModule(p, im.Module); kind == symbols.Internal {
+			out = append(out, t)
+		}
+	}
+	for _, ex := range f.Exports {
+		if ex.Module == "" {
+			continue
+		}
+		if t, kind := ix.ResolveModule(p, ex.Module); kind == symbols.Internal {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // Neighbour is a file next to another: a caller or a callee.

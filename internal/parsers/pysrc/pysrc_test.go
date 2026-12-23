@@ -186,7 +186,7 @@ def factory():
 func TestRefsExact(t *testing.T) {
 	want := []lang.Ref{
 		{Name: "g", Line: 11, In: "top"},
-		{Name: "d", Line: 19, In: "C.meth"}, {Name: "z", Line: 19, In: "C.meth"},
+		{Name: "d", Member: "thing", Line: 19, In: "C.meth"}, {Name: "z", Line: 19, In: "C.meth"},
 		{Name: "g", Line: 26, In: "plain"}, {Name: "h", Line: 26, In: "plain"},
 	}
 	if got := parse(t).Refs; !reflect.DeepEqual(got, want) {

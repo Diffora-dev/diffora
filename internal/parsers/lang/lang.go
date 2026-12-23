@@ -53,9 +53,10 @@ type Call struct {
 // by an import are recorded, except in Go, where the reader records every
 // selector operand and qualified type and the resolver filters them.
 type Ref struct {
-	Name string // the name as written
-	Line int
-	In   string // enclosing definition, "" at module level
+	Name   string // the name as written
+	Member string // the member it names, when there is one: "make" in Baz.make or Baz::make
+	Line   int
+	In     string // enclosing definition, "" at module level
 }
 
 // File is everything found in one source file. Path is relative to the repo root.
