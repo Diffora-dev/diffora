@@ -184,7 +184,7 @@ func TestMultiLineImportCoversMiddleLine(t *testing.T) {
 
 func TestTrivialLines(t *testing.T) {
 	src := "'use client'\n\nimport a from 'a'\n// note\n/* one */\n/*\n * two\n */\nconst x = 1 // tail\n/* c */ const y = 2\n"
-	got := TrivialLines([]byte(src))
+	got := TrivialLines("a.ts", []byte(src))
 	want := map[int]bool{1: true, 2: true, 4: true, 5: true, 6: true, 7: true, 8: true}
 	for _, k := range []int{3, 9, 10} {
 		if got[k] {
