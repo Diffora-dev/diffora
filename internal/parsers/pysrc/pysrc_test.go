@@ -141,6 +141,48 @@ func TestRefsSkipImportsAttributesAndKeywordNames(t *testing.T) {
 	}
 }
 
+func TestNestedFunctionBelongsToOuterDef(t *testing.T) {
+	const src = `import stripe
+
+def retry(fn):
+    def wrapper():
+        stripe.charge()
+        def again():
+            stripe.refund()
+    return wrapper
+
+class C:
+    def meth(self):
+        def inner():
+            stripe.void()
+
+def factory():
+    class Local:
+        def run(self):
+            def step():
+                stripe.capture()
+`
+	f, err := New().Parse("pkg/nested.py", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls, refs []string
+	for _, c := range f.Calls {
+		calls = append(calls, c.Name+"@"+c.In)
+	}
+	for _, r := range f.Refs {
+		refs = append(refs, r.Name+"@"+r.In)
+	}
+	want := []string{"charge@retry", "refund@retry", "void@C.meth", "capture@Local.run"}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("calls: got %v want %v", calls, want)
+	}
+	want = []string{"stripe@retry", "stripe@retry", "stripe@C.meth", "stripe@Local.run"}
+	if !reflect.DeepEqual(refs, want) {
+		t.Errorf("refs: got %v want %v", refs, want)
+	}
+}
+
 func TestSyntaxErrorsAreReported(t *testing.T) {
 	f, err := New().Parse("bad.py", []byte("def broken(:\n  pass\n"))
 	if err != nil || !f.HasError {
