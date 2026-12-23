@@ -522,7 +522,7 @@ async function show(full: Report): Promise<void> {
   }
   function renderPanel(): void {
     const cs = comments?.state;
-    drawPanel(panel, {
+    drawPanel(panel, { postPR: comments ? (b) => comments.postPR(b) : undefined,
       comments: comments && cs ? { count: cs.pr.length, authors: [...new Set(cs.pr.map((x) => x.author))], pending: cs.pending.length, onOpen: openComments } : undefined,
       onSubmitReview: comments && !merged ? () => void submitReview() : undefined, report, tab: ptab, onTab: (t) => { ptab = t; renderPanel(); }, colorOf, analysis, stops, step, place, onStep: goStep, onPlace: pick, onZoom: (id) => view?.frame([id], 0.5, 120), onOpenFile: (path) => overlay?.open(path), onEdit: editable ? edit : undefined, onAssign: assignable ? (paths) => assign(paths) : undefined });
   }
