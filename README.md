@@ -6,25 +6,36 @@
 
 ![A Diffora review of a pull request: the summary and risks beside a map of the repository, then a step-by-step route through the changes](docs/images/map.gif)
 
-**[▶ Try the live demo](https://diffora-dev.github.io/diffora/pr-10.html)**: Diffora reviewing one of its own pull requests, in your browser. [More demos](https://diffora-dev.github.io/diffora/)
+## Try it with no install
 
-## Try it
+Take any pull request on a public GitHub repository and replace `github.com` with `www.diffora.dev` in its URL:
+
+```
+https://github.com/Diffora-dev/diffora/pull/60
+https://www.diffora.dev/Diffora-dev/diffora/pull/60
+```
+
+**[▶ Open the demo](https://www.diffora.dev/Diffora-dev/diffora/pull/60)**: Diffora reviewing one of its own pull requests, in your browser. This works for open source (public) repositories only.
+
+If it's useful, a ⭐ helps other reviewers find it.
+
+## Run it locally
 
 ```bash
 brew install Diffora-dev/tap/diffora
 
 git clone https://github.com/Diffora-dev/diffora && cd diffora
-diffora view https://github.com/Diffora-dev/diffora/pull/10 -open
+diffora view https://github.com/Diffora-dev/diffora/pull/60 -open
 ```
 
-No setup step: if the repository has no station file (the short YAML file that names the parts of your system), `view` has an LLM draft one, then builds the page. To try your own code, run it inside a clone of your repository with one of its PR links.
+Run `diffora view` inside a clone of the PR's repository. On PR #60 the page is written in about 34 seconds. To try your own code, run it inside a clone of your repository with one of its PR links. The parts of your system come from a short YAML [station file](docs/station-file.md).
 
 You need:
 
 - the [GitHub CLI](https://cli.github.com), signed in (`gh auth login`)
-- [Claude Code](https://claude.com/claude-code), signed in, or `ANTHROPIC_API_KEY` set
+- [Claude Code](https://claude.com/claude-code), signed in, or `ANTHROPIC_API_KEY` set, for the written review
 
-The first run on a repository takes a minute or two, most of it the LLM. Homebrew installs a prebuilt binary on macOS and Linux. Without Homebrew, [download one](docs/quickstart.md#1-install).
+The Homebrew formula builds Diffora from the source tarball. For other options, see the [Quickstart](docs/quickstart.md).
 
 ## Why
 
@@ -51,7 +62,7 @@ Agents put more code into a pull request than a person can read line by line, an
 
 Have an idea or feedback? [Open an issue](https://github.com/Diffora-dev/diffora/issues/new/choose) or start a [discussion](https://github.com/Diffora-dev/diffora/discussions).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). A new language parser is the easiest place to start. Report security problems privately: [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). A new language parser is the easiest place to start: Rust, C#, JavaScript and an OpenAI-compatible backend are open [good first issues](https://github.com/Diffora-dev/diffora/labels/good%20first%20issue). Report security problems privately: [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

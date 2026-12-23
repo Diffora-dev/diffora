@@ -3,7 +3,7 @@
 // between tiles: the lines this PR crosses in orange, the rest grey. Pan and
 // zoom move one camera; what is drawn depends on how far in it is.
 
-import { conflictStations, conflictText, connChange, edgeClasses, onlyNewFiles, statusText, UNOWNED_ID, type Analysis } from "./model.ts";
+import { conflictStations, conflictText, connChange, edgeClasses, onlyNewFiles, statusText, UNOWNED_ID, untested, type Analysis } from "./model.ts";
 import type { Cover, EdgeData, Report, StationData } from "./types.ts";
 import type { MiniSource } from "./minimap.ts";
 import { HEAD, LABEL, LABEL_MAX, PAD, dotPlan, labelChars, labelFits, labelText, layoutTile, layoutZones, namedInside, leaderPath, placeLabels as placeLabelBoxes, roadPath, roundPath, routeRoads, type Box, type FileBox, type FileItem, type StationIn } from "./zones-layout.ts";
@@ -113,10 +113,6 @@ export function readingOrder(report: Report, ids: string[]): string[] {
   const L = layoutZones(zoneStations(report).map((s) => stationIn(s, !!report.named)));
   const at = (id: string) => L.tiles.get(id) ?? { x: 0, y: 0 };
   return [...ids].sort((a, b) => at(a).y - at(b).y || at(a).x - at(b).x);
-}
-
-export function untested(c: Cover): boolean {
-  return !(c.tests && c.tests.length) && !(c.via && c.via.length);
 }
 
 /** What the layout needs of a station: its group, and how many boxes its tile must hold. */

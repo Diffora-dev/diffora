@@ -13,7 +13,6 @@ import (
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
-	"github.com/Diffora-dev/diffora/internal/stationfile/glob"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
@@ -63,7 +62,7 @@ func Run(dir, stationsFile string, p lang.Parser) (Result, error) {
 	if sres.Errors() > 0 {
 		return Result{Stations: sres}, fmt.Errorf("%s has %d errors; run `diffora check` to see them", stationsFile, sres.Errors())
 	}
-	return Build(files, func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }, sres, p)
+	return Build(files, func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }, sres, p), nil
 }
 
 // RunAt scans the repo as it was at commit rev, whatever is on disk. sres is
@@ -90,18 +89,15 @@ func RunAt(dir, rev string, sres stations.Result, p lang.Parser) (Result, error)
 			return nil, os.ErrNotExist
 		}
 		return b, nil
-	}, sres, p)
+	}, sres, p), nil
 }
 
 // Build scans the files listed, reading each through read. sres is the
 // checked station file.
-func Build(files []string, read func(string) ([]byte, error), sres stations.Result, p lang.Parser) (Result, error) {
+func Build(files []string, read func(string) ([]byte, error), sres stations.Result, p lang.Parser) Result {
 	start := time.Now()
 	res := Result{Imports: map[symbols.Kind]int{}, Stations: sres}
-	owner, err := ownerFunc(res.Stations)
-	if err != nil {
-		return res, err
-	}
+	owner := ownerFunc(res.Stations)
 
 	var parsed []lang.File
 	fileSet := map[string]bool{}
@@ -173,47 +169,17 @@ func Build(files []string, read func(string) ([]byte, error), sres stations.Resu
 		}
 	}
 	res.Elapsed = time.Since(start)
-	return res, nil
+	return res
 }
 
-// ownerFunc returns a function mapping a path to the id of the station whose
-// globs match it ("" when none do). Outside stations own no files.
-func ownerFunc(r stations.Result) (func(string) string, error) {
-	type compiled struct {
-		id   string
-		pats []*glob.Pattern
-	}
-	var cs []compiled
-	for _, s := range r.Stations {
-		if s.Outside {
-			continue
-		}
-		c := compiled{id: s.ID}
-		for _, g := range s.Files {
-			p, err := glob.Compile(g)
-			if err != nil {
-				return nil, fmt.Errorf("station %s: %w", s.ID, err)
-			}
-			c.pats = append(c.pats, p)
-		}
-		cs = append(cs, c)
-	}
+func ownerFunc(r stations.Result) func(string) string {
 	cache := map[string]string{}
 	return func(path string) string {
-		if id, ok := cache[path]; ok {
-			return id
+		id, ok := cache[path]
+		if !ok {
+			id, _ = r.Owner(path)
+			cache[path] = id
 		}
-		id := ""
-	outer:
-		for _, c := range cs {
-			for _, p := range c.pats {
-				if p.Match(path) {
-					id = c.id
-					break outer
-				}
-			}
-		}
-		cache[path] = id
 		return id
-	}, nil
+	}
 }

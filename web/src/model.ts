@@ -1,7 +1,7 @@
 // Pure logic: which stations are lit, which are their neighbours, what to show.
 // No DOM here, so it can be tested with node.
 
-import type { Change, EdgeData, Decision, Recommendation, Report, Review, Risk, StationData, Why } from "./types.ts";
+import type { Change, Cover, EdgeData, Decision, Recommendation, Report, Review, Risk, StationData, Why } from "./types.ts";
 
 /** The id of the pseudo-station that holds files no station owns. */
 export const UNOWNED_ID = "__unowned__";
@@ -303,6 +303,10 @@ export interface Stop {
   stations?: string[]; // stations those files sit in
 }
 
+export function untested(c: Cover): boolean {
+  return !c.tests?.length;
+}
+
 /**
  * The review route: an overview, then each touched station in `order`, then,
  * if any, the files nobody owns. `order` lists touched station ids, normally
@@ -344,7 +348,7 @@ export function buildStops(r: Report, a: Analysis, order: string[]): Stop[] {
   }
   const covers = r.covers ?? [];
   if (covers.length > 0) {
-    const bare = covers.filter((c) => !(c.tests?.length));
+    const bare = covers.filter(untested);
     stops.push({
       kind: "tests",
       title: "Changed logic and tests",

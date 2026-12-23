@@ -23,11 +23,7 @@ func seedFromCode(dir string, files []string, o *draft.Outcome, errw io.Writer, 
 		return
 	}
 	read := func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }
-	sc, err := scan.Build(files, read, o.Result, parsers.New())
-	if err != nil {
-		lg.Printf("seeding from the code skipped: %v", err)
-		return
-	}
+	sc := scan.Build(files, read, o.Result, parsers.New())
 	rep := verifyScan(o.Result, sc)
 	y, st := draft.Seed(o.YAML, rep)
 	if st == (draft.SeedStats{}) {
@@ -53,10 +49,7 @@ func scanEvidence(dir string, files []string) func(draft.Outcome) string {
 	}
 	return func(o draft.Outcome) string {
 		read := func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }
-		sc, err := scan.Build(files, read, o.Result, parsers.New())
-		if err != nil {
-			return ""
-		}
+		sc := scan.Build(files, read, o.Result, parsers.New())
 		return draft.Evidence(verifyScan(o.Result, sc))
 	}
 }

@@ -10,7 +10,7 @@
 //     gives yaml, `x/y/v2` gives y); the resolver corrects it from the
 //     package's own `package` line when the repo has that package. Blank and
 //     dot imports have the module but no Specs.
-//   - Defs are functions, methods ("Server.Handle"), types and top-level
+//   - Defs are functions, methods ("Server.Handle"), and top-level types,
 //     consts and vars. A Go package is a folder, so the resolver looks a
 //     name up in every file of the folder, not just one.
 package gosrc
@@ -64,7 +64,7 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 				fi.Defs = append(fi.Defs, treeutil.Def(name, "method", n))
 			}
 		case "type_spec", "type_alias":
-			if name := treeutil.Field(n, "name", src); name != "" {
+			if name := treeutil.Field(n, "name", src); name != "" && topLevel(n) {
 				kind := "type"
 				if t := n.ChildByFieldName("type"); t != nil && t.Type() == "struct_type" {
 					kind = "class"
@@ -127,7 +127,7 @@ func readImport(n *sitter.Node, src []byte) (lang.Import, bool) {
 	if nm := n.ChildByFieldName("name"); nm != nil {
 		switch nm.Type() {
 		case "package_identifier":
-			local = nm.Content(src)
+			local, im.Alias = nm.Content(src), true
 		default: // "_" and "."
 			return im, true
 		}
@@ -162,7 +162,7 @@ func methodName(n *sitter.Node, src []byte) string {
 	return name
 }
 
-// topLevel reports whether a const or var spec is at package level.
+// topLevel reports whether a type, const or var spec is at package level.
 func topLevel(n *sitter.Node) bool {
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		switch p.Type() {
@@ -228,8 +228,8 @@ func rootName(f *sitter.Node, src []byte) string {
 	return ""
 }
 
-// readRefs finds mentions of imported package names outside the import block:
-// `util.Fmt`, a type `store.Store`, a value `store.Default`.
+// readRefs finds what may mention a package outside the import block: imported
+// names, selector operands and qualified types. The resolver filters them.
 func readRefs(root *sitter.Node, src []byte, imports []lang.Import) []lang.Ref {
 	locals := map[string]bool{}
 	for _, im := range imports {
@@ -247,7 +247,8 @@ func readRefs(root *sitter.Node, src []byte, imports []lang.Import) []lang.Ref {
 		case "import_declaration":
 			return
 		case "identifier", "package_identifier":
-			if name := n.Content(src); locals[name] {
+			parent := n.Parent().Type()
+			if name := n.Content(src); locals[name] || parent == "selector_expression" || parent == "qualified_type" {
 				out = append(out, lang.Ref{Name: name, Line: treeutil.Line(n), In: enclosingDef(n, src)})
 			}
 			return

@@ -3,10 +3,12 @@ package draft
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 const (
@@ -44,7 +46,7 @@ func (c CLI) Draft(ctx context.Context, req Request) (string, error) {
 	shown := append([]string(nil), args...)
 	shown[1] = "<prompt>"
 	req.Log.Printf("running in %s: %s %s", req.Dir, c.bin(), strings.Join(shown, " "))
-	err := cmd.Run()
+	err := runWithWaitDelay(cmd)
 	if stderr.Len() > 0 {
 		req.Log.Block("stderr of "+c.bin(), stderr.String())
 	}
@@ -52,6 +54,15 @@ func (c CLI) Draft(ctx context.Context, req Request) (string, error) {
 		return "", fmt.Errorf("%s failed: %w: %s", c.bin(), err, tail(stderr.String(), 500))
 	}
 	return stdout.String(), nil
+}
+
+func runWithWaitDelay(cmd *exec.Cmd) error {
+	cmd.WaitDelay = 5 * time.Second
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return nil
+	}
+	return err
 }
 
 func tail(s string, n int) string {

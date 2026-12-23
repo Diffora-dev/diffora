@@ -351,6 +351,17 @@ func TestCLIBackendFailure(t *testing.T) {
 	}
 }
 
+func TestCLIKeepsReplyWhenChildHoldsOutput(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho reply\nsleep 30 &\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := CLI{Bin: script}.Draft(context.Background(), Request{Prompt: "p", Dir: t.TempDir()})
+	if err != nil || reply != "reply\n" {
+		t.Errorf("reply = %q, err = %v", reply, err)
+	}
+}
+
 func TestLogRedactsSecretsAndNilIsSafe(t *testing.T) {
 	var nilLog *Log
 	nilLog.Printf("ignored %d", 1)

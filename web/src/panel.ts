@@ -1,7 +1,7 @@
 // The left panel: the review route (a stop per touched station) or, after a
 // click on the map, the details of one place. Text is set with textContent only.
 
-import { UNOWNED_ID, breakdown, changeKind, connections, plural, statusText, whyText, type Analysis, type Stop } from "./model.ts";
+import { UNOWNED_ID, breakdown, changeKind, connections, plural, statusText, untested, whyText, type Analysis, type Stop } from "./model.ts";
 import { openPR } from "./openpr.ts";
 import { avatarColor, initials } from "./comments.ts";
 import type { Change, Decision, Recommendation, Report, Risk, StackPR, Why } from "./types.ts";
@@ -356,7 +356,7 @@ function summaryView(body: HTMLElement, c: PanelCtx): void {
 }
 
 function routeView(body: HTMLElement, foot: HTMLElement, c: PanelCtx): void {
-  const untestedN = (c.report.covers ?? []).filter((x) => !(x.tests && x.tests.length) && !(x.via && x.via.length)).length;
+  const untestedN = (c.report.covers ?? []).filter(untested).length;
   const tri = h("div", "triage");
   tri.append(h("span", "", plural(c.stops.length, "stop")));
   if (untestedN) tri.append(h("span", "tri-sep", "\u00b7"), h("span", "tri-risk", `${untestedN} without a test`));
@@ -420,8 +420,8 @@ function routeView(body: HTMLElement, foot: HTMLElement, c: PanelCtx): void {
 
 function testsBody(b: HTMLElement, r: Report): void {
   const covers = r.covers ?? [];
-  const bare = covers.filter((c) => !c.tests?.length);
-  const covered = covers.filter((c) => c.tests?.length);
+  const bare = covers.filter(untested);
+  const covered = covers.filter((c) => !untested(c));
   if (bare.length) {
     b.append(h("span", "mini", "No test references these"));
     const ul = h("ul", "whys bare");
