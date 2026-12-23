@@ -79,13 +79,17 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 			}
 		case "call":
 			f := n.ChildByFieldName("function")
-			if f == nil || throughCall(f) {
+			if f == nil {
+				return
+			}
+			name, root, ok := treeutil.Callee(f, src, callNodes)
+			if !ok {
 				return
 			}
 			fi.Calls = append(fi.Calls, lang.Call{
 				Callee:  f.Content(src),
-				Name:    lastName(f, src),
-				Root:    rootName(f, src),
+				Name:    name,
+				Root:    root,
 				Line:    treeutil.Line(n),
 				EndLine: treeutil.EndLine(n),
 				In:      enclosingDef(n, src),
@@ -210,41 +214,10 @@ func enclosingDef(n *sitter.Node, src []byte) string {
 	return ""
 }
 
-// lastName returns the final identifier of a callee: `a.b.c` gives c.
-func lastName(f *sitter.Node, src []byte) string {
-	switch f.Type() {
-	case "attribute":
-		return treeutil.Field(f, "attribute", src)
-	case "identifier":
-		return f.Content(src)
-	}
-	return ""
-}
-
-// throughCall reports whether a callee is an attribute chain hanging off
-// another call, like `foo(x).bar`: that call is on foo's result.
-func throughCall(f *sitter.Node) bool {
-	for f != nil && f.Type() == "attribute" {
-		f = f.ChildByFieldName("object")
-	}
-	return f != nil && f.Type() == "call"
-}
-
-// rootName returns the first identifier of a callee: `a.b.c` gives a.
-func rootName(f *sitter.Node, src []byte) string {
-	for f != nil {
-		switch f.Type() {
-		case "identifier":
-			return f.Content(src)
-		case "attribute":
-			f = f.ChildByFieldName("object")
-		case "call":
-			f = f.ChildByFieldName("function")
-		default:
-			return ""
-		}
-	}
-	return ""
+var callNodes = treeutil.CallNodes{
+	Calls:   map[string]bool{"call": true},
+	Members: map[string][2]string{"attribute": {"object", "attribute"}},
+	Names:   map[string]bool{"identifier": true},
 }
 
 var refNodes = treeutil.RefNodes{
