@@ -5,6 +5,7 @@
 // machine; nothing is committed or pushed) and builds the page again; the page
 // then reloads and says what happened, with Undo. Text is set with textContent only.
 
+import { button, h } from "./dom.ts";
 import { reloadAfterSave } from "./viewstate.ts";
 import type { StationData } from "./types.ts";
 import type { AssignTarget } from "./zones.ts";
@@ -26,19 +27,6 @@ const NOTE_KEY = "diffora-saved-note";
 
 interface DiffLine { op: "+" | "-" | " "; text: string }
 interface Reply { ok?: boolean; error?: string; diff?: DiffLine[]; warnings?: string[]; tracked?: boolean; undo?: boolean; file?: string }
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
-function button(cls: string, text: string, onClick: () => void): HTMLButtonElement {
-  const b = h("button", cls, text);
-  b.type = "button";
-  b.addEventListener("click", onClick);
-  return b;
-}
 
 /** "scripts/backfill.py" → "scripts/**"; a file at the top of the repo stays itself. */
 export function folderOf(p: string): string {

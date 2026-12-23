@@ -2,6 +2,7 @@
 // click on the map, the details of one place. Text is set with textContent only.
 
 import { UNOWNED_ID, breakdown, changeKind, connections, plural, statusText, untested, whyText, type Analysis, type Stop } from "./model.ts";
+import { button, h, prWhere } from "./dom.ts";
 import { openPR } from "./openpr.ts";
 import { avatarColor, initials } from "./comments.ts";
 import type { Change, Decision, Recommendation, Report, Risk, StackPR, Why } from "./types.ts";
@@ -79,10 +80,12 @@ function stackCard(r: Report): HTMLElement | null {
     row.append(h("span", "stack-dot"), h("span", "stack-num", `#${s.number}`), h("span", "stack-title", s.title), h("span", "stack-badge", badge));
     if (!s.current) {
       // Served by diffora: the PR opens in this screen, at its own address. A saved page has no server, so GitHub.
-      const here = /^\/([^/]+\/[^/]+)\/pull\/\d+/.exec(location.pathname);
+      const here = prWhere();
+      const gh = new URL(r.pr?.url ?? "", location.href);
+      const there = r.pr?.url ? prWhere(gh.pathname) : null;
       const a = h("a", "stack-a");
       if (here) {
-        a.href = `/${here[1]}/pull/${s.number}`;
+        a.href = `/${here.owner}/${here.repo}/pull/${s.number}`;
         a.title = `Review #${s.number}`;
         const to = a.href;
         a.addEventListener("click", (e) => {
@@ -90,8 +93,8 @@ function stackCard(r: Report): HTMLElement | null {
           e.preventDefault();
           void openPR(new URL(to).pathname, `#${s.number}`);
         });
-      } else if (r.pr?.url) {
-        a.href = r.pr.url.replace(/\/pull\/\d+.*$/, `/pull/${s.number}`);
+      } else if (there) {
+        a.href = `${gh.origin}/${there.owner}/${there.repo}/pull/${s.number}`;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         a.title = `Open #${s.number} on GitHub`;
@@ -125,20 +128,6 @@ function assignRow(c: PanelCtx, paths: string[]): HTMLElement | null {
   b.title = "Add them to a station in .diffora/stations.yaml";
   row.append(b, h("span", "mini assign-tip", "or drag them onto a station on the map"));
   return row;
-}
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
-
-function button(cls: string, text: string, onClick: () => void): HTMLButtonElement {
-  const b = h("button", cls, text);
-  b.type = "button";
-  b.addEventListener("click", onClick);
-  return b;
 }
 
 function fileItems(ul: HTMLUListElement, changes: Change[], open?: (path: string) => void): void {

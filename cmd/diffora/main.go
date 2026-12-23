@@ -28,6 +28,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/ai/story"
 	"github.com/Diffora-dev/diffora/internal/ai/tour"
 	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
+	"github.com/Diffora-dev/diffora/internal/codeanalysis/verify"
 	"github.com/Diffora-dev/diffora/internal/config"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/parsers"
@@ -265,16 +266,7 @@ func addBefore(rep *match.Report, f matchFlags, res stations.Result, errw io.Wri
 		fmt.Fprintf(errw, "diffora: note: could not scan the base commit (%v); the Before view is off\n", err)
 		return
 	}
-	vr := verifyScan(res, sc)
-	var verdicts []match.Verdict
-	for _, e := range vr.Edges {
-		verdicts = append(verdicts, match.Verdict{From: e.From, To: e.To, Status: string(e.Status)})
-	}
-	var gaps []match.Gap
-	for _, m := range vr.Missing {
-		gaps = append(gaps, match.Gap{From: m.From, To: m.To})
-	}
-	rep.ApplyBefore(verdicts, gaps)
+	rep.ApplyBefore(verdictsAndGaps(verifyScan(res, sc)))
 }
 
 // enrichReport scans the repo at the PR's head and adds what the code shows:
@@ -294,7 +286,14 @@ func enrichReport(rep *match.Report, f matchFlags, res stations.Result, errw io.
 	if !*f.noTrace {
 		traceChanges(rep, f, res, sc, errw)
 	}
-	vr := verifyScan(res, sc)
+	rep.ApplyVerify(verdictsAndGaps(verifyScan(res, sc)))
+	if rep.Diffs != nil { // `map`: the page also shows the base commit (Before/After) and gets the file graph and texts
+		addBefore(rep, f, res, errw)
+		addFileGraph(rep, f, sc, errw)
+	}
+}
+
+func verdictsAndGaps(vr verify.Report) ([]match.Verdict, []match.Gap) {
 	var verdicts []match.Verdict
 	for _, e := range vr.Edges {
 		verdicts = append(verdicts, match.Verdict{From: e.From, To: e.To, Status: string(e.Status), Prov: e.Prov})
@@ -307,11 +306,7 @@ func enrichReport(rep *match.Report, f matchFlags, res stations.Result, errw io.
 		}
 		gaps = append(gaps, g)
 	}
-	rep.ApplyVerify(verdicts, gaps)
-	if rep.Diffs != nil { // `map`: the page also shows the base commit (Before/After) and gets the file graph and texts
-		addBefore(rep, f, res, errw)
-		addFileGraph(rep, f, sc, errw)
-	}
+	return verdicts, gaps
 }
 
 // addFileGraph adds the file-level graph around the changed code and the text
@@ -791,19 +786,13 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 // (generate) and saves the answer; a reviewer's run (-reviewer) shows only a
 // file that is already there and never calls an LLM.
 func addTour(rep *match.Report, dir, head string, reviewer, noStories bool, generate func(), errw io.Writer) {
-	out, err := repo.Git(dir, "rev-parse", head)
+	sha, path, rel, err := tour.At(dir, head)
 	if err != nil {
 		if !noStories && !reviewer {
 			generate()
 		}
 		return
 	}
-	sha := strings.TrimSpace(string(out))
-	if len(sha) > 12 {
-		sha = sha[:12]
-	}
-	path := tour.Path(dir, sha)
-	rel := filepath.ToSlash(filepath.Join(tour.Dir, sha+".yaml"))
 	if _, err := os.Stat(path); err == nil {
 		l, err := tour.Read(path, *rep)
 		switch {

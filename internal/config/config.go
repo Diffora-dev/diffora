@@ -36,8 +36,7 @@ type Config struct {
 	LogEnabled bool
 	LogDir     string // as written in the file or the default
 
-	MetricsEnabled   bool // local fix-time records; default true
-	TelemetryEnabled bool // opt-in; default false
+	MetricsEnabled bool // local fix-time records; default true
 
 	ReviewBackend string // who reviews the init draft: auto, codex, same or none
 	ReviewModel   string // reviewer model; "" means the reviewer's default
@@ -71,7 +70,8 @@ func Load(dir string) (Config, error) {
 	}
 	for _, p := range root.Pairs {
 		if p.Key == "telemetry" {
-			if err := loadEnabled(p, &c.TelemetryEnabled); err != nil {
+			var reserved bool
+			if err := loadEnabled(p, &reserved); err != nil {
 				return Default(), err
 			}
 			continue
@@ -100,13 +100,8 @@ func Load(dir string) (Config, error) {
 			}
 			switch q.Key {
 			case "enabled":
-				switch strings.ToLower(q.Val.Value) {
-				case "true":
-					c.LogEnabled = true
-				case "false":
-					c.LogEnabled = false
-				default:
-					return Default(), fmt.Errorf("%s: line %d: enabled must be true or false, got %q", File, q.Line, q.Val.Value)
+				if c.LogEnabled, err = enabledValue(q); err != nil {
+					return Default(), err
 				}
 			case "dir":
 				if strings.TrimSpace(q.Val.Value) == "" {
@@ -146,19 +141,25 @@ func loadEnabled(p yamlsubset.Pair, dst *bool) error {
 		if q.Key != "enabled" {
 			return fmt.Errorf("%s: line %d: unknown key %q under %s (known: enabled)", File, q.Line, q.Key, p.Key)
 		}
-		if q.Val.Kind != yamlsubset.Scalar {
-			return fmt.Errorf("%s: line %d: enabled must be true or false", File, q.Line)
-		}
-		switch strings.ToLower(q.Val.Value) {
-		case "true":
-			*dst = true
-		case "false":
-			*dst = false
-		default:
-			return fmt.Errorf("%s: line %d: enabled must be true or false, got %q", File, q.Line, q.Val.Value)
+		var err error
+		if *dst, err = enabledValue(q); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func enabledValue(q yamlsubset.Pair) (bool, error) {
+	if q.Val.Kind != yamlsubset.Scalar {
+		return false, fmt.Errorf("%s: line %d: enabled must be true or false", File, q.Line)
+	}
+	switch strings.ToLower(q.Val.Value) {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return false, fmt.Errorf("%s: line %d: enabled must be true or false, got %q", File, q.Line, q.Val.Value)
 }
 
 // loadReview reads the review section: backend and model.

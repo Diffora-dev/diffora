@@ -1,4 +1,5 @@
 import type { Where } from "./comments.ts";
+import { h } from "./dom.ts";
 
 export type Method = "merge" | "squash" | "rebase";
 export interface MergeState { state: "open" | "merged" | "closed"; methods: Method[]; defaultMethod: Method; head: string; base: string }
@@ -23,13 +24,6 @@ const LABELS: Record<Method, { title: string; sub: string }> = {
   squash: { title: "Squash and merge", sub: "All commits become one commit" },
   rebase: { title: "Rebase and merge", sub: "Every commit is replayed on top, no merge commit" },
 };
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
 
 export function dialogKey(key: string, onButton: boolean): "confirm" | "cancel" | null {
   if (key === "Escape") return "cancel";

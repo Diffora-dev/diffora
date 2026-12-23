@@ -91,6 +91,15 @@ func TestMovingAFileNeedsItToBeListedByName(t *testing.T) {
 	}
 }
 
+func TestMoveRefusesDotDotAndNULPaths(t *testing.T) {
+	for _, bad := range []string{"src/../pay.py", "../pay.py", "src/pay\x00.py"} {
+		text := strings.Replace(sample, `"src/pay.py"`, `"`+bad+`"`, 1)
+		if out, err := Apply(text, Ops{Move: []Move{{Path: bad, To: "payments"}}}); err == nil {
+			t.Errorf("moving %q was accepted:\n%s", bad, out)
+		}
+	}
+}
+
 func TestNewStationsAndZones(t *testing.T) {
 	// A station outside the repo, in a zone that does not exist yet, and a line to it.
 	out := apply(t, Ops{

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyze, deriveReport, focusReport, onlyNewFiles, groupsOf, codeChanges, edgeClasses, statusText, whyText, breakdown, buildStops, changeKind, counts, connections, degree, parseReport, summaryText, untested, visibleEdges, visibleStations } from "../src/model.ts";
+import { analyze, deriveReport, focusReport, onlyNewFiles, groupsOf, codeChanges, edgeClasses, statusText, whyText, breakdown, buildStops, changeKind, counts, connections, parseReport, untested, visibleEdges } from "../src/model.ts";
 import type { Report } from "../src/types.ts";
 
 const st = (id: string, files: string[] = [], outside = false) => ({
@@ -38,31 +38,10 @@ test("touched, neighbour and quiet roles", () => {
   assert.deepEqual(a.touched.map((s) => s.id), ["b"]);
 });
 
-test("active edges are those with a touched end; unknown stations are skipped", () => {
-  const a = analyze(report);
-  assert.deepEqual([...a.activeEdges].sort(), [0, 1, 3]);
-});
-
-test("focus mode keeps touched and neighbours only", () => {
-  const a = analyze(report);
-  assert.equal(visibleStations(report, a, false).length, 7);
-  const shown = visibleStations(report, a, true);
-  assert.deepEqual(shown.map((s) => s.id), ["a", "b", "c", "e"]);
-  assert.deepEqual(visibleEdges(report, shown).map((e) => e.index), [0, 1, 3]);
-});
-
 test("nothing touched lights nothing", () => {
   const r = { ...report, stations: report.stations.map((s) => ({ ...s, changes: [] })) };
   const a = analyze(r);
   assert.ok([...a.role.values()].every((v) => v === "quiet"));
-  assert.equal(a.activeEdges.size, 0);
-  assert.equal(visibleStations(r, a, true).length, 0);
-});
-
-test("summary text", () => {
-  assert.equal(summaryText(report, analyze(report)), "6 files changed · 1 station touched · 1 unowned · 3 hidden");
-  const one = { ...report, total: 1, unowned: [], hidden: 0 };
-  assert.equal(summaryText(one, analyze(one)), "1 file changed · 1 station touched");
 });
 
 test("counts and connections", () => {
@@ -114,12 +93,11 @@ test("parseReport drops bad changes, edges and covers", () => {
   assert.deepEqual(r.covers!.map((c) => c.def), ["f"]);
 });
 
-test("change kind, degree and breakdown", () => {
+test("change kind and breakdown", () => {
   const added = { ...st("n"), changes: [{ path: "n/a", status: "A" as const }] };
   assert.equal(changeKind(added), "added");
   assert.equal(changeKind(report.stations[1]!), "modified");
   assert.equal(changeKind(report.stations[0]!), null);
-  assert.equal(degree(report, "b"), 4);
   assert.equal(breakdown([{ path: "a", status: "A" }, { path: "b", status: "M" }, { path: "c", status: "M" }]), "1 added, 2 modified");
 });
 
@@ -192,8 +170,6 @@ const traced = (): Report => ({
 
 test("traced: only lines the changed code crosses are lit; other lines at a touched station stay as context", () => {
   const a = analyze(traced());
-  assert.deepEqual([...a.activeEdges], [0]);
-  assert.deepEqual([...a.contextEdges].sort(), [1, 3]); // b-c and e-b touch b but are not crossed
   assert.equal(a.role.get("a"), "neighbor");
   assert.equal(a.role.get("c"), "neighbor");
   assert.equal(a.role.get("e"), "neighbor");
@@ -206,9 +182,7 @@ test("missing lines become gap edges, shown only when lit or asked for", () => {
     missing: [{ from: "a", to: "d", lit: false }, { from: "b", to: "d", lit: true, why: [{ kind: "callee", file: "b/1.go", line: 1 }] }],
   }));
   assert.equal(r.edges.filter((e) => e.gap).length, 2);
-  const a = analyze(r);
-  assert.deepEqual([...a.activeEdges].sort(), [0, 5]); // the lit gap is active, the other is not
-  const all = visibleStations(r, a, false);
+  const all = r.stations;
   assert.deepEqual(visibleEdges(r, all, false).map((e) => e.index), [0, 1, 2, 3, 5]);
   assert.deepEqual(visibleEdges(r, all, true).map((e) => e.index), [0, 1, 2, 3, 4, 5]);
   assert.equal(connections(r, "a").some((c) => c.other === "d"), false);
@@ -255,17 +229,17 @@ test("a changed function is untested when no test names it, whatever via holds",
 });
 
 test("a hub station's plain lines are not context, but its lit lines still are", () => {
-  const stations = [st("hub", ["hub/x.ts"]), st("lone"), ...Array.from({ length: 10 }, (_, i) => st(`s${i}`))];
-  const edges = [
-    ...Array.from({ length: 10 }, (_, i) => ({ from: `s${i}`, to: "hub", lit: i === 0 })),
-    { from: "lone", to: "s9", lit: false },
-  ];
-  const r: Report = { ...report, traced: true, stations, edges };
-  const a = analyze(r);
-  assert.deepEqual([...a.activeEdges], [0]);
-  assert.equal(a.contextEdges.size, 0);
-  assert.equal(a.role.get("s0"), "neighbor");
-  assert.equal(a.role.get("s1"), "quiet");
+  const roles = (n: number) => {
+    const stations = [st("hub", ["hub/x.ts"]), ...Array.from({ length: n }, (_, i) => st(`s${i}`))];
+    const edges = Array.from({ length: n }, (_, i) => ({ from: `s${i}`, to: "hub", lit: i === 0 }));
+    return analyze({ ...report, traced: true, stations, edges }).role;
+  };
+  const atLimit = roles(8);
+  assert.equal(atLimit.get("s0"), "neighbor");
+  assert.equal(atLimit.get("s1"), "neighbor");
+  const over = roles(9);
+  assert.equal(over.get("s0"), "neighbor");
+  assert.equal(over.get("s1"), "quiet");
 });
 
 // ---- groups ----

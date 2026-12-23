@@ -4,7 +4,8 @@ package page
 import (
 	_ "embed"
 	"encoding/json"
-	"fmt"
+	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
@@ -35,10 +36,13 @@ func fill(tpl string, data []byte) string {
 	return strings.Replace(tpl, placeholder, safe, 1)
 }
 
-// check is used by tests and by Render's callers that want to fail early.
-func check() error {
-	if n := strings.Count(template, placeholder); n != 1 {
-		return fmt.Errorf("page template has %d data placeholders, want 1", n)
+var dataTag = regexp.MustCompile(`(?s)<script id="diffora-data" type="application/json">(.*?)</script>`)
+
+func Read(html []byte) (match.Report, error) {
+	var rep match.Report
+	m := dataTag.FindSubmatch(html)
+	if m == nil {
+		return rep, errors.New("the page has no data")
 	}
-	return nil
+	return rep, json.Unmarshal(m[1], &rep)
 }

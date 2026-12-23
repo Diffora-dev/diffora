@@ -13,6 +13,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
+	"github.com/Diffora-dev/diffora/web/page"
 )
 
 const stationFile = `stations:
@@ -647,13 +648,9 @@ func pageReport(t *testing.T, path string) match.Report {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(b)
-	const open = `<script id="diffora-data" type="application/json">`
-	i := strings.Index(s, open)
-	j := strings.Index(s[i:], "</script>")
-	var rep match.Report
-	if i < 0 || j < 0 || json.Unmarshal([]byte(s[i+len(open):i+j]), &rep) != nil {
-		t.Fatalf("no report in %s", path)
+	rep, err := page.Read(b)
+	if err != nil {
+		t.Fatalf("no report in %s: %v", path, err)
 	}
 	return rep
 }

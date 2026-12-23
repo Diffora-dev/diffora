@@ -1,8 +1,6 @@
 package page
 
 import (
-	"encoding/json"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -11,12 +9,10 @@ import (
 )
 
 func TestTemplateHasOnePlaceholder(t *testing.T) {
-	if err := check(); err != nil {
-		t.Fatal(err)
+	if n := strings.Count(template, placeholder); n != 1 {
+		t.Fatalf("page template has %d data placeholders, want 1", n)
 	}
 }
-
-var dataTag = regexp.MustCompile(`(?s)<script id="diffora-data" type="application/json">(.*?)</script>`)
 
 func TestRenderEmbedsReport(t *testing.T) {
 	rep := match.Report{
@@ -38,9 +34,9 @@ func TestRenderEmbedsReport(t *testing.T) {
 	if strings.Contains(m[1], "</") {
 		t.Error("data contains an unescaped </")
 	}
-	var got match.Report
-	if err := json.Unmarshal([]byte(m[1]), &got); err != nil {
-		t.Fatalf("data is not valid JSON: %v", err)
+	got, err := Read(out)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
 	}
 	if got.Stations[0].Changes[0].Path != "x</script><b>.go" || got.Stations[0].Group != "G" {
 		t.Errorf("round trip changed the report: %+v", got)
@@ -51,5 +47,11 @@ func TestFillReplacesOnlyFirst(t *testing.T) {
 	got := fill("a "+placeholder+" b "+placeholder, []byte(`{"$&":1}`))
 	if strings.Count(got, placeholder) != 1 || !strings.Contains(got, `{"$&":1}`) {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestReadRefusesPageWithoutData(t *testing.T) {
+	if _, err := Read([]byte("<html></html>")); err == nil {
+		t.Error("page without data read as a report")
 	}
 }

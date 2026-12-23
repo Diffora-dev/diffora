@@ -5,7 +5,9 @@
 // opened the page, which then builds the page again from them. Text is set with
 // textContent only.
 
-import type { Decision, EdgeData, Recommendation, Report, Risk, Story } from "./types.ts";
+import { slugOf } from "./assign.ts";
+import { button, h } from "./dom.ts";
+import type { Decision, Recommendation, Report, Risk, Story } from "./types.ts";
 
 export interface EditorCtx {
   report: Report;
@@ -17,20 +19,6 @@ export interface EditorCtx {
   changedIds?: Set<string>;
   /** Which form to open on. */
   start?: { tab?: "description" | "diagram"; sub?: "summary" | "route"; scope?: "changed" | "full" };
-}
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
-
-function button(cls: string, text: string, onClick: () => void): HTMLButtonElement {
-  const b = h("button", cls, text);
-  b.type = "button";
-  b.addEventListener("click", onClick);
-  return b;
 }
 
 const TRASH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
@@ -478,16 +466,9 @@ export function openEditor(c: EditorCtx): void {
   draw();
 }
 
-/** An id from a name: "Billing & Invoices" becomes "billing-invoices". */
-function slugOf(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-}
-
 /** The file a pin points at ("fn:path#name", "path:12" or "path"), when it is one of the changed files. */
 function pinOf(at: string, files: string[]): string {
   const m = /^(?:fn:)?([^#:]+)/.exec(at);
   const p = m?.[1] ?? "";
   return files.includes(p) ? p : files[0] ?? "";
 }
-
-export type { Story, EdgeData };

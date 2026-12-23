@@ -4,6 +4,7 @@
 // zoom move one camera; what is drawn depends on how far in it is.
 
 import { conflictStations, conflictText, connChange, edgeClasses, onlyNewFiles, statusText, UNOWNED_ID, untested, type Analysis } from "./model.ts";
+import { base } from "./filerows.ts";
 import type { Cover, EdgeData, Report, StationData } from "./types.ts";
 import type { MiniSource } from "./minimap.ts";
 import { HEAD, LABEL, LABEL_MAX, PAD, dotPlan, labelChars, labelFits, labelText, layoutTile, layoutZones, namedInside, leaderPath, placeLabels as placeLabelBoxes, roadPath, roundPath, routeRoads, type Box, type FileBox, type FileItem, type StationIn } from "./zones-layout.ts";
@@ -84,7 +85,6 @@ function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, 
   return e;
 }
 
-const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 /** A name for a row 216 wide: long ones lose their start, since the end is what tells files apart. */
 const fit = (s: string, max = 32) => (s.length > max ? "…" + s.slice(s.length - max + 1) : s);
 /** A mark on a changed file that does not rely on colour: + new, ~ edited, − deleted (the same glyphs the diff uses). */

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/ai/story"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
 )
@@ -22,6 +23,18 @@ const Dir = ".diffora/reviews"
 
 // Path is the review file for a head commit.
 func Path(dir, sha string) string { return filepath.Join(dir, Dir, sha+".yaml") }
+
+func At(dir, rev string) (sha, path, rel string, err error) {
+	out, err := repo.Git(dir, "rev-parse", rev)
+	if err != nil {
+		return "", "", "", err
+	}
+	sha = strings.TrimSpace(string(out))
+	if len(sha) > 12 {
+		sha = sha[:12]
+	}
+	return sha, Path(dir, sha), filepath.ToSlash(filepath.Join(Dir, sha+".yaml")), nil
+}
 
 // Loaded is a review file read back and checked against the real change.
 type Loaded struct {
