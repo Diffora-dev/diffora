@@ -25,7 +25,7 @@ def retry(fn):
 	}
 	ix := symbols.NewIndex([]lang.File{f}, symbols.Workspace{}, func(string) string { return "billing" })
 	o := Run(Input{Index: ix, Changed: map[string][]repo.Range{"billing/retry.py": {{Start: 5, End: 5}}},
-		Outside: func(spec string) []string {
+		Outside: func(_, spec string) []string {
 			if spec == "stripe" {
 				return []string{"stripe"}
 			}
