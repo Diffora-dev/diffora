@@ -307,6 +307,120 @@ function mapHint(report: Report): string {
   return report.stations.some((s) => s.collapsed) ? "Each box is a zone of stations. Click one to open it, or use Open all zones. Scroll to zoom, drag to move." : "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it";
 }
 
+function toolbarName(report: Report): HTMLElement[] {
+  const brand = h("span", "tb-name");
+  const logo = h("span", "tb-logo");
+  logo.setAttribute("aria-hidden", "true");
+  logo.innerHTML = '<svg viewBox="0 0 28 28" width="22" height="22"><path d="M7 20 L12 20 L17 9 L21 9" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="20" r="2.5" fill="#fff"/><circle cx="21" cy="9" r="2.5" fill="#fff"/></svg>';
+  brand.append(logo, "Diffora");
+  return [brand, h("span", "tb-range", report.pr ? `${report.pr.base}\u2026${report.pr.head}` : report.base ? `${report.base}…${report.head || "HEAD"}` : report.head || "HEAD"), h("span", "grow")];
+}
+
+function createFlow(onToggle: (on: boolean) => void): { el: HTMLButtonElement; on(): boolean } {
+  const reduceMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let on = !reduceMotion;
+  const el = h("button", "sbtn dotsbtn", "Flow");
+  el.type = "button";
+  el.title = reduceMotion ? "Your system asks for less motion, so the dots stay off" : "Dots running along the lines this PR touches";
+  el.disabled = reduceMotion;
+  const paint = (): void => el.setAttribute("aria-pressed", String(on));
+  el.addEventListener("click", () => { on = !on; paint(); onToggle(on); });
+  paint();
+  return { el, on: () => on };
+}
+
+type When = "before" | "after";
+
+function createWhen(beforeKnown: boolean, onPick: (w: When) => void): { el: HTMLElement; paint(w: When): void } {
+  const el = h("div", "seg viewseg");
+  const btn = (id: When, label: string) => {
+    const b = h("button", "segb", label);
+    b.type = "button";
+    b.dataset.view = id;
+    b.disabled = id === "before" && !beforeKnown;
+    if (b.disabled) b.title = "Needs a build with the code parser: the base commit is scanned to show the map before the PR";
+    b.addEventListener("click", () => onPick(id));
+    el.append(b);
+    return b;
+  };
+  const before = btn("before", "Before"), after = btn("after", "After");
+  return { el, paint(w) { before.classList.toggle("on", w === "before"); after.classList.toggle("on", w === "after"); } };
+}
+
+function zoomButtons(now: () => MapView | null): HTMLElement {
+  const tr = h("div", "ov tr");
+  tr.append(
+    iconButton("toChange", "Show what changed", ICON.target, () => now()?.frameTouched()),
+    iconButton("zin", "Zoom in", ICON.plus, () => now()?.zoomBy(1.6)),
+    iconButton("zout", "Zoom out", ICON.minus, () => now()?.zoomBy(1 / 1.6)),
+    iconButton("fit", "Show the whole network", ICON.fit, () => { now()?.fit(); }),
+  );
+  return tr;
+}
+
+function createMerge(at: NonNullable<ReturnType<typeof prWhere>>, shown: string, onMerged: () => void): { button: HTMLButtonElement; banner: HTMLElement } {
+  let stale = false;
+  const mb = h("button", "sbtn primary", "Merge");
+  mb.type = "button";
+  mb.hidden = true;
+  const banner = h("div", "mbanner");
+  banner.setAttribute("role", "status");
+  banner.hidden = true;
+  const markMerged = (base: string): void => {
+    mb.remove();
+    banner.textContent = `Merged into ${base}`;
+    banner.hidden = false;
+    onMerged();
+  };
+  const take = (s: Awaited<ReturnType<typeof readMergeState>>): boolean => {
+    const v = mergeView(s, shown);
+    if (v.merged) markMerged(s.base);
+    stale = v.button === "reload";
+    mb.textContent = stale ? "Reload to merge" : "Merge";
+    mb.title = stale ? "New commits arrived since this page was built" : "";
+    mb.hidden = !v.button;
+    return v.button === "merge";
+  };
+  readMergeState(at).then(take, () => { mb.hidden = false; });
+  mb.addEventListener("click", async () => {
+    if (stale) return location.assign(`${location.pathname}?refresh=1`);
+    mb.disabled = true;
+    try {
+      const s = await readMergeState(at);
+      if (!take(s)) {
+        if (stale) toast("New commits arrived, reload to see them");
+        return;
+      }
+      const done = await openMergeDialog(at, s, shown);
+      if (done?.state === "merged") markMerged(done.base);
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      mb.disabled = false;
+      if (document.activeElement === document.body) mb.focus();
+    }
+  });
+  return { button: mb, banner };
+}
+
+function fadingHint(mapEl: HTMLElement): HTMLElement {
+  const hint = h("div", "hint", "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it");
+  const hide = (): void => hint.classList.add("gone");
+  mapEl.addEventListener("pointerdown", hide);
+  mapEl.addEventListener("wheel", hide, { passive: true });
+  setTimeout(hide, 9000);
+  return hint;
+}
+
+function conflictBanner(full: Report): HTMLElement {
+  const el = h("div", "pbanner cbanner");
+  const ct = conflictText(full);
+  el.hidden = !ct;
+  el.setAttribute("role", "status");
+  if (ct) el.append(h("span", "pbanner-dot"), h("span", "pbanner-t", ct));
+  return el;
+}
+
 let teardown: (() => void) | null = null;
 
 async function show(full: Report): Promise<void> {
@@ -365,13 +479,7 @@ async function show(full: Report): Promise<void> {
 
   // ---- toolbar: what is being compared, and the size of it
   const tb = h("header", "tb");
-  const brand = h("span", "tb-name");
-  const logo = h("span", "tb-logo");
-  logo.setAttribute("aria-hidden", "true");
-  logo.innerHTML = '<svg viewBox="0 0 28 28" width="22" height="22"><path d="M7 20 L12 20 L17 9 L21 9" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="20" r="2.5" fill="#fff"/><circle cx="21" cy="9" r="2.5" fill="#fff"/></svg>';
-  brand.append(logo, "Diffora");
-  tb.append(brand, h("span", "tb-range", report.pr ? `${report.pr.base}\u2026${report.pr.head}` : report.base ? `${report.base}…${report.head || "HEAD"}` : report.head || "HEAD"), h("span", "grow"));
-  tb.append(...toolbarChips(full, analysis.touched.length));
+  tb.append(...toolbarName(report), ...toolbarChips(full, analysis.touched.length));
   const gapCount = full.edges.filter((e) => e.gap).length;
   const gapBtn = h("button", "sbtn", `Missing lines (${gapCount})`);
   gapBtn.type = "button";
@@ -392,31 +500,11 @@ async function show(full: Report): Promise<void> {
     void renderMap();
   }
 
-  // ---- Dots: they run along the lines the PR touches, so the eye follows what changed
-  const reduceMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let showDots = !reduceMotion;
-  const dotsBtn = h("button", "sbtn dotsbtn", "Flow");
-  dotsBtn.type = "button";
-  dotsBtn.title = reduceMotion ? "Your system asks for less motion, so the dots stay off" : "Dots running along the lines this PR touches";
-  dotsBtn.disabled = reduceMotion;
-  const paintDots = (): void => dotsBtn.setAttribute("aria-pressed", String(showDots));
-  dotsBtn.addEventListener("click", () => { showDots = !showDots; paintDots(); view?.setDots(showDots); });
-  paintDots();
-  tb.append(dotsBtn);
+  const flow = createFlow((on) => view?.setDots(on));
+  tb.append(flow.el);
 
   // ---- Before | After: the same layout, the PR not applied or applied
-  const seg = h("div", "seg viewseg");
-  const segBtn = (id: "before" | "after", label: string) => {
-    const b = h("button", `segb${id === vs.when ? " on" : ""}`, label);
-    b.type = "button";
-    b.dataset.view = id;
-    b.disabled = id === "before" && !full.beforeKnown;
-    if (b.disabled) b.title = "Needs a build with the code parser: the base commit is scanned to show the map before the PR";
-    b.addEventListener("click", () => setWhen(id));
-    return b;
-  };
-  const segBefore = segBtn("before", "Before"), segAfter = segBtn("after", "After");
-  seg.append(segBefore, segAfter);
+  const when = createWhen(!!full.beforeKnown, setWhen);
   let prc: PanelHandle | null = null;
   if (comments) {
     const cb = h("button", "sbtn outline write", "Comment on PR");
@@ -425,11 +513,10 @@ async function show(full: Report): Promise<void> {
     cb.addEventListener("click", () => openComments());
     tb.append(cb);
   }
-  if (full.beforeKnown || full.diffs) tb.append(seg);
-  function setWhen(w: "before" | "after"): void {
+  if (full.beforeKnown || full.diffs) tb.append(when.el);
+  function setWhen(w: When): void {
     vs.when = w;
-    segBefore.classList.toggle("on", w === "before");
-    segAfter.classList.toggle("on", w === "after");
+    when.paint(w);
     view?.setView(w);
     legend.paint(report, full, drawnEdges, w === "before");
   }
@@ -453,21 +540,14 @@ async function show(full: Report): Promise<void> {
   const tl = h("div", "ov tl");
   tl.append(pill.el, crumbs);
 
-  // zoom controls, top right
-  const tr = h("div", "ov tr");
-  tr.append(
-    iconButton("toChange", "Show what changed", ICON.target, () => view?.frameTouched()),
-    iconButton("zin", "Zoom in", ICON.plus, () => view?.zoomBy(1.6)),
-    iconButton("zout", "Zoom out", ICON.minus, () => view?.zoomBy(1 / 1.6)),
-    iconButton("fit", "Show the whole network", ICON.fit, () => { view?.fit(); }),
-  );
+  const tr = zoomButtons(() => view);
 
   // legend, bottom right: only what the map is showing now
   const legend = createLegend(mapEl);
   let drawnEdges: DrawnEdge[] = [];
 
   const bl = h("div", "ov bl"); // the minimap goes here once the map exists
-  const hint = h("div", "hint", "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it");
+  const hint = fadingHint(mapEl);
   mapEl.append(tl, tr, bl, legend.el, hint);
   setWhen(vs.when);
   // Unsent line comments are announced above every view (map, file view, Classic Diff), with the way to send them.
@@ -475,12 +555,7 @@ async function show(full: Report): Promise<void> {
   const paintUnsent = (): void => { if (comments) paintPendingBanner(unsent, comments, () => void submitReview()); else unsent.hidden = true; };
   paintUnsent();
   comments?.subscribe(paintUnsent);
-  const conflict = h("div", "pbanner cbanner");
-  const ct = conflictText(full);
-  conflict.hidden = !ct;
-  conflict.setAttribute("role", "status");
-  if (ct) conflict.append(h("span", "pbanner-dot"), h("span", "pbanner-t", ct));
-  main.append(tb, tabs.el, conflict, unsent, stage);
+  main.append(tb, tabs.el, conflictBanner(full), unsent, stage);
   wrap.append(panel, main);
   app.replaceChildren(wrap);
   const stationNameOf = (path: string): string => {
@@ -488,10 +563,6 @@ async function show(full: Report): Promise<void> {
     return st?.name ?? (report.unowned.some((c) => c.path === path) ? "Unowned files" : "");
   };
   overlay = createOverlay(mapEl, full, stationNameOf, caps, comments ?? undefined, comments ? () => void submitReview() : undefined);
-  const hideHint = () => hint.classList.add("gone");
-  mapEl.addEventListener("pointerdown", hideHint);
-  mapEl.addEventListener("wheel", hideHint, { passive: true });
-  setTimeout(hideHint, 9000);
 
   // ---- behaviour ----
   function stopSelection(): string | null {
@@ -538,54 +609,9 @@ async function show(full: Report): Promise<void> {
     void comments.refresh();
   }
   if (where && caps.extra.merge) {
-    const at = where;
-    const shown = full.pr?.sha ?? "";
-    let stale = false;
-    const mb = h("button", "sbtn primary", "Merge");
-    mb.type = "button";
-    mb.hidden = true;
-    tb.append(mb);
-    const banner = h("div", "mbanner");
-    banner.setAttribute("role", "status");
-    banner.hidden = true;
-    unsent.after(banner);
-    const markMerged = (base: string): void => {
-      merged = true;
-      wrap.classList.add("merged");
-      mb.remove();
-      banner.textContent = `Merged into ${base}`;
-      banner.hidden = false;
-      overlay?.close();
-      renderPanel();
-    };
-    const take = (s: Awaited<ReturnType<typeof readMergeState>>): boolean => {
-      const v = mergeView(s, shown);
-      if (v.merged) markMerged(s.base);
-      stale = v.button === "reload";
-      mb.textContent = stale ? "Reload to merge" : "Merge";
-      mb.title = stale ? "New commits arrived since this page was built" : "";
-      mb.hidden = !v.button;
-      return v.button === "merge";
-    };
-    readMergeState(at).then(take, () => { mb.hidden = false; });
-    mb.addEventListener("click", async () => {
-      if (stale) return location.assign(`${location.pathname}?refresh=1`);
-      mb.disabled = true;
-      try {
-        const s = await readMergeState(at);
-        if (!take(s)) {
-          if (stale) toast("New commits arrived, reload to see them");
-          return;
-        }
-        const done = await openMergeDialog(at, s, shown);
-        if (done?.state === "merged") markMerged(done.base);
-      } catch (e) {
-        toast((e as Error).message);
-      } finally {
-        mb.disabled = false;
-        if (document.activeElement === document.body) mb.focus();
-      }
-    });
+    const m = createMerge(where, full.pr?.sha ?? "", () => { merged = true; wrap.classList.add("merged"); overlay?.close(); renderPanel(); });
+    tb.append(m.button);
+    unsent.after(m.banner);
   }
   function renderPanel(): void {
     const cs = comments?.state;
@@ -644,7 +670,7 @@ async function show(full: Report): Promise<void> {
     view = createZones(canvas, {
       report, analysis,
       edges: drawnEdges,
-      dots: showDots,
+      dots: flow.on(),
       onSelect: clickStation,
       onOpenFile: (path) => overlay?.open(path),
       onAssign: assignable ? assign : undefined,
