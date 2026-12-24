@@ -192,6 +192,121 @@ function verdictRows(full: Report, stopCount: number, reached: number): VerdictR
   return rows;
 }
 
+type Scope = "changed" | "full";
+
+function createScope(vs: { scope: Scope; opened: Set<string> }, zones: string[], overviewable: boolean, onScope: (s: Scope) => void, onOpenAll: () => void): { seg: HTMLElement; openAll: HTMLButtonElement; paint(): void } {
+  const seg = h("div", "seg scopeseg");
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", "How much of the repo to draw");
+  const scopeBtn = (id: Scope, label: string, hint: string) => {
+    const b = h("button", `segb${id === vs.scope ? " on" : ""}`, label);
+    b.type = "button";
+    b.dataset.scope = id;
+    b.title = hint;
+    b.addEventListener("click", () => onScope(id));
+    seg.append(b);
+    return b;
+  };
+  const scopeChanged = scopeBtn("changed", "Changed", "Only the changed files and the files one call or import away");
+  const scopeFull = scopeBtn("full", "Full architecture", "Every station in the repo");
+  const openAll = h("button", "sbtn", "Open all zones");
+  openAll.type = "button";
+  openAll.hidden = true;
+  openAll.addEventListener("click", () => {
+    const every = vs.opened.size >= zones.length;
+    if (every) vs.opened.clear(); else for (const z of zones) vs.opened.add(z);
+    onOpenAll();
+  });
+  function paint(): void {
+    scopeChanged.classList.toggle("on", vs.scope === "changed");
+    scopeFull.classList.toggle("on", vs.scope === "full");
+    openAll.hidden = !(overviewable && vs.scope === "full");
+    openAll.textContent = vs.opened.size >= zones.length ? "Collapse to zones" : "Open all zones";
+  }
+  return { seg, openAll, paint };
+}
+
+function createTabs(panes: Record<"map" | "classic", HTMLElement>): { el: HTMLElement; set(id: "map" | "classic"): void } {
+  const el = h("div", "tabs");
+  el.setAttribute("role", "tablist");
+  const tabBtn = (id: "map" | "classic", label: string) => {
+    const b = h("button", "tab", label);
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.dataset.tab = id;
+    b.addEventListener("click", () => set(id));
+    el.append(b);
+  };
+  tabBtn("map", "Map");
+  tabBtn("classic", "Classic Diff");
+  function set(id: "map" | "classic"): void {
+    panes.map.hidden = id !== "map";
+    panes.classic.hidden = id !== "classic";
+    el.querySelectorAll<HTMLElement>(".tab").forEach((t) => { const on = t.dataset.tab === id; t.classList.toggle("on", on); t.setAttribute("aria-selected", String(on)); });
+  }
+  return { el, set };
+}
+
+const LEVELS = ["Repo", "Zone", "File", "Code"] as const;
+
+type LevelTarget = { view: MapView | null; overlay: Overlay | null; report: Report; analysis: Analysis; selected: string | null };
+
+function createLevelPill(mapEl: HTMLElement, canvas: HTMLElement, now: () => LevelTarget, signal: AbortSignal): { el: HTMLElement; paint(): void } {
+  let forced: number | null = null;
+  const el = h("div", "lvlpill");
+  el.setAttribute("role", "group");
+  el.setAttribute("aria-label", "Zoom level");
+  const lvBtns = LEVELS.map((n) => {
+    const b = h("button", "lv", n);
+    b.type = "button";
+    b.addEventListener("click", () => jump(n));
+    el.append(b);
+    return b;
+  });
+  function level(): number {
+    if (mapEl.querySelector(".ovl:not([hidden])")) return 3;
+    if (forced !== null) return forced;
+    const { view } = now();
+    if (!view) return 0;
+    const { k, fit } = view.scales();
+    const z = Number(canvas.querySelector<SVGElement>(".zv")?.dataset.z ?? 0);
+    if (z >= 2) return 2;
+    return k > 1.4 * fit ? 1 : 0;
+  }
+  function paint(): void {
+    const at = level();
+    lvBtns.forEach((b, i) => { b.classList.toggle("on", i === at); b.setAttribute("aria-pressed", String(i === at)); });
+  }
+  function jump(name: (typeof LEVELS)[number]): void {
+    const { view, overlay, report, analysis, selected } = now();
+    if (!view) return;
+    overlay?.close();
+    const all = zoneStations(report);
+    const at = view.focus();
+    const id = at.station ?? selected ?? analysis.touched[0]?.id ?? (report.unowned.length ? UNOWNED_ID : undefined);
+    const st = all.find((s) => s.id === id);
+    forced = LEVELS.indexOf(name);
+    if (name === "Repo") view.fit();
+    else if (!id || !st) { forced = null; return; }
+    else if (name === "Zone") view.frame(all.filter((s) => s.group === st.group).map((s) => s.id).filter((x) => view.has(x)), 0.95, 20);
+    else {
+      const file = at.file ?? (st.changes.find((c) => !c.test) ?? st.changes[0])?.path;
+      if (name === "File") { if (!file || !view.frameFile(file)) view.frame([id], 0.95, 10); }
+      else { forced = null; if (file) overlay?.open(file); }
+    }
+    setTimeout(paint, 0);
+  }
+  mapEl.addEventListener("wheel", () => { forced = null; paint(); }, { passive: true });
+  mapEl.addEventListener("pointerdown", (e) => { if (!(e.target as Element).closest(".lvlpill")) { forced = null; paint(); } });
+  mapEl.addEventListener("click", () => setTimeout(paint, 0));
+  window.addEventListener("keyup", () => setTimeout(paint, 0), { signal });
+  return { el, paint };
+}
+
+function mapHint(report: Report): string {
+  return report.stations.some((s) => s.collapsed) ? "Each box is a zone of stations. Click one to open it, or use Open all zones. Scroll to zoom, drag to move." : "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it";
+}
+
 let teardown: (() => void) | null = null;
 
 async function show(full: Report): Promise<void> {
@@ -264,43 +379,14 @@ async function show(full: Report): Promise<void> {
   if (gapCount > 0) tb.append(gapBtn);
 
   // ---- Changed | Full architecture: how much of the repo the map draws
-  const scopeSeg = h("div", "seg scopeseg");
-  scopeSeg.setAttribute("role", "group");
-  scopeSeg.setAttribute("aria-label", "How much of the repo to draw");
-  const scopeBtn = (id: "changed" | "full", label: string, hint: string) => {
-    const b = h("button", `segb${id === vs.scope ? " on" : ""}`, label);
-    b.type = "button";
-    b.dataset.scope = id;
-    b.title = hint;
-    b.addEventListener("click", () => setScope(id));
-    scopeSeg.append(b);
-    return b;
-  };
-  const scopeChanged = scopeBtn("changed", "Changed", "Only the changed files and the files one call or import away");
-  const scopeFull = scopeBtn("full", "Full architecture", "Every station in the repo");
-  if (focused) tb.append(scopeSeg);
-  const openAll = h("button", "sbtn", "Open all zones");
-  openAll.type = "button";
-  openAll.hidden = true;
-  openAll.addEventListener("click", () => {
-    const every = vs.opened.size >= zones.length;
-    if (every) vs.opened.clear(); else for (const z of zones) vs.opened.add(z);
-    setReport(fullView());
-    void renderMap().then(() => view?.fit());
-  });
-  if (overviewable) tb.append(openAll);
-  /** The button follows the map: only in the full view, and it says what a click does. */
-  function paintOpenAll(): void {
-    openAll.hidden = !(overviewable && vs.scope === "full");
-    openAll.textContent = vs.opened.size >= zones.length ? "Collapse to zones" : "Open all zones";
-  }
-  function setScope(s: "changed" | "full"): void {
+  const scope = createScope(vs, zones, overviewable, setScope, () => { setReport(fullView()); void renderMap().then(() => view?.fit()); });
+  if (focused) tb.append(scope.seg);
+  if (overviewable) tb.append(scope.openAll);
+  function setScope(s: Scope): void {
     if (s === vs.scope || !focused) return;
     vs.scope = s;
     setReport(s === "changed" ? focused : fullView());
-    scopeChanged.classList.toggle("on", s === "changed");
-    scopeFull.classList.toggle("on", s === "full");
-    paintOpenAll();
+    scope.paint();
     overlay?.close();
     vs.step = 0;
     void renderMap();
@@ -349,53 +435,23 @@ async function show(full: Report): Promise<void> {
   }
 
   // ---- tabs
-  const tabs = h("div", "tabs");
-  tabs.setAttribute("role", "tablist");
-  const tabBtn = (id: "map" | "classic", label: string) => {
-    const b = h("button", "tab", label);
-    b.type = "button";
-    b.setAttribute("role", "tab");
-    b.dataset.tab = id;
-    b.addEventListener("click", () => setTab(id));
-    tabs.append(b);
-    return b;
-  };
-  tabBtn("map", "Map");
-  tabBtn("classic", "Classic Diff");
   const stage = h("div", "stage");
-  const classic = createClassic(full, () => setTab("map"), comments ?? undefined, comments ? () => void submitReview() : undefined);
-  classic.el.hidden = true;
+  const classic = createClassic(full, () => tabs.set("map"), comments ?? undefined, comments ? () => void submitReview() : undefined);
+  const tabs = createTabs({ map: mapEl, classic: classic.el });
   stage.append(mapEl, classic.el);
   // The PR chat: only when the server behind the page has an LLM to answer with.
   if (where && caps.extra.ask) {
     const chat = createChat({ report: full, where });
     stage.append(chat.fab, chat.panel);
   }
-  function setTab(id: "map" | "classic"): void {
-    mapEl.hidden = id !== "map";
-    classic.el.hidden = id !== "classic";
-    tabs.querySelectorAll<HTMLElement>(".tab").forEach((t) => { const on = t.dataset.tab === id; t.classList.toggle("on", on); t.setAttribute("aria-selected", String(on)); });
-  }
-  setTab("map");
+  tabs.set("map");
 
   // ---- zoom level pill: shows how far in the map is; each level jumps there
-  const LEVELS = ["Repo", "Zone", "File", "Code"] as const;
-  let forced: number | null = null; // the level last jumped to, until the person moves the map themselves
-  const pill = h("div", "lvlpill");
-  pill.setAttribute("role", "group");
-  pill.setAttribute("aria-label", "Zoom level");
-  const lvBtns = LEVELS.map((n) => {
-    const b = h("button", "lv", n);
-    b.type = "button";
-    b.addEventListener("click", () => jump(n));
-    pill.append(b);
-    return b;
-  });
-
+  const pill = createLevelPill(mapEl, canvas, () => ({ view, overlay, report, analysis, selected: vs.selected }), life.signal);
   const crumbs = h("nav", "crumbs");
   crumbs.setAttribute("aria-label", "Where you are");
   const tl = h("div", "ov tl");
-  tl.append(pill, crumbs);
+  tl.append(pill.el, crumbs);
 
   // zoom controls, top right
   const tr = h("div", "ov tr");
@@ -424,7 +480,7 @@ async function show(full: Report): Promise<void> {
   conflict.hidden = !ct;
   conflict.setAttribute("role", "status");
   if (ct) conflict.append(h("span", "pbanner-dot"), h("span", "pbanner-t", ct));
-  main.append(tb, tabs, conflict, unsent, stage);
+  main.append(tb, tabs.el, conflict, unsent, stage);
   wrap.append(panel, main);
   app.replaceChildren(wrap);
   const stationNameOf = (path: string): string => {
@@ -445,44 +501,6 @@ async function show(full: Report): Promise<void> {
     if (st.kind === "attention" && report.unowned.length) return UNOWNED_ID;
     return null;
   }
-  /** How far in the map is: 0 Repo, 1 Zone, 2 File, 3 Code (a file is open). */
-  function level(): number {
-    if (mapEl.querySelector(".ovl:not([hidden])")) return 3;
-    if (forced !== null) return forced;
-    if (!view) return 0;
-    const { k, fit } = view.scales();
-    const z = Number(canvas.querySelector<SVGElement>(".zv")?.dataset.z ?? 0);
-    if (z >= 2) return 2;
-    return k > 1.4 * fit ? 1 : 0;
-  }
-  function paintLevel(): void {
-    const at = level();
-    lvBtns.forEach((b, i) => { b.classList.toggle("on", i === at); b.setAttribute("aria-pressed", String(i === at)); });
-  }
-  function jump(name: (typeof LEVELS)[number]): void {
-    if (!view) return;
-    overlay?.close();
-    const all = zoneStations(report);
-    // Jump from where the map is looking, not from the last station clicked.
-    const at = view.focus();
-    const id = at.station ?? vs.selected ?? analysis.touched[0]?.id ?? (report.unowned.length ? UNOWNED_ID : undefined);
-    const st = all.find((s) => s.id === id);
-    forced = LEVELS.indexOf(name);
-    if (name === "Repo") view.fit();
-    else if (!id || !st) { forced = null; return; }
-    else if (name === "Zone") view.frame(all.filter((s) => s.group === st.group).map((s) => s.id).filter((x) => view!.has(x)), 0.95, 20);
-    else {
-      const file = at.file ?? (st.changes.find((c) => !c.test) ?? st.changes[0])?.path;
-      if (name === "File") { if (!file || !view.frameFile(file)) view.frame([id], 0.95, 10); }
-      else { forced = null; if (file) overlay?.open(file); }
-    }
-    setTimeout(paintLevel, 0);
-  }
-  // a hand zoom or drag on the map ends the jump
-  mapEl.addEventListener("wheel", () => { forced = null; paintLevel(); }, { passive: true });
-  mapEl.addEventListener("pointerdown", (e) => { if (!(e.target as Element).closest(".lvlpill")) { forced = null; paintLevel(); } });
-  mapEl.addEventListener("click", () => setTimeout(paintLevel, 0));
-  window.addEventListener("keyup", () => setTimeout(paintLevel, 0), { signal: life.signal });
   const colorOf = (sid: string): string | undefined => view?.colorOf(sid);
   // The author can edit the review and the map when the server behind the page says it can save.
   teardown = () => { life.abort(); view?.destroy(); mini?.destroy(); overlay?.destroy(); document.querySelectorAll(".asg-toast, .refreshing").forEach((e) => e.remove()); };
@@ -587,7 +605,7 @@ async function show(full: Report): Promise<void> {
       vs.opened.add(zone.group);
       setReport(fullView());
       const members = zone.members ?? [];
-      void renderMap().then(() => { view?.frame(members.filter((x) => view!.has(x)), 0.9, 30); paintOpenAll(); });
+      void renderMap().then(() => { view?.frame(members.filter((x) => view!.has(x)), 0.9, 30); scope.paint(); });
       return;
     }
     pick(id);
@@ -633,12 +651,12 @@ async function show(full: Report): Promise<void> {
     });
     view.setView(vs.when);
     legend.paint(report, full, drawnEdges, vs.when === "before");
-    paintOpenAll();
-    hint.textContent = report.stations.some((s) => s.collapsed) ? "Each box is a zone of stations. Click one to open it, or use Open all zones. Scroll to zoom, drag to move." : "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it";
+    scope.paint();
+    hint.textContent = mapHint(report);
     mini?.destroy();
     mini = createMinimap(view.mini() as MiniSource);
-    view.mini().onMove(paintLevel);
-    paintLevel();
+    view.mini().onMove(pill.paint);
+    pill.paint();
     bl.replaceChildren(mini.el);
     if (vs.selected && vs.selected !== UNOWNED_ID && !view.has(vs.selected)) {
       vs.place = null;
@@ -661,12 +679,12 @@ async function show(full: Report): Promise<void> {
   // After a save the page reloads: come back to the same place, not the landing view.
   const back = takeView();
   if (back) {
-    if (focused && back.scope !== vs.scope) { vs.scope = back.scope; scopeChanged.classList.toggle("on", vs.scope === "changed"); scopeFull.classList.toggle("on", vs.scope === "full"); }
+    if (focused) vs.scope = back.scope;
     for (const z of back.opened) if (zones.includes(z)) vs.opened.add(z);
     setReport(vs.scope === "changed" && focused ? focused : fullView());
     Object.assign(vs, { step: back.step, ptab: back.ptab as PanelTab, place: back.place, selected: back.selected, showMissing: back.showMissing });
     if (back.when === "before" && full.beforeKnown) setWhen("before");
-    if (back.tab === "classic") setTab("classic");
+    if (back.tab === "classic") tabs.set("classic");
   }
   setViewStateProvider(() => ({ ...vs, opened: [...vs.opened], tab: classic.el.hidden ? "map" : "classic", cam: view?.camera() ?? null }));
   await renderMap();
