@@ -26,7 +26,7 @@ import (
 func newTestServer(t *testing.T) (*server, *httptest.Server) {
 	t.Helper()
 	s := newServer(t.TempDir())
-	s.check = func(prurl.Ref) error { return nil }
+	s.check = func(prurl.Ref) (bool, error) { return false, nil }
 	s.build = func(ref prurl.Ref, out string, step func(string)) error {
 		return os.WriteFile(out, []byte("<html>the map for "+ref.Key()+"</html>"), 0o644)
 	}
@@ -125,7 +125,7 @@ func TestRefreshDropsTheSavedPageThenGoesToThePlainAddress(t *testing.T) {
 func TestMissingPublicPRShowsNotFoundOnceThenRetries(t *testing.T) {
 	s, ts := newTestServer(t)
 	calls := 0
-	s.check = func(prurl.Ref) error { calls++; return errPRNotFound }
+	s.check = func(prurl.Ref) (bool, error) { calls++; return false, errPRNotFound }
 	get(t, ts.URL+"/o/r/pull/9")
 	waitFor(t, "notfound", func() bool {
 		_, b := get(t, ts.URL+"/api/status/o/r/9")
@@ -142,6 +142,30 @@ func TestMissingPublicPRShowsNotFoundOnceThenRetries(t *testing.T) {
 	_ = calls
 }
 
+func TestPrivatePRIsNotFoundWithoutTheFlag(t *testing.T) {
+	s, ts := newTestServer(t)
+	s.check = func(prurl.Ref) (bool, error) { return true, nil }
+	get(t, ts.URL+"/o/secret/pull/1")
+	waitFor(t, "notfound", func() bool {
+		_, b := get(t, ts.URL+"/api/status/o/secret/1")
+		return strings.Contains(b, `"notfound"`)
+	})
+}
+
+func TestPrivatePROpensWithTheFlag(t *testing.T) {
+	s, ts := newTestServer(t)
+	s.allowPrivate = true
+	s.check = func(prurl.Ref) (bool, error) { return true, nil }
+	get(t, ts.URL+"/o/secret/pull/1")
+	waitFor(t, "done", func() bool {
+		_, b := get(t, ts.URL+"/api/status/o/secret/1")
+		return strings.Contains(b, `"done"`)
+	})
+	if code, body := get(t, ts.URL+"/o/secret/pull/1"); code != 200 || !strings.Contains(body, "the map for o/secret#1") {
+		t.Fatalf("map: %d %q", code, body)
+	}
+}
+
 func TestBuildFailureIsReported(t *testing.T) {
 	s, ts := newTestServer(t)
 	s.build = func(prurl.Ref, string, func(string)) error { return errors.New("no station file could be drafted") }
@@ -153,6 +177,24 @@ func TestBuildFailureIsReported(t *testing.T) {
 	code, body := get(t, ts.URL+"/o/r/pull/3")
 	if code != 500 || !strings.Contains(body, `data-mode="failed"`) || !strings.Contains(body, "no station file could be drafted") {
 		t.Fatalf("failed: %d %.300s", code, body)
+	}
+}
+
+func TestMissingLoginNamesTheVariable(t *testing.T) {
+	for _, want := range []string{errNoGitHub.Error(), errNoLLM.Error()} {
+		s, ts := newTestServer(t)
+		s.logins = func() error { return errors.New(want) }
+		get(t, ts.URL+"/o/r/pull/4")
+		waitFor(t, "failed", func() bool {
+			_, b := get(t, ts.URL+"/api/status/o/r/4")
+			return strings.Contains(b, `"failed"`)
+		})
+		if _, body := get(t, ts.URL+"/o/r/pull/4"); !strings.Contains(body, want) {
+			t.Fatalf("want %q in %.300s", want, body)
+		}
+	}
+	if !strings.Contains(errNoGitHub.Error(), "GH_TOKEN") || !strings.Contains(errNoLLM.Error(), "ANTHROPIC_API_KEY") || !strings.Contains(errNoLLM.Error(), "CLAUDE_CODE_OAUTH_TOKEN") {
+		t.Fatalf("messages must name the variables: %q %q", errNoGitHub, errNoLLM)
 	}
 }
 
