@@ -25,17 +25,17 @@ import (
 	"github.com/Diffora-dev/diffora/internal/ai"
 	"github.com/Diffora-dev/diffora/internal/ai/draft"
 	"github.com/Diffora-dev/diffora/internal/ai/metrics"
-	"github.com/Diffora-dev/diffora/internal/ai/story"
-	"github.com/Diffora-dev/diffora/internal/ai/tour"
 	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
 	"github.com/Diffora-dev/diffora/internal/codeanalysis/verify"
 	"github.com/Diffora-dev/diffora/internal/config"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/prcheck"
 	"github.com/Diffora-dev/diffora/internal/prcheck/filegraph"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/prcheck/trace"
+	"github.com/Diffora-dev/diffora/internal/route"
 	"github.com/Diffora-dev/diffora/internal/server"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
@@ -73,7 +73,7 @@ func run(args []string, out, errw io.Writer) int {
 			return runScan(args[1:], out, errw)
 		}
 	}
-	fmt.Fprintln(errw, "usage:\n  diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api] [-model name] [-no-log] [-log-dir path]\n  diffora check [-C dir] [-file path] [-sha rev] [-files-from list.txt]\n  diffora match -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-json]\n  diffora map   -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-out file.html] [-open]\n  diffora view  <PR number or URL> [-C dir] [-remote origin] [-out file.html] [-open] [-edit] [map flags]\n  diffora serve [-addr 127.0.0.1:8080] [-cache dir] [-backend auto|claude|api] [-model name] [-no-stories] [-no-trace]\n  diffora stats [-C dir] [-file path] [-json]\n  diffora verify [-C dir] [-file path] [-sites n] [-json]\n  diffora scan  [-C dir] [-file path] [-sites n] [-unresolved] [-from file [-name symbol]]")
+	fmt.Fprintln(errw, "usage:\n  diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api] [-model name] [-no-log] [-log-dir path]\n  diffora check [-C dir] [-file path] [-sha rev] [-files-from list.txt]\n  diffora match -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-json]\n  diffora map   -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-out file.html] [-open]\n  diffora view  <PR number or URL> [-C dir] [-remote origin] [-out file.html] [-open] [-edit] [map flags]\n  diffora serve [-addr 127.0.0.1:8080] [-cache dir] [-backend auto|claude|api] [-model name] [-no-route] [-no-trace]\n  diffora stats [-C dir] [-file path] [-json]\n  diffora verify [-C dir] [-file path] [-sites n] [-json]\n  diffora scan  [-C dir] [-file path] [-sites n] [-unresolved] [-from file [-name symbol]]")
 	return 2
 }
 
@@ -536,7 +536,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	outFile := fs.String("out", stationfile.DefaultFile, "where to write the station file, relative to -C")
 	force := fs.Bool("force", false, "overwrite an existing station file")
 	backend := fs.String("backend", "auto", "auto, claude or api")
-	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+draft.DefaultModel+")")
+	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+llm.DefaultModel+")")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
 	reviewBackend := fs.String("review-backend", "", "who reviews the draft: auto, codex, same or none (default: review.backend in .diffora/config.yaml, else auto)")
 	reviewModel := fs.String("review-model", "", "model for the reviewer (default: review.model in the config)")
@@ -590,7 +590,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	if rnote != "" {
 		fmt.Fprintf(errw, "Note: %s\n", rnote)
 	}
-	var lg *draft.Log
+	var lg *llm.Log
 	logPath := ""
 	if cfg.LogEnabled && !*noLog {
 		ld, err := cfg.ResolveLogDir(*dir)
@@ -604,7 +604,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 		} else {
 			defer f.Close()
 			logPath = p
-			lg = draft.NewLog(f, os.Getenv("ANTHROPIC_API_KEY"))
+			lg = llm.NewLog(f, os.Getenv("ANTHROPIC_API_KEY"))
 			lg.Printf("diffora init: dir=%s backend=%s repo files=%d", *dir, b.Name(), len(files))
 			fmt.Fprintf(errw, "Logging to %s\n", p)
 		}
@@ -675,7 +675,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 		fmt.Fprintf(out, "The draft still has errors, so it was saved as %s and %s was not written.\nFix it by hand and rename it to %s, or run init again.\n", written, *outFile, *outFile)
 		return 1
 	}
-	if _, isAPI := b.(draft.API); isAPI {
+	if _, isAPI := b.(llm.API); isAPI {
 		fmt.Fprintln(out, "Note: the API backend could not explore the repo, so check the edges (each line names the file it came from).")
 	}
 	return 0
@@ -727,9 +727,9 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 	f := addMatchFlags(fs)
 	outFile := fs.String("out", "diffora-map.html", "where to write the page")
 	open := fs.Bool("open", false, "open the page in the default browser")
-	noStories := fs.Bool("no-stories", false, "do not ask an LLM to write the review route; use one stop per station")
+	noRoute := fs.Bool("no-route", false, "do not ask an LLM to write the review route; use one stop per station")
 	backend := fs.String("backend", "auto", "how to reach an LLM for the review route: auto, claude or api")
-	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+draft.DefaultModel+")")
+	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+llm.DefaultModel+")")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
 	reviewer := fs.Bool("reviewer", false, "show only the review file kept for this commit; never call an LLM")
 	if err := fs.Parse(args); err != nil {
@@ -758,9 +758,9 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 	if pr != nil {
 		rep.PR, rep.Base, rep.Head = pr, pr.Base, pr.Head
 	}
-	addTour(&rep, *f.dir, *f.head, *reviewer, *noStories, func() {
+	addTour(&rep, *f.dir, *f.head, *reviewer, *noRoute, func() {
 		fmt.Fprintln(errw, stagePrefix+"route")
-		addStories(&rep, *f.dir, *backend, *model, *claudeBin, errw)
+		addStories(&rep, *backend, *model, *claudeBin, errw)
 	}, errw)
 	html, err := page.Render(rep)
 	if err != nil {
@@ -785,21 +785,21 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 // wins, so the author's edits stand. If not, the author's run asks the LLM
 // (generate) and saves the answer; a reviewer's run (-reviewer) shows only a
 // file that is already there and never calls an LLM.
-func addTour(rep *match.Report, dir, head string, reviewer, noStories bool, generate func(), errw io.Writer) {
-	sha, path, rel, err := tour.At(dir, head)
+func addTour(rep *match.Report, dir, head string, reviewer, noRoute bool, generate func(), errw io.Writer) {
+	sha, path, rel, err := route.At(dir, head)
 	if err != nil {
-		if !noStories && !reviewer {
+		if !noRoute && !reviewer {
 			generate()
 		}
 		return
 	}
 	if _, err := os.Stat(path); err == nil {
-		l, err := tour.Read(path, *rep)
+		l, err := route.Read(path, *rep)
 		switch {
 		case err != nil:
 			fmt.Fprintf(errw, "diffora: note: cannot use %s (%v); showing one stop per station\n", rel, err)
 		default:
-			rep.Stories, rep.Review = l.Result.Stories, l.Result.Review
+			rep.Stories, rep.Review = l.Route.Stops, l.Route.Review
 			rep.Tour = &match.Tour{File: rel, Edited: l.Edited}
 			fmt.Fprintf(errw, "diffora: review: %s\n", rel)
 			if l.Edited {
@@ -809,21 +809,21 @@ func addTour(rep *match.Report, dir, head string, reviewer, noStories bool, gene
 		return
 	}
 	if reviewer {
-		if others := tour.Others(dir); len(others) > 0 {
-			fmt.Fprintf(errw, "diffora: note: no review for commit %s; the reviews in %s are for other commits, so the tour is out of date. Showing one stop per station\n", sha, tour.Dir)
+		if others := route.Others(dir); len(others) > 0 {
+			fmt.Fprintf(errw, "diffora: note: no review for commit %s; the reviews in %s are for other commits, so the route is out of date. Showing one stop per station\n", sha, route.Dir)
 		} else {
 			fmt.Fprintf(errw, "diffora: note: no review for commit %s; showing one stop per station\n", sha)
 		}
 		return
 	}
-	if noStories {
+	if noRoute {
 		return
 	}
 	generate()
 	if len(rep.Stories) == 0 {
 		return
 	}
-	if err := tour.Write(path, sha, rep.Base, story.Result{Stories: rep.Stories, Review: rep.Review}); err != nil {
+	if err := route.Write(path, sha, rep.Base, route.Route{Stops: rep.Stories, Review: rep.Review}); err != nil {
 		fmt.Fprintf(errw, "diffora: note: could not save the review file: %v\n", err)
 		return
 	}
@@ -833,33 +833,25 @@ func addTour(rep *match.Report, dir, head string, reviewer, noStories bool, gene
 
 // addStories asks an LLM to group the change into a review route. Any problem
 // is a note and the page falls back to one stop per station.
-func addStories(rep *match.Report, dir, backend, model, claudeBin string, errw io.Writer) {
+func addStories(rep *match.Report, backend, model, claudeBin string, errw io.Writer) {
 	if rep.Total == 0 || rep.Diffs == nil {
 		return
 	}
-	b, err := ai.PickBackend(backend, os.Getenv("ANTHROPIC_API_KEY"), model, claudeBin)
+	m, err := ai.PickBackend(backend, os.Getenv("ANTHROPIC_API_KEY"), model, claudeBin)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: note: no review route (%v); using one stop per station\n", err)
-		return
-	}
-	c, ok := b.(draft.Completer)
-	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	began := time.Now()
-	res, cached, err := story.Generate(ctx, c, dir, *rep, nil)
+	r, err := route.Generate(ctx, m, *rep, nil)
 	if err != nil {
-		fmt.Fprintf(errw, "diffora: note: could not write the review route with %s (%v); using one stop per station\n", c.Name(), err)
+		fmt.Fprintf(errw, "diffora: note: could not write the review route with %s (%v); using one stop per station\n", m.Name(), err)
 		return
 	}
-	rep.Stories, rep.Review = res.Stories, res.Review
-	if cached {
-		fmt.Fprintf(errw, "diffora: review route: %d steps (from .diffora/stories)\n", len(rep.Stories))
-	} else {
-		fmt.Fprintf(errw, "diffora: review route: %d steps written by %s in %s\n", len(rep.Stories), c.Name(), time.Since(began).Round(time.Second))
-	}
+	rep.Stories, rep.Review = r.Stops, r.Review
+	fmt.Fprintf(errw, "diffora: review route: %d stops written by %s in %s\n", len(rep.Stories), m.Name(), time.Since(began).Round(time.Second))
 }
 
 // ---- stats ----

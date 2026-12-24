@@ -1,4 +1,4 @@
-package draft
+package llm
 
 import (
 	"bytes"
@@ -16,8 +16,6 @@ import (
 // DefaultModel is used when no model is given.
 const DefaultModel = "claude-sonnet-5-5"
 
-// API drafts by calling the Anthropic Messages API directly. It cannot explore
-// the repo, so it sends a summary of the tree and the key files with the prompt.
 type API struct {
 	Key     string
 	Model   string
@@ -34,7 +32,10 @@ func (a API) model() string {
 	return a.Model
 }
 
-func (a API) Draft(ctx context.Context, req Request) (string, error) {
+func (a API) Complete(ctx context.Context, req Request) (string, error) {
+	if !req.Explore {
+		return a.send(ctx, req.Prompt, 4096, req.Log)
+	}
 	files, err := repo.Files(req.Dir, "HEAD")
 	if err != nil {
 		return "", err
@@ -44,15 +45,7 @@ func (a API) Draft(ctx context.Context, req Request) (string, error) {
 	return a.send(ctx, req.Prompt+"\n\n"+repoContext, 8192, req.Log)
 }
 
-// Complete sends a prompt as it is, with nothing added, and returns the reply.
-func (a API) Complete(ctx context.Context, prompt string, lg *Log) (string, error) {
-	return a.send(ctx, prompt, 4096, lg)
-}
-
-func (a API) ModelName() string { return a.model() }
-
 func (a API) send(ctx context.Context, content string, maxTokens int, lg *Log) (string, error) {
-	req := Request{Log: lg}
 	body, _ := json.Marshal(map[string]any{
 		"model":      a.model(),
 		"max_tokens": maxTokens,
@@ -75,7 +68,7 @@ func (a API) send(ctx context.Context, content string, maxTokens int, lg *Log) (
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Minute}
 	}
-	req.Log.Printf("POST %s model=%s request=%d bytes", hr.URL, a.model(), len(body))
+	lg.Printf("POST %s model=%s request=%d bytes", hr.URL, a.model(), len(body))
 	began := time.Now()
 	resp, err := client.Do(hr)
 	if err != nil {
@@ -83,9 +76,9 @@ func (a API) send(ctx context.Context, content string, maxTokens int, lg *Log) (
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	req.Log.Printf("HTTP %s in %s (%d bytes)", resp.Status, time.Since(began).Round(time.Millisecond), len(raw))
+	lg.Printf("HTTP %s in %s (%d bytes)", resp.Status, time.Since(began).Round(time.Millisecond), len(raw))
 	if resp.StatusCode != http.StatusOK {
-		req.Log.Block("API error body", string(raw))
+		lg.Block("API error body", string(raw))
 	}
 
 	var parsed struct {

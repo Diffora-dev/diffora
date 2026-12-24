@@ -1,16 +1,17 @@
-package story
+package route
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/ai/draft"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 )
 
@@ -102,37 +103,44 @@ func TestAForgedFenceStaysInsideItsFile(t *testing.T) {
 
 type fake struct {
 	reply string
-	calls int
+	reqs  []llm.Request
 }
 
-func (f *fake) Name() string      { return "fake" }
-func (f *fake) ModelName() string { return "fake-1" }
-func (f *fake) Complete(context.Context, string, *draft.Log) (string, error) {
-	f.calls++
+func (f *fake) Name() string { return "fake" }
+func (f *fake) Complete(_ context.Context, r llm.Request) (string, error) {
+	f.reqs = append(f.reqs, r)
 	return f.reply, nil
 }
 
-func TestGenerateCachesByPrompt(t *testing.T) {
-	dir := t.TempDir()
-	f := &fake{reply: `{"stories":[{"title":"One","why":"w","files":["a/x.go","b/y.go","b/z.go","misc.go"]}]}`}
-	res, cached, err := Generate(context.Background(), f, dir, report(), nil)
-	got := res.Stories
-	if err != nil || cached || len(got) != 1 || f.calls != 1 {
-		t.Fatalf("first: %+v cached=%v err=%v calls=%d", got, cached, err, f.calls)
+func TestGenerateAsksWithNoToolsAndChecksTheReply(t *testing.T) {
+	f := &fake{reply: `{"stories":[{"title":"One","why":"w","files":["a/x.go","b/y.go","b/z.go","misc.go"]}],"summary":"Sum."}`}
+	r, err := Generate(context.Background(), f, report(), nil)
+	if err != nil || len(r.Stops) != 1 || len(f.reqs) != 1 {
+		t.Fatalf("route %+v err=%v calls=%d", r, err, len(f.reqs))
 	}
-	if m, _ := filepath.Glob(filepath.Join(dir, ".diffora", "stories", "*.json")); len(m) != 1 {
-		t.Fatalf("cache files = %v", m)
+	if f.reqs[0].Explore || !strings.HasPrefix(f.reqs[0].Prompt, Prompt) {
+		t.Errorf("want the route prompt with no tools, got explore=%v", f.reqs[0].Explore)
 	}
-	res2, cached, err := Generate(context.Background(), f, dir, report(), nil)
-	if err != nil || !cached || f.calls != 1 || len(res2.Stories) != 1 {
-		t.Fatalf("second: cached=%v calls=%d err=%v", cached, f.calls, err)
+	if r.Review == nil || r.Review.By != "fake" {
+		t.Errorf("review should name the model that wrote it: %+v", r.Review)
 	}
-	r := report()
-	r.Diffs["a/x.go"] = repo.FileDiff{Add: 1, Hunks: []repo.Hunk{{Lines: []repo.DiffLine{{K: "add", S: "different"}}}}}
-	if _, cached, _ = Generate(context.Background(), f, dir, r, nil); cached || f.calls != 2 {
-		t.Fatalf("a changed diff must miss the cache: cached=%v calls=%d", cached, f.calls)
+	if _, err := Generate(context.Background(), &fake{reply: "no json"}, report(), nil); err == nil {
+		t.Error("a reply with no route should fail")
 	}
-	os.RemoveAll(dir)
+}
+
+func TestAPIReviewIsWrittenByTheBareModel(t *testing.T) {
+	reply := `{"stories":[{"title":"One","why":"w","files":["a/x.go"]}],"summary":"Sum."}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"content": []map[string]string{{"type": "text", "text": reply}}})
+	}))
+	defer srv.Close()
+	for model, want := range map[string]string{"m-1": "m-1", "": llm.DefaultModel} {
+		r, err := Generate(context.Background(), llm.API{Key: "k", Model: model, BaseURL: srv.URL}, report(), nil)
+		if err != nil || r.Review == nil || r.Review.By != want {
+			t.Errorf("model %q: written_by %+v, want %q (err %v)", model, r.Review, want, err)
+		}
+	}
 }
 
 func TestParseNeverExceedsSixSteps(t *testing.T) {

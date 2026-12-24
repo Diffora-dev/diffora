@@ -1,4 +1,4 @@
-package draft
+package llm
 
 import (
 	"bytes"
@@ -9,9 +9,6 @@ import (
 	"strings"
 )
 
-// Codex drafts by running `codex exec` inside the repo, in a read-only
-// sandbox, so it reuses the user's Codex login. It is a different provider
-// from Claude, which makes it a useful independent reviewer.
 type Codex struct {
 	Bin   string // defaults to "codex"
 	Model string // empty means Codex's own default
@@ -36,7 +33,7 @@ func (c Codex) Args(dir, outFile string) []string {
 	return append(args, "-")
 }
 
-func (c Codex) Draft(ctx context.Context, req Request) (string, error) {
+func (c Codex) Complete(ctx context.Context, req Request) (string, error) {
 	f, err := os.CreateTemp("", "diffora-codex-*.txt")
 	if err != nil {
 		return "", err

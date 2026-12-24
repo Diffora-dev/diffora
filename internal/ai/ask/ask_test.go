@@ -5,18 +5,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/ai/draft"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
-type fake struct{ got, reply string }
+type fake struct {
+	got, reply string
+	explore    bool
+}
 
-func (f *fake) Name() string      { return "fake" }
-func (f *fake) ModelName() string { return "fake" }
-func (f *fake) Complete(_ context.Context, p string, _ *draft.Log) (string, error) {
-	f.got = p
+func (f *fake) Name() string { return "fake" }
+func (f *fake) Complete(_ context.Context, r llm.Request) (string, error) {
+	f.got, f.explore = r.Prompt, r.Explore
 	return f.reply, nil
 }
 
@@ -47,6 +49,9 @@ func TestAnswer(t *testing.T) {
 	out, err := Answer(context.Background(), f, Input{Report: rep, Messages: []Message{{"user", "Should I block?"}}}, nil)
 	if err != nil || out != "It is non-blocking." {
 		t.Fatalf("out=%q err=%v", out, err)
+	}
+	if f.explore {
+		t.Error("the PR chat must not let the model read the repo")
 	}
 	for _, want := range []string{"PR #438: Add refunds", "Summary: Adds refund support.", "Reviewer: Should I block?"} {
 		if !strings.Contains(f.got, want) {

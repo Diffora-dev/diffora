@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Diffora-dev/diffora/internal/ai/draft"
+	"github.com/Diffora-dev/diffora/internal/llm"
 )
 
 func fakeClaude(t *testing.T, reply string) string {
@@ -47,7 +47,7 @@ func TestPickBackend(t *testing.T) {
 func draftCLIName() string { return "claude CLI" }
 
 func TestPickReviewer(t *testing.T) {
-	drafter := draft.CLI{}
+	drafter := llm.CLI{}
 	ok := func(string) error { return nil }
 	bad := func(string) error { return errors.New("Codex is not logged in; run `codex login`") }
 	if r, note, err := PickReviewer("auto", drafter, "", "codex", ok); err != nil || note != "" || r.Name() != "Codex CLI" {

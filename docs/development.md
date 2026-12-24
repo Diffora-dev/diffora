@@ -25,7 +25,7 @@ Diffora's code is split into 12 stations, and each station owns one folder:
 - `docs` (Documentation): this documentation as Markdown, plus `docs.go`, which embeds it and renders it with `docs/mdhtml`. `diffora serve` publishes it at `/docs`, with `/llms.txt` and `/llms-full.txt` for agents. A new file is published only once it is listed in `docs.go`.
 - `internal/home` (Home page): the page where you paste a pull request link.
 - `internal/config` (Configuration): reads `.diffora/config.yaml`.
-- `internal/ai` (AI features): every model call, with the prompts, review stories, tours, chat and draft metrics.
+- `internal/ai` (AI features): the prompts, chat, station drafting and draft metrics. The same station owns `internal/llm`, the one way to call a model, and `internal/route`, the review route and its review file.
 - `internal/stationfile` (Station file checker): reads and checks the station file, with its glob matching and YAML reader.
 - `internal/prcheck` (Pull request analysis): places a PR's changed files on stations, traces the edges they cross and builds the file graph.
 - `internal/codeanalysis` (Code analysis): `scan` and `verify`.

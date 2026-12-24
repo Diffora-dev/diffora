@@ -49,7 +49,7 @@ diffora map -base origin/main -out pr.html
 diffora view 123 -out pr.html          # a GitHub PR; needs gh
 ```
 
-Pass `-no-stories` if you do not want an LLM called for the review route. Pass `-reviewer` to use only a review file already saved for this commit.
+Pass `-no-route` if you do not want an LLM called for the review route. Pass `-reviewer` to use only a review file already saved for this commit.
 
 ### See the calls between stations
 
