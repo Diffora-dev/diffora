@@ -774,6 +774,7 @@ select.edadd { height: 28px; padding: 0 28px 0 10px; background-position: calc(1
 .merged .write, .merged .pbanner, .merged .cl-plus, .merged .cm-comp, .merged .cm-reply { display: none !important; }
 .pbanner-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--modified); }
 .pbanner-t { min-width: 0; }
+.pbanner.edited { margin: 6px 0; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--modified) 35%, var(--line)); border-radius: 6px; }
 .cbanner { background: var(--incident-soft); border-bottom-color: color-mix(in srgb, var(--incident) 35%, var(--line)); color: var(--incident-ink); }
 .cbanner .pbanner-dot { background: var(--incident); }
 .refreshing { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: color-mix(in srgb, var(--ground) 82%, transparent); backdrop-filter: blur(3px); text-align: center; }

@@ -241,7 +241,7 @@ export function parseReport(text: string): Report {
     beforeKnown: !!o.beforeKnown,
     focus: o.focus === true ? true : undefined,
     pr: o.pr && typeof o.pr === "object" && typeof (o.pr as { number?: unknown }).number === "number" ? (o.pr as Report["pr"]) : undefined,
-    tour: o.tour && typeof o.tour === "object" ? { file: typeof (o.tour as { file?: unknown }).file === "string" ? (o.tour as { file: string }).file : undefined } : undefined,
+    tour: o.tour && typeof o.tour === "object" ? { file: typeof (o.tour as { file?: unknown }).file === "string" ? (o.tour as { file: string }).file : undefined, ...((o.tour as { edited?: unknown }).edited === true ? { edited: true } : {}) } : undefined,
     files: o.files,
     unowned: o.unowned ?? [],
     ambiguous: o.ambiguous ?? [],
