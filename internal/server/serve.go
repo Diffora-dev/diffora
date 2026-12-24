@@ -790,9 +790,16 @@ func githubCheck(ref prurl.Ref) (bool, error) {
 	return private, nil
 }
 
-func signedIn(b llm.Model, pickErr error, claudeBin string) error {
+func signedIn(needLLM bool, b llm.Model, pickErr error, claudeBin string) error {
 	if _, err := gitaccess.GHRun(".", "auth", "status", "--hostname", "github.com"); err != nil {
 		return errNoGitHub
+	}
+	return llmLogin(needLLM, b, pickErr, claudeBin)
+}
+
+func llmLogin(need bool, b llm.Model, pickErr error, claudeBin string) error {
+	if !need {
+		return nil
 	}
 	if pickErr != nil {
 		return errNoLLM
@@ -953,7 +960,7 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	s.allowPrivate = *private
 	s.build = serveBuild(view, dir, pass, s.repoLock, lg)
 	b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
-	s.logins = func() error { return signedIn(b, err, *claudeBin) }
+	s.logins = func() error { return signedIn(*private && !*noRoute, b, err, *claudeBin) }
 	if err != nil {
 		lg.Warn("the PR chat is off", "reason", err.Error())
 	} else {

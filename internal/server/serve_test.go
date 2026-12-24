@@ -198,6 +198,23 @@ func TestMissingLoginNamesTheVariable(t *testing.T) {
 	}
 }
 
+func TestNoLLMBlocksOnlyPrivateServeThatWritesRoutes(t *testing.T) {
+	noLLM := errors.New("no backend")
+	for _, c := range []struct {
+		private, noRoute bool
+		want             error
+	}{
+		{false, false, nil},
+		{false, true, nil},
+		{true, true, nil},
+		{true, false, errNoLLM},
+	} {
+		if got := llmLogin(c.private && !c.noRoute, nil, noLLM, "claude"); got != c.want {
+			t.Errorf("private=%v no-route=%v: got %v, want %v", c.private, c.noRoute, got, c.want)
+		}
+	}
+}
+
 func TestNoChangedFilesIsAFailureNotAHang(t *testing.T) {
 	s, ts := newTestServer(t)
 	s.build = func(prurl.Ref, string, func(string)) error { return nil } // writes nothing, like `map` with no changes
