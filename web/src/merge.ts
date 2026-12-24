@@ -2,7 +2,8 @@ import type { Where } from "./comments.ts";
 import { h } from "./dom.ts";
 
 export type Method = "merge" | "squash" | "rebase";
-export interface MergeState { state: "open" | "merged" | "closed"; methods: Method[]; defaultMethod: Method; head: string; base: string }
+export interface CommitMessage { title: string; body: string }
+export interface MergeState { state: "open" | "merged" | "closed"; methods: Method[]; defaultMethod: Method; head: string; base: string; messages: Partial<Record<Method, CommitMessage>> }
 
 async function call(w: Where, init?: RequestInit): Promise<MergeState> {
   const r = await fetch(`/api/merge/${w.owner}/${w.repo}/${w.number}`, { cache: "no-store", ...init });
@@ -25,9 +26,9 @@ const LABELS: Record<Method, { title: string; sub: string }> = {
   rebase: { title: "Rebase and merge", sub: "Every commit is replayed on top, no merge commit" },
 };
 
-export function dialogKey(key: string, onButton: boolean): "confirm" | "cancel" | null {
+export function dialogKey(key: string, targetOwnsEnter: boolean): "confirm" | "cancel" | null {
   if (key === "Escape") return "cancel";
-  return key === "Enter" && !onButton ? "confirm" : null;
+  return key === "Enter" && !targetOwnsEnter ? "confirm" : null;
 }
 
 export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<MergeState | null> {
@@ -51,9 +52,20 @@ export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<
         const t = h("div", "vd-opt-t");
         t.append(h("div", "vd-opt-n", LABELS[m].title), h("div", "vd-opt-s", LABELS[m].sub));
         b.append(h("span", "vd-radio"), t);
-        b.addEventListener("click", () => { choice = m; paintOpts(); });
+        b.addEventListener("click", () => { choice = m; paintOpts(); paintMsg(); });
         opts.append(b);
       }
+    };
+    const msgHead = h("div", "vd-eyebrow", "COMMIT MESSAGE");
+    const title = h("input", "cm-ta");
+    title.setAttribute("aria-label", "Commit title");
+    const body = h("textarea", "vd-ta");
+    body.setAttribute("aria-label", "Commit description");
+    const paintMsg = (): void => {
+      const m = s.messages[choice];
+      msgHead.hidden = title.hidden = body.hidden = !m;
+      title.value = m?.title ?? "";
+      body.value = m?.body ?? "";
     };
     const err = h("div", "cm-err");
     err.hidden = true;
@@ -67,7 +79,7 @@ export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<
       send.disabled = cancel.disabled = true;
       send.textContent = "Merging…";
       try {
-        done(await call(w, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: choice, head }) }));
+        done(await call(w, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: choice, head, ...(s.messages[choice] && { title: title.value, message: body.value }) }) }));
       } catch (e) {
         err.textContent = (e as Error).message;
         err.hidden = false;
@@ -77,12 +89,12 @@ export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<
     }
     const actions = h("div", "vd-actions");
     actions.append(cancel, send);
-    card.append(h("h2", "vd-title", "Merge pull request"), target, h("div", "vd-eyebrow", "MERGE METHOD"), opts, err, actions);
+    card.append(h("h2", "vd-title", "Merge pull request"), target, h("div", "vd-eyebrow", "MERGE METHOD"), opts, msgHead, title, body, err, actions);
     scrim.append(card);
     scrim.addEventListener("mousedown", (e) => { if (e.target === scrim && !send.disabled) done(null); });
     const onKey = (e: KeyboardEvent): void => {
       if (send.disabled) return;
-      const act = dialogKey(e.key, e.target instanceof HTMLButtonElement);
+      const act = dialogKey(e.key, e.target instanceof HTMLButtonElement || e.target === body);
       if (act === "cancel") done(null);
       else if (act === "confirm") { e.preventDefault(); void go(); }
     };
@@ -93,6 +105,7 @@ export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<
       resolve(v);
     }
     paintOpts();
+    paintMsg();
     document.body.append(scrim);
     send.focus();
   });
