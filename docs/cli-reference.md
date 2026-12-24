@@ -108,7 +108,7 @@ diffora view https://github.com/owner/repo/pull/123 -edit
 | `-remote name` | `origin` | The git remote that has the PR |
 | `-out file.html` | `diffora-pr-<number>.html` | Where to write the page |
 | `-open` | off | Open the page in the default browser |
-| `-edit` | off | Serve the page on 127.0.0.1 so you can edit the map from it. Stop with Ctrl-C |
+| `-edit` | off | Serve the page on 127.0.0.1 so you can edit the map from it. Add `-open` to open it in the browser. Stop with Ctrl-C. Cannot be used with `-stations-rev` |
 | `-rescan`, `-no-trace`, `-no-stories`, `-reviewer`, `-backend`, `-model`, `-claude-bin`, `-file`, `-stations-rev` | | As for `map` |
 
 ## `diffora serve`

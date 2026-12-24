@@ -69,17 +69,8 @@ func Build(in Input) []match.FileEdge {
 	}
 
 	for _, p := range in.Index.Paths() {
-		f, _ := in.Index.File(p)
-		for _, im := range f.Imports {
-			if t, kind := in.Index.ResolveModule(p, im.Module); kind == symbols.Internal && (code[p] || code[t]) {
-				add(p, t, false)
-			}
-		}
-		for _, ex := range f.Exports {
-			if ex.Module == "" {
-				continue
-			}
-			if t, kind := in.Index.ResolveModule(p, ex.Module); kind == symbols.Internal && (code[p] || code[t]) {
+		for _, t := range fileImportEdges(in.Index, p) {
+			if code[p] || code[t] {
 				add(p, t, false)
 			}
 		}

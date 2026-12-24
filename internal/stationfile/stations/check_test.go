@@ -49,6 +49,25 @@ func TestValid(t *testing.T) {
 	}
 }
 
+func TestDuplicateKeyIsTheOnlyProblem(t *testing.T) {
+	src := `stations:
+  - id: a
+    id: b
+    name: A
+  - id: c
+    name: C
+edges:
+  - {from: a, to: c, label: calls}
+`
+	r := Check(src, nil)
+	if len(r.Problems) != 1 || r.Problems[0].Code != "duplicate-key" || r.Problems[0].Line != 3 {
+		t.Fatalf("problems: %+v", r.Problems)
+	}
+	if len(r.Stations) != 2 || len(r.Edges) != 1 {
+		t.Errorf("stations=%d edges=%d", len(r.Stations), len(r.Edges))
+	}
+}
+
 func TestCoverage(t *testing.T) {
 	files := append([]string{"src/refunds/new.py", "README.md"}, repoFiles...)
 	r := Check(valid, files)
@@ -57,6 +76,22 @@ func TestCoverage(t *testing.T) {
 	}
 	if r.Errors() != 0 {
 		t.Errorf("unowned files must be warnings, got errors: %+v", r.Problems)
+	}
+}
+
+func TestTestsLists(t *testing.T) {
+	r := Check(valid+"tests: [\"spec_helpers/**\"]\nnot_tests: [\"e2e/**\"]\n", repoFiles)
+	if len(r.Problems) != 0 {
+		t.Fatalf("unexpected problems: %+v", r.Problems)
+	}
+	if strings.Join(r.Tests, ",") != "spec_helpers/**" || strings.Join(r.NotTests, ",") != "e2e/**" {
+		t.Errorf("tests=%v not_tests=%v", r.Tests, r.NotTests)
+	}
+	for _, key := range []string{"tests", "not_tests"} {
+		r := Check(valid+key+": [\"/e2e/**\"]\n", repoFiles)
+		if codes(r)["bad-glob"] != 1 || r.Errors() != 1 {
+			t.Errorf("%s: want one bad-glob error, got %+v", key, r.Problems)
+		}
 	}
 }
 

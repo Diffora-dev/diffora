@@ -40,11 +40,23 @@ things.
 - Homebrew installs a prebuilt binary, so it no longer needs Go or a C compiler.
 - A code scan gives no station to a file that two stations list, or that `hide`
   matches. Before, the first station got it.
+- `view -edit` opens the browser only with `-open`; it always prints the address.
+- `view -edit -stations-rev` is refused with exit 2. Saved edits went to the file
+  on disk, but the page was rebuilt from the station file at that commit, so they
+  never showed.
+- **Breaking:** the station file, config and review files now reject a nested
+  list item (`- - x`), an unquoted block value that contains `: ` or ends with
+  `:`, and a `\u` in double quotes without four hex digits. A `#` after a quote
+  inside an unquoted value now starts a comment.
 
 ### Fixed
 
 - `init` no longer hangs forever on a stuck `claude` or `codex` command. A run
   stops after 30 minutes; change the limit with `-timeout`.
+- Outside stations match Go, Python and Java imports by each language's rules,
+  so Go dependencies no longer all land on a station named `github`.
+- A repeated key in the station file is now the only error reported for it.
+  `\uXXXX` works in double-quoted text, and `it's # note` drops the comment.
 - Broken station files are repaired instead of stopping the build.
 - Very large pull requests get a review route on Linux with the claude CLI
   backend, instead of falling back to one stop per station.
@@ -53,6 +65,9 @@ things.
 - Go code that only mentions a package named differently from its folder is now
   traced to it, and types declared inside functions no longer count as
   package-level.
+- Comment-only Python changes and docstrings no longer light lines on the map,
+  and code inside multi-line strings that looks like a comment is no longer
+  skipped.
 
 ### Removed
 

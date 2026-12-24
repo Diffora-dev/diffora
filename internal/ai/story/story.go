@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -363,7 +364,7 @@ func Parse(reply string, rep match.Report) ([]match.Story, error) {
 		stSeen := map[string]bool{}
 		for _, p := range g.Files {
 			id, ok := owner[p]
-			if !ok || contains(st.Files, p) {
+			if !ok || slices.Contains(st.Files, p) {
 				continue
 			}
 			st.Files = append(st.Files, p)
@@ -403,7 +404,7 @@ func Parse(reply string, rep match.Report) ([]match.Story, error) {
 			st = &out[len(out)-1]
 		}
 		for _, p := range rest {
-			if id := owner[p]; id != "" && !contains(st.Stations, id) {
+			if id := owner[p]; id != "" && !slices.Contains(st.Stations, id) {
 				st.Stations = append(st.Stations, id)
 			}
 		}
@@ -419,15 +420,6 @@ func extractJSON(reply string) (string, error) {
 		}
 	}
 	return "", errors.New("the reply had no JSON in it")
-}
-
-func contains(xs []string, x string) bool {
-	for _, y := range xs {
-		if y == x {
-			return true
-		}
-	}
-	return false
 }
 
 func clip(s string, n int) string {

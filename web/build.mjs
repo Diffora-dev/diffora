@@ -2,6 +2,7 @@
 // placeholder) and, when testdata/*.json exist, a demo page per sample.
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { embed } from "./src/embed.ts";
 
 const out = await build({
   entryPoints: ["src/main.ts"],
@@ -26,8 +27,7 @@ writeFileSync("page/template.html", page);
 console.log(`dist/template.html  ${(page.length / 1024).toFixed(0)} KB`);
 
 for (const f of readdirSync("testdata").filter((n) => n.endsWith(".json"))) {
-  const data = readFileSync(`testdata/${f}`, "utf8").replace(/<\//g, "<\\/");
   const name = `dist/demo-${f.replace(/\.json$/, "")}.html`;
-  writeFileSync(name, page.replace("__DIFFORA_DATA__", () => data));
+  writeFileSync(name, embed(page, readFileSync(`testdata/${f}`, "utf8")));
   console.log(name);
 }

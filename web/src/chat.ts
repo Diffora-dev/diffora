@@ -2,6 +2,7 @@
 // PR's own facts. Only drawn when the server says it can answer
 // (capabilities.extra.ask); the server holds the LLM, the page holds the
 // conversation. Replies are set as text, never as markup.
+import { h } from "./dom.ts";
 import type { Report } from "./types.ts";
 
 export interface Turn { role: "user" | "bot"; content: string }
@@ -44,13 +45,6 @@ export async function askServer(w: ChatOptions["where"], messages: Turn[]): Prom
   if (!res.ok) throw new Error(body.error || text.trim() || `The server answered ${res.status}.`);
   if (!body.reply) throw new Error("The agent sent no answer.");
   return body.reply;
-}
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
 }
 
 export interface Chat {

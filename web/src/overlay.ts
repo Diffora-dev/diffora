@@ -4,11 +4,12 @@
 
 import { NONE, type Capabilities } from "./caps.ts";
 import { classicFiles, conflictBlocks } from "./classic.ts";
-import { labels, neighbours, rowsDiff, rowsFull, splitRows, type Neighbour, type Row } from "./filerows.ts";
+import { button, h, prWhere } from "./dom.ts";
+import { base, labels, neighbours, rowsDiff, rowsFull, splitRows, type Neighbour, type Row } from "./filerows.ts";
 import { sideOf, type Store } from "./comments.ts";
 import { createCommenter, type Commenter } from "./linecomments.ts";
 import type { Cover, Report } from "./types.ts";
-import { untested } from "./model.ts";
+import { plural, untested } from "./model.ts";
 
 export interface Overlay {
   destroy(): void;
@@ -19,26 +20,12 @@ export interface Overlay {
 
 const NS = "http://www.w3.org/2000/svg";
 
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
-
 /** Something is being fetched: a spinner, no words. */
 function spinner(): HTMLElement {
   const e = h("div", "ospin");
   e.setAttribute("role", "status");
   e.setAttribute("aria-label", "Loading");
   return e;
-}
-
-function btn(cls: string, text: string, on: () => void): HTMLButtonElement {
-  const b = h("button", cls, text);
-  b.type = "button";
-  b.addEventListener("click", on);
-  return b;
 }
 
 function s<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text?: string): SVGElementTagNameMap[K] {
@@ -48,8 +35,6 @@ function s<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, s
   return e;
 }
 
-const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const SIGN = { add: "+", del: "−", ctx: " ", hh: "" } as const;
 
 type Focus = "file" | "graph" | null;
@@ -71,7 +56,7 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
   // Files whose text is not in the report are read from the server that opened the page, when there is one
   // (`diffora serve`: the repo is on its disk). A saved `diffora map` file has no server, so it only has what it embeds.
   const asked = new Map<string, { text?: string; error?: string }>();
-  const where = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
+  const where = prWhere();
   const canFetch = !!where && caps.files;
   const canGraph = !!where && caps.graph;
   const canComment = !!store;
@@ -84,7 +69,7 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
     if (got?.error) return { note: got.error };
     if (!got) {
       asked.set(p, {});
-      fetch(`/api/file/${where![1]}/${where![2]}/${where![3]}?path=${encodeURIComponent(p)}`)
+      fetch(`/api/file/${where!.owner}/${where!.repo}/${where!.number}?path=${encodeURIComponent(p)}`)
         .then(async (r) => {
           if (r.ok) asked.set(p, { text: await r.text() });
           else asked.set(p, { error: r.status === 413 ? "This file is too large to show here." : r.status === 415 ? "A binary file: there is no text to show." : "Could not read this file from the repository." });
@@ -108,7 +93,7 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
       let tries = 0;
       const done = (): void => { if (cur === p && !root.hidden) render(); };
       const ask = (): void => {
-        fetch("/api/graph/" + where![1] + "/" + where![2] + "/" + where![3] + "?path=" + encodeURIComponent(p))
+        fetch("/api/graph/" + where!.owner + "/" + where!.repo + "/" + where!.number + "?path=" + encodeURIComponent(p))
           .then(async (r) => {
             if (r.status === 202 && ++tries < 240) { setTimeout(ask, 1500); return; }
             if (r.ok) {
@@ -393,8 +378,8 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
       const foot = h("div", "cl-foot");
       foot.append(h("span", "grow"));
       if (n) foot.append(h("span", "cl-pend", `${n} pending ${n === 1 ? "comment" : "comments"} · syncs to GitHub`));
-      foot.append(btn("sbtn", "Close", close));
-      if (onSubmit) foot.append(btn("sbtn primary", "Submit review", onSubmit));
+      foot.append(button("sbtn", "Close", close));
+      if (onSubmit) foot.append(button("sbtn primary write", "Submit review", onSubmit));
       card.append(foot);
     }
     const first = fp.querySelector<HTMLElement>("tr.add, tr.del, td.add, td.del");

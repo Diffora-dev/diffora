@@ -85,20 +85,24 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 			}
 		case "call_expression":
 			f := n.ChildByFieldName("function")
-			if f == nil || f.Type() == "func_literal" || throughCall(f) {
+			if f == nil || f.Type() == "func_literal" {
+				return
+			}
+			name, root, ok := treeutil.Callee(f, src, callNodes)
+			if !ok {
 				return
 			}
 			fi.Calls = append(fi.Calls, lang.Call{
 				Callee:  f.Content(src),
-				Name:    lastName(f, src),
-				Root:    rootName(f, src),
+				Name:    name,
+				Root:    root,
 				Line:    treeutil.Line(n),
 				EndLine: treeutil.EndLine(n),
 				In:      enclosingDef(n, src),
 			})
 		}
 	})
-	fi.Refs = readRefs(root, src, fi.Imports)
+	fi.Refs = treeutil.Refs(root, src, fi.Imports, refNodes)
 	return fi, nil
 }
 
@@ -188,75 +192,20 @@ func enclosingDef(n *sitter.Node, src []byte) string {
 	return ""
 }
 
-func lastName(f *sitter.Node, src []byte) string {
-	switch f.Type() {
-	case "selector_expression":
-		return treeutil.Field(f, "field", src)
-	case "identifier":
-		return f.Content(src)
-	}
-	return ""
+var callNodes = treeutil.CallNodes{
+	Calls:   map[string]string{"call_expression": "function"},
+	Members: map[string][2]string{"selector_expression": {"operand", "field"}},
+	Names:   map[string]bool{"identifier": true, "package_identifier": true},
+	Wraps:   map[string]bool{"parenthesized_expression": true},
 }
 
-// throughCall reports whether a callee hangs off another call: `a.Get(x).Err`.
-func throughCall(f *sitter.Node) bool {
-	for f != nil && f.Type() == "selector_expression" {
-		f = f.ChildByFieldName("operand")
-	}
-	return f != nil && f.Type() == "call_expression"
-}
-
-// rootName returns the first identifier of a callee: `a.b.c` gives a.
-func rootName(f *sitter.Node, src []byte) string {
-	for f != nil {
-		switch f.Type() {
-		case "identifier", "package_identifier":
-			return f.Content(src)
-		case "selector_expression":
-			f = f.ChildByFieldName("operand")
-		case "call_expression":
-			f = f.ChildByFieldName("function")
-		case "parenthesized_expression":
-			if f.NamedChildCount() == 0 {
-				return ""
-			}
-			f = f.NamedChild(0)
-		default:
-			return ""
-		}
-	}
-	return ""
-}
-
-// readRefs finds what may mention a package outside the import block: imported
-// names, selector operands and qualified types. The resolver filters them.
-func readRefs(root *sitter.Node, src []byte, imports []lang.Import) []lang.Ref {
-	locals := map[string]bool{}
-	for _, im := range imports {
-		for _, s := range im.Specs {
-			locals[s.Local] = true
-		}
-	}
-	if len(locals) == 0 {
-		return nil
-	}
-	var out []lang.Ref
-	var visit func(n *sitter.Node)
-	visit = func(n *sitter.Node) {
-		switch n.Type() {
-		case "import_declaration":
-			return
-		case "identifier", "package_identifier":
-			parent := n.Parent().Type()
-			if name := n.Content(src); locals[name] || parent == "selector_expression" || parent == "qualified_type" {
-				out = append(out, lang.Ref{Name: name, Line: treeutil.Line(n), In: enclosingDef(n, src)})
-			}
-			return
-		}
-		for i := 0; i < int(n.ChildCount()); i++ {
-			visit(n.Child(i))
-		}
-	}
-	visit(root)
-	return out
+var refNodes = treeutil.RefNodes{
+	Skip:  func(n *sitter.Node) bool { return n.Type() == "import_declaration" },
+	Names: map[string]bool{"identifier": true, "package_identifier": true},
+	// Selector operands and qualified types may name a package; the resolver filters them.
+	Also: func(n *sitter.Node) bool {
+		p := n.Parent().Type()
+		return p == "selector_expression" || p == "qualified_type"
+	},
+	In: enclosingDef,
 }

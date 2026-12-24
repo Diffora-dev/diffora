@@ -6,6 +6,8 @@ import { createMinimap, type MiniSource } from "./minimap.ts";
 import { openEditor } from "./editor.ts";
 import { openAssign, showSavedNote } from "./assign.ts";
 import { capabilities } from "./caps.ts";
+import { h, prWhere } from "./dom.ts";
+import { mergeView, openMergeDialog, readMergeState } from "./merge.ts";
 import { createChat } from "./chat.ts";
 import { reloadAfterSave, setReloader, setViewStateProvider, takeView } from "./viewstate.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
@@ -14,13 +16,6 @@ import type { EdgeData, Report } from "./types.ts";
 import { createZones, readingOrder, zoneStations, type AssignTarget, type MapView } from "./zones.ts";
 
 const app = document.getElementById("app") as HTMLElement;
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
 
 function embedded(): string | null {
   const text = document.getElementById("diffora-data")?.textContent?.trim();
@@ -92,9 +87,9 @@ async function show(full: Report): Promise<void> {
   // What the server behind the page can do (nothing, for a saved page). Asked before anything is drawn.
   const caps = await capabilities();
   // Which pull request this is, from the address a server gave the page ("/owner/repo/pull/123"). A saved page has none.
-  const where = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
+  const where = prWhere();
   // The PR's GitHub comments, when the server behind the page can read and write them.
-  const comments = where && caps.comments ? createStore({ owner: where[1]!, repo: where[2]!, number: where[3]! }) : null;
+  const comments = where && caps.comments ? createStore(where) : null;
   // The map starts on what changed and what is one call away; "Full architecture" shows every station.
   const focused = focusReport(full);
   let scope: "changed" | "full" = focused ? "changed" : "full";
@@ -118,6 +113,7 @@ async function show(full: Report): Promise<void> {
   let overlay: Overlay | null = null;
   let ptab: PanelTab = report.review ? "summary" : "route";
   let mini: { el: HTMLElement; destroy(): void } | null = null;
+  let merged = false;
 
   // ---- skeleton ----
   const wrap = h("div", "app");
@@ -228,7 +224,7 @@ async function show(full: Report): Promise<void> {
   seg.append(segBefore, segAfter);
   let prc: PanelHandle | null = null;
   if (comments) {
-    const cb = h("button", "sbtn outline", "Comment on PR");
+    const cb = h("button", "sbtn outline write", "Comment on PR");
     cb.type = "button";
     cb.title = "Read and add to the PR's conversation on GitHub";
     cb.addEventListener("click", () => openComments());
@@ -262,9 +258,8 @@ async function show(full: Report): Promise<void> {
   classic.el.hidden = true;
   stage.append(mapEl, classic.el);
   // The PR chat: only when the server behind the page has an LLM to answer with.
-  const chatAt = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(location.pathname);
-  if (chatAt && caps.extra.ask) {
-    const chat = createChat({ report: full, where: { owner: chatAt[1]!, repo: chatAt[2]!, number: chatAt[3]! } });
+  if (where && caps.extra.ask) {
+    const chat = createChat({ report: full, where });
     stage.append(chat.fab, chat.panel);
   }
   function setTab(id: "map" | "classic"): void {
@@ -436,14 +431,14 @@ async function show(full: Report): Promise<void> {
       changedIds: focused ? new Set(focused.stations.map((s) => s.id)) : undefined,
       // open on the form that matches what is on screen: the tab the panel shows, and the scope the map shows
       start: { tab: "description", sub: ptab === "route" ? "route" : "summary", scope: scope },
-      where: { owner: where![1]!, repo: where![2]!, number: where![3]! },
+      where: where!,
       onSaved: reloadAfterSave,
     });
   }
   /** Give unowned files an owner: only when a server that can save the station file is behind the page. */
   function assign(paths: string[], target: AssignTarget | null = null): void {
     if (!assignable || !paths.length) return;
-    openAssign({ paths, target, stations: full.stations, where: { owner: where![1]!, repo: where![2]!, number: where![3]! }, colorOf });
+    openAssign({ paths, target, stations: full.stations, where: where!, colorOf });
   }
   /** The PR-level comments panel: Back returns to whatever was on screen. */
   function openComments(): void {
@@ -461,7 +456,7 @@ async function show(full: Report): Promise<void> {
     return rows;
   }
   async function submitReview(): Promise<void> {
-    if (!comments) return;
+    if (!comments || merged) return;
     const sent = await openVerdict(comments, verdictRows(), full.review?.recommendation?.verdict === "changes" ? "changes" : "approve");
     if (sent) toast(sent === "approve" ? "Review submitted \u00b7 approved on GitHub" : sent === "changes" ? "Review submitted \u00b7 changes requested on GitHub" : "Review submitted \u00b7 comments sent to GitHub");
   }
@@ -469,11 +464,60 @@ async function show(full: Report): Promise<void> {
     comments.subscribe(() => renderPanel());
     void comments.refresh();
   }
+  if (where && caps.extra.merge) {
+    const at = where;
+    const shown = full.pr?.sha ?? "";
+    let stale = false;
+    const mb = h("button", "sbtn primary", "Merge");
+    mb.type = "button";
+    mb.hidden = true;
+    tb.append(mb);
+    const banner = h("div", "mbanner");
+    banner.setAttribute("role", "status");
+    banner.hidden = true;
+    unsent.after(banner);
+    const markMerged = (base: string): void => {
+      merged = true;
+      wrap.classList.add("merged");
+      mb.remove();
+      banner.textContent = `Merged into ${base}`;
+      banner.hidden = false;
+      overlay?.close();
+      renderPanel();
+    };
+    const take = (s: Awaited<ReturnType<typeof readMergeState>>): boolean => {
+      const v = mergeView(s, shown);
+      if (v.merged) markMerged(s.base);
+      stale = v.button === "reload";
+      mb.textContent = stale ? "Reload to merge" : "Merge";
+      mb.title = stale ? "New commits arrived since this page was built" : "";
+      mb.hidden = !v.button;
+      return v.button === "merge";
+    };
+    readMergeState(at).then(take, () => { mb.hidden = false; });
+    mb.addEventListener("click", async () => {
+      if (stale) return location.assign(`${location.pathname}?refresh=1`);
+      mb.disabled = true;
+      try {
+        const s = await readMergeState(at);
+        if (!take(s)) {
+          if (stale) toast("New commits arrived, reload to see them");
+          return;
+        }
+        const done = await openMergeDialog(at, s, shown);
+        if (done?.state === "merged") markMerged(done.base);
+      } catch (e) {
+        toast((e as Error).message);
+      } finally {
+        mb.disabled = false;
+      }
+    });
+  }
   function renderPanel(): void {
     const cs = comments?.state;
-    drawPanel(panel, {
+    drawPanel(panel, { postPR: comments ? (b) => comments.postPR(b) : undefined,
       comments: comments && cs ? { count: cs.pr.length, authors: [...new Set(cs.pr.map((x) => x.author))], pending: cs.pending.length, onOpen: openComments } : undefined,
-      onSubmitReview: comments ? () => void submitReview() : undefined, report, tab: ptab, onTab: (t) => { ptab = t; renderPanel(); }, colorOf, analysis, stops, step, place, onStep: goStep, onPlace: pick, onZoom: (id) => view?.frame([id], 0.5, 120), onOpenFile: (path) => overlay?.open(path), onEdit: editable ? edit : undefined, onAssign: assignable ? (paths) => assign(paths) : undefined });
+      onSubmitReview: comments && !merged ? () => void submitReview() : undefined, report, tab: ptab, onTab: (t) => { ptab = t; renderPanel(); }, colorOf, analysis, stops, step, place, onStep: goStep, onPlace: pick, onZoom: (id) => view?.frame([id], 0.5, 120), onOpenFile: (path) => overlay?.open(path), onEdit: editable ? edit : undefined, onAssign: assignable ? (paths) => assign(paths) : undefined });
   }
   function renderChrome(): void {
     gapBtn.setAttribute("aria-pressed", String(showMissing));
@@ -620,7 +664,7 @@ async function show(full: Report): Promise<void> {
   await renderMap();
   const v = view as MapView | null;
   if (back?.cam && v) v.setCamera(back.cam);
-  showSavedNote(where ? { owner: where[1]!, repo: where[2]!, number: where[3]! } : null);
+  showSavedNote(where);
 }
 
 const DATA = /<script id="diffora-data" type="application\/json">([\s\S]*?)<\/script>/;

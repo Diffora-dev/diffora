@@ -5,6 +5,8 @@
 package tour
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/ai/story"
+	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
 )
@@ -23,10 +26,23 @@ const Dir = ".diffora/reviews"
 // Path is the review file for a head commit.
 func Path(dir, sha string) string { return filepath.Join(dir, Dir, sha+".yaml") }
 
+func At(dir, rev string) (sha, path, rel string, err error) {
+	out, err := repo.Git(dir, "rev-parse", rev)
+	if err != nil {
+		return "", "", "", err
+	}
+	sha = strings.TrimSpace(string(out))
+	if len(sha) > 12 {
+		sha = sha[:12]
+	}
+	return sha, Path(dir, sha), filepath.ToSlash(filepath.Join(Dir, sha+".yaml")), nil
+}
+
 // Loaded is a review file read back and checked against the real change.
 type Loaded struct {
 	Head   string
 	Result story.Result
+	Edited bool
 }
 
 // Write saves res for the head commit. It never replaces a file that
@@ -38,7 +54,8 @@ func Write(path, head, base string, res story.Result) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(render(head, base, res)), 0o644)
+	body := render(head, base, res)
+	return os.WriteFile(path, []byte(body+"hash: "+q(digest(body))+"\n"), 0o644)
 }
 
 // Save writes the review file, replacing whatever is there. It is for the
@@ -51,6 +68,16 @@ func Save(path, head, base string, res story.Result) error {
 	return os.WriteFile(path, []byte(render(head, base, res)), 0o644)
 }
 
+func digest(text string) string {
+	h := sha256.New()
+	for _, line := range strings.SplitAfter(text, "\n") {
+		if !strings.HasPrefix(line, "hash: ") {
+			h.Write([]byte(line))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 func q(s string) string {
 	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\t", `\t`)
 	return `"` + r.Replace(s) + `"`
@@ -58,7 +85,7 @@ func q(s string) string {
 
 func render(head, base string, res story.Result) string {
 	var b strings.Builder
-	b.WriteString("# Diffora review file for this commit. Edit anything below; the page shows it as written.\n")
+	b.WriteString("# Diffora review file for this commit. Edit anything below; the page shows it as written and marks it as edited.\n")
 	fmt.Fprintf(&b, "head: %s\nbase: %s\n", q(head), q(base))
 	rv := res.Review
 	if rv != nil {
@@ -111,7 +138,8 @@ func Read(path string, rep match.Report) (Loaded, error) {
 	if err != nil {
 		return Loaded{}, err
 	}
-	root, errs := yamlsubset.Parse(string(data))
+	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	root, errs := yamlsubset.Parse(text)
 	if len(errs) > 0 {
 		return Loaded{}, fmt.Errorf("%s: %s", filepath.Base(path), errs[0])
 	}
@@ -129,6 +157,7 @@ func Read(path string, rep match.Report) (Loaded, error) {
 	raw, _ = json.Marshal(m)
 	var l Loaded // a `status:` line in an older file is ignored
 	l.Head = str(m["head"])
+	l.Edited = str(m["hash"]) != digest(text)
 	if l.Result.Stories, err = story.Parse(string(raw), rep); err != nil {
 		return Loaded{}, err
 	}

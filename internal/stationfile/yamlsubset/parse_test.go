@@ -75,6 +75,56 @@ func TestHashInsideQuotes(t *testing.T) {
 	}
 }
 
+func TestDuplicateKeyKeepsParsing(t *testing.T) {
+	src := `stations:
+  - id: a
+    id: b
+    name: A
+  - {id: c, name: C}
+edges:
+  - {from: a, to: c, from: a}
+`
+	root, errs := Parse(src)
+	if len(errs) != 2 || errs[0].Code != "duplicate-key" || errs[0].Line != 3 || errs[1].Code != "duplicate-key" || errs[1].Line != 7 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if st, e := root.Get("stations"), root.Get("edges"); st == nil || len(st.Items) != 2 || e == nil || len(e.Items) != 1 {
+		t.Fatalf("tree: stations %+v, edges %+v", st, e)
+	}
+}
+
+func TestScalars(t *testing.T) {
+	cases := []struct{ src, want string }{
+		{`a: it's ok # c`, "it's ok"},
+		{`a: rock 'n roll # c`, "rock 'n roll"},
+		{`a: one, 'two # c`, "one, 'two"},
+		{`a: "x # y" # z`, "x # y"},
+		{`a: 'x # y' # z`, "x # y"},
+		{`a: 'it''s # x'`, "it's # x"},
+		{`a: "\u00e9"`, "é"},
+		{`a: http://x`, "http://x"},
+		{`a: - x`, "- x"},
+	}
+	for _, c := range cases {
+		root, errs := Parse(c.src + "\n")
+		if len(errs) > 0 {
+			t.Errorf("%s: %v", c.src, errs)
+			continue
+		}
+		if got := root.Get("a").Value; got != c.want {
+			t.Errorf("%s: got %q, want %q", c.src, got, c.want)
+		}
+	}
+	root, errs := Parse("a: [it's, \"# b\"] # c\nb: {k: \"# d\", \"# e\": f}\n")
+	if len(errs) > 0 || root.Get("a").Items[1].Value != "# b" || root.Get("b").Get("# e").Value != "f" {
+		t.Errorf("flow quotes: %v", errs)
+	}
+	root, errs = Parse("a: {k: 'Bob''s # list'}\n")
+	if len(errs) > 0 || root.Get("a").Get("k").Value != "Bob's # list" {
+		t.Errorf("flow doubled quote: %v", errs)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	cases := []struct {
 		name, src, code string
@@ -89,6 +139,11 @@ func TestErrors(t *testing.T) {
 		{"stray text", "a: [1] junk\n", "bad-yaml"},
 		{"bad indent", "a: 1\n  b: 2\n", "bad-yaml"},
 		{"doc marker", "---\na: 1\n", "bad-yaml"},
+		{"colon in plain value", "a: b: c\n", "bad-yaml"},
+		{"nested dash", "a:\n  - - x\n", "bad-yaml"},
+		{"nested dash with key", "a:\n  - - x: 1\n", "bad-yaml"},
+		{"short unicode escape", "a: \"\\u00\"\n", "bad-yaml"},
+		{"surrogate escape", "a: \"\\ud800\"\n", "bad-yaml"},
 	}
 	for _, c := range cases {
 		_, errs := Parse(c.src)

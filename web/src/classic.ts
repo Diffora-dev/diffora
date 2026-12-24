@@ -1,6 +1,7 @@
 // The Classic Diff tab: every changed file as one diff, top to bottom, like a
 // pull request page. Built from report.diffs; text is set with textContent only.
 
+import { button, h } from "./dom.ts";
 import { rowsDiff, splitRows, type Row } from "./filerows.ts";
 import { countFor, sideOf, type Store } from "./comments.ts";
 import { createCommenter } from "./linecomments.ts";
@@ -11,20 +12,6 @@ export interface Classic {
   el: HTMLElement;
   /** Open a file's diff and scroll to it. */
   show(path: string): void;
-}
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  return e;
-}
-
-function btn(cls: string, text: string, on: () => void): HTMLButtonElement {
-  const b = h("button", cls, text);
-  b.type = "button";
-  b.addEventListener("click", on);
-  return b;
 }
 
 type Zone = "owned" | "unowned" | "hidden";
@@ -51,13 +38,13 @@ export function conflictOf(r: Report, c: Change): { hunks: ConflictHunk[] } | { 
   const f = r.conflicts?.files?.find((x) => x.path === c.path);
   if (!f) return null;
   if (f.hunks?.length) return { hunks: f.hunks };
-  const base = baseName(r);
+  const into = baseName(r);
   switch (f.kind) {
-    case "modify/delete": return { reason: c.status === "D" ? `This PR deleted this file; ${base} changed it.` : `${base} deleted this file; this PR changed it.` };
-    case "binary": return { reason: `This PR and ${base} both changed this binary file.` };
+    case "modify/delete": return { reason: c.status === "D" ? `This PR deleted this file; ${into} changed it.` : `${into} deleted this file; this PR changed it.` };
+    case "binary": return { reason: `This PR and ${into} both changed this binary file.` };
     case "rename/delete": return { reason: "One side renamed this file and the other deleted it." };
-    case "rename/rename": return { reason: `This PR and ${base} renamed this file to different names.` };
-    default: return { reason: `Git cannot merge this file with ${base} (${f.kind}).` };
+    case "rename/rename": return { reason: `This PR and ${into} renamed this file to different names.` };
+    default: return { reason: `Git cannot merge this file with ${into} (${f.kind}).` };
   }
 }
 
@@ -102,22 +89,22 @@ export function createClassic(report: Report, onBack: () => void, store?: Store,
   const bar = h("div", "cl-bar");
   const seg = h("div", "seg2");
   const mk = (label: string, split: boolean) => {
-    const b = btn("", label, () => { state.split = split; paintSeg(); renderAll(); });
+    const b = button("", label, () => { state.split = split; paintSeg(); renderAll(); });
     b.dataset.split = String(split);
     seg.append(b);
   };
   mk("Unified", false);
   mk("Split", true);
   const paintSeg = () => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b as HTMLElement).dataset.split === String(state.split)));
-  bar.append(seg, btn("sbtn", "Collapse all", () => setAll(false)), btn("sbtn", "Expand all", () => setAll(true)));
+  bar.append(seg, button("sbtn", "Collapse all", () => setAll(false)), button("sbtn", "Expand all", () => setAll(true)));
 
   const body = h("div", "cl-body");
   const foot = h("div", "cl-foot");
   const pendingText = h("span", "cl-pend");
   foot.append(h("span", "", `Classic diff view · ${files.length === 1 ? "1 file" : `all ${files.length} files`}`), h("span", "grow"));
   if (store) foot.append(pendingText);
-  foot.append(btn("sbtn", "Back to map", onBack));
-  if (store && onSubmit) foot.append(btn("sbtn primary", "Submit review", onSubmit));
+  foot.append(button("sbtn", "Back to map", onBack));
+  if (store && onSubmit) foot.append(button("sbtn primary write", "Submit review", onSubmit));
   const paintPending = (): void => {
     const n = store?.state.pending.length ?? 0;
     pendingText.textContent = n ? `${n} pending ${n === 1 ? "comment" : "comments"} · syncs to GitHub` : "";

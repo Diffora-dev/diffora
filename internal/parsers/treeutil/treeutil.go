@@ -27,6 +27,7 @@ func Parse(rel string, src []byte, l *sitter.Language) (lang.File, *sitter.Tree,
 		return fi, nil, err
 	}
 	root := tree.RootNode()
+	fi.Trivial = TrivialLines(root, src)
 	fi.HasError = root.HasError()
 	if fi.HasError {
 		fi.ErrorSpots = ErrorSpots(root, src)
@@ -58,8 +59,101 @@ func Def(name, kind string, n *sitter.Node) lang.Def {
 // Line is the 1-based line n starts on.
 func Line(n *sitter.Node) int { return int(n.StartPoint().Row) + 1 }
 
+func IsField(p *sitter.Node, field string, n *sitter.Node) bool {
+	c := p.ChildByFieldName(field)
+	return c != nil && c.Equal(n)
+}
+
 // EndLine is the 1-based line n ends on.
 func EndLine(n *sitter.Node) int { return int(n.EndPoint().Row) + 1 }
+
+type CallNodes struct {
+	Calls      map[string]string
+	Members    map[string][2]string
+	Names      map[string]bool
+	Wraps      map[string]bool
+	WrapsChain bool
+}
+
+func Callee(f *sitter.Node, src []byte, c CallNodes) (last, root string, ok bool) {
+	if c.Names[f.Type()] {
+		last = f.Content(src)
+	} else if m, isMember := c.Members[f.Type()]; isMember {
+		last = Field(f, m[1], src)
+	}
+	chain := true
+	for n, top := f, true; n != nil; top = false {
+		t := n.Type()
+		m, isMember := c.Members[t]
+		switch {
+		case c.Names[t]:
+			return last, n.Content(src), true
+		case isMember:
+			n = n.ChildByFieldName(m[0])
+		case c.Wraps[t]:
+			chain = chain && c.WrapsChain && !top
+			n = lastNamed(n)
+		case c.Calls[t] != "":
+			if chain {
+				return "", "", false
+			}
+			n = n.ChildByFieldName(c.Calls[t])
+		default:
+			return last, "", true
+		}
+	}
+	return last, "", true
+}
+
+func lastNamed(n *sitter.Node) *sitter.Node {
+	if n.NamedChildCount() == 0 {
+		return nil
+	}
+	return n.NamedChild(int(n.NamedChildCount()) - 1)
+}
+
+type RefNodes struct {
+	Skip     func(*sitter.Node) bool
+	Names    map[string]bool
+	NameOnly func(*sitter.Node) bool
+	Also     func(*sitter.Node) bool // names that count even when not imported
+	In       func(*sitter.Node, []byte) string
+	Member   func(*sitter.Node, []byte) string
+}
+
+func Refs(root *sitter.Node, src []byte, imports []lang.Import, r RefNodes) []lang.Ref {
+	locals := map[string]bool{}
+	for _, im := range imports {
+		for _, s := range im.Specs {
+			locals[s.Local] = true
+		}
+	}
+	if len(locals) == 0 {
+		return nil
+	}
+	var out []lang.Ref
+	var visit func(n *sitter.Node)
+	visit = func(n *sitter.Node) {
+		if r.Skip(n) {
+			return
+		}
+		if r.Names[n.Type()] {
+			if name := n.Content(src); (locals[name] || (r.Also != nil && r.Also(n))) && (r.NameOnly == nil || !r.NameOnly(n)) {
+				ref := lang.Ref{Name: name, Line: Line(n), In: r.In(n, src)}
+				if r.Member != nil {
+					ref.Member = r.Member(n, src)
+				}
+				out = append(out, ref)
+			}
+			return
+		}
+		for i := 0; i < int(n.ChildCount()); i++ {
+			visit(n.Child(i))
+		}
+	}
+	visit(root)
+	return out
+}
 
 // ErrorSpots lists the outermost ERROR nodes: line:col plus a short snippet.
 func ErrorSpots(root *sitter.Node, src []byte) []string {

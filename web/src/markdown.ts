@@ -19,10 +19,9 @@ const REF_DEF = /^ {0,3}\[([^\]]+)\]:\s*(\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\))
 type Refs = Map<string, string>;
 
 /** Inline markdown to HTML: code spans, HTML tags and links are lifted out first so their text is not formatted. */
-function inline(src: string, refs: Refs): string {
+function inline(s: string, refs: Refs): string {
   const hold: string[] = [];
   const keep = (html: string): string => `\u0000${hold.push(html) - 1}\u0000`;
-  let s = src;
   // code spans
   s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_m, _t, code: string) => keep(`<code>${esc(code.replace(/^ (.*) $/s, "$1"))}</code>`));
   // inline HTML tags and comments, and <https://autolinks>
@@ -55,7 +54,8 @@ function inline(src: string, refs: Refs): string {
   s = s.replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>");
   // a line break in a comment is a line break
   s = s.replace(/ *\n/g, "<br>");
-  return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => hold[Number(i)] ?? "");
+  const restore = (t: string): string => t.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => restore(hold[Number(i)] ?? ""));
+  return restore(s);
 }
 
 const BLOCK_HTML = /^ {0,3}<(?:\/?(?:address|article|aside|blockquote|body|br|caption|center|col|colgroup|dd|details|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|html|iframe|img|li|main|nav|ol|p|picture|pre|section|source|summary|table|tbody|td|tfoot|th|thead|tr|ul|a|kbd|sub|sup)\b|!--)/i;
@@ -127,12 +127,12 @@ function blocks(lines: string[], refs: Refs): string {
     const li = bullet.exec(line);
     if (li) {
       const ordered = /\d/.test(li[2]![0]!);
-      const base = li[1]!.length;
+      const indent = li[1]!.length;
       const items: string[][] = [];
       for (; i < lines.length; i++) {
         const l = lines[i]!;
         const m = bullet.exec(l);
-        if (m && m[1]!.length <= base + 1 && /\d/.test(m[2]![0]!) === ordered) { items.push([m[3]!]); continue; }
+        if (m && m[1]!.length <= indent + 1 && /\d/.test(m[2]![0]!) === ordered) { items.push([m[3]!]); continue; }
         if (blank(l)) { if (!blank(lines[i + 1]) && /^\s{2,}\S/.test(lines[i + 1] ?? "")) { items[items.length - 1]?.push(""); continue; } break; }
         if (/^\s{2,}\S/.test(l) || (!m && items.length && !BLOCK_HTML.test(l) && !/^ {0,3}(#|>|```)/.test(l))) { items[items.length - 1]!.push(l.replace(/^\s{1,4}/, "")); continue; }
         break;
@@ -157,7 +157,7 @@ function blocks(lines: string[], refs: Refs): string {
 
 /** Markdown to an HTML string. Not safe to insert as it is: pass it through `render`. */
 export function toHtml(src: string): string {
-  const lines = src.replace(/\r\n?/g, "\n").split("\n");
+  const lines = src.replace(/\u0000/g, "").replace(/\r\n?/g, "\n").split("\n");
   const refs: Refs = new Map();
   let fenced = false;
   for (const l of lines) {
@@ -184,15 +184,24 @@ function safeUrl(raw: string | null, schemes: string[]): string | null {
   }
 }
 const dim = (v: string | null): string | null => (v && /^\d{1,4}$/.test(v) ? v : null);
+const fromGitHub = (src: string): boolean => {
+  const host = new URL(src).hostname;
+  return host === "github.com" || host.endsWith(".githubusercontent.com");
+};
+const linkTo = (a: Element, href: string): void => {
+  a.setAttribute("href", href);
+  a.setAttribute("target", "_blank");
+  a.setAttribute("rel", "noopener noreferrer nofollow");
+};
 
-function copy(from: Node, into: Node, doc: Document): void {
+function copy(from: Node, into: Node, doc: Document, inLink = false): void {
   for (const n of Array.from(from.childNodes)) {
     if (n.nodeType === 3) { into.appendChild(doc.createTextNode(n.nodeValue ?? "")); continue; }
     if (n.nodeType !== 1) continue; // comments and the rest
     const el = n as Element;
     const tag = el.tagName.toLowerCase();
     if (DROP.has(tag)) continue;
-    if (!ALLOW.has(tag)) { copy(el, into, doc); continue; }
+    if (!ALLOW.has(tag)) { copy(el, into, doc, inLink); continue; }
     if (tag === "input") {
       if (el.getAttribute("type") !== "checkbox") continue;
       const c = doc.createElement("input");
@@ -205,12 +214,19 @@ function copy(from: Node, into: Node, doc: Document): void {
     const out = doc.createElement(tag);
     if (tag === "a") {
       const href = safeUrl(el.getAttribute("href"), ["http:", "https:", "mailto:"]);
-      if (href) { out.setAttribute("href", href); out.setAttribute("target", "_blank"); out.setAttribute("rel", "noopener noreferrer nofollow"); }
+      if (href) linkTo(out, href);
     } else if (tag === "img") {
       const src = safeUrl(el.getAttribute("src"), ["https:"]);
-      if (!src) { const alt = el.getAttribute("alt"); if (alt) into.appendChild(doc.createTextNode(alt)); continue; }
+      const alt = el.getAttribute("alt");
+      if (!src) { if (alt) into.appendChild(doc.createTextNode(alt)); continue; }
+      if (!fromGitHub(src)) {
+        const label = doc.createTextNode(alt || src);
+        if (inLink) into.appendChild(label);
+        else { const a = doc.createElement("a"); linkTo(a, src); a.appendChild(label); into.appendChild(a); }
+        continue;
+      }
       out.setAttribute("src", src);
-      out.setAttribute("alt", el.getAttribute("alt") ?? "");
+      out.setAttribute("alt", alt ?? "");
       out.setAttribute("referrerpolicy", "no-referrer");
       out.setAttribute("loading", "lazy");
       for (const k of ["width", "height"]) { const v = dim(el.getAttribute(k)); if (v) out.setAttribute(k, v); }
@@ -220,14 +236,14 @@ function copy(from: Node, into: Node, doc: Document): void {
     } else if (tag === "details" && el.hasAttribute("open")) {
       out.setAttribute("open", "");
     }
-    copy(el, out, doc);
+    copy(el, out, doc, inLink || tag === "a");
     into.appendChild(out);
   }
 }
 
 /** Markdown (with the raw HTML GitHub allows) as safe, ready-to-insert nodes. */
 export function render(src: string, doc: Document = document): DocumentFragment {
-  const parsed = new DOMParser().parseFromString(`<!doctype html><body>${toHtml(src)}`, "text/html");
+  const parsed = new DOMParser().parseFromString(`<!doctype html><html><body>${toHtml(src)}`, "text/html");
   const frag = doc.createDocumentFragment();
   copy(parsed.body, frag, doc);
   return frag;

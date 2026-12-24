@@ -92,6 +92,10 @@ func runView(args []string, out, errw io.Writer) int {
 		fmt.Fprintln(errw, "usage: diffora view <PR number or URL> [-C dir] [-remote origin] [-out file.html] [-open]")
 		return 2
 	}
+	if *edit && *stationsRev != "" {
+		fmt.Fprintln(errw, "diffora: -edit cannot be used with -stations-rev: saves go to the station file on disk, but the page would keep reading it at that commit")
+		return 2
+	}
 
 	ghArgs := []string{"pr", "view", spec, "--json", "number,title,url,baseRefName,headRefName"}
 	raw, err := gitaccess.GHRun(*dir, ghArgs...)
@@ -117,6 +121,11 @@ func runView(args []string, out, errw io.Writer) int {
 		fmt.Sprintf("+refs/heads/%s:%s", info.BaseRefName, baseRef),
 		fmt.Sprintf("+refs/pull/%d/head:%s", info.Number, headRef)); err != nil {
 		fmt.Fprintf(errw, "diffora: could not fetch PR #%d from %s: %v\n", info.Number, *remote, err)
+		return 2
+	}
+	sha, err := repo.Git(*dir, "rev-parse", headRef)
+	if err != nil {
+		fmt.Fprintf(errw, "diffora: could not read PR #%d's head commit: %v\n", info.Number, err)
 		return 2
 	}
 	fmt.Fprintf(errw, "diffora: PR #%d %q: %s into %s\n", info.Number, info.Title, info.HeadRefName, info.BaseRefName)
@@ -145,7 +154,7 @@ func runView(args []string, out, errw io.Writer) int {
 			mapArgs = append(mapArgs, flagName)
 		}
 	}
-	pr := &match.PR{Number: info.Number, Title: info.Title, URL: info.URL, Base: info.BaseRefName, Head: info.HeadRefName}
+	pr := &match.PR{Number: info.Number, Title: info.Title, URL: info.URL, Base: info.BaseRefName, Head: info.HeadRefName, SHA: strings.TrimSpace(string(sha))}
 	pr.Stack, pr.StackBase = readStack(*dir, info.Number, info.Title, info.BaseRefName, info.HeadRefName)
 	if !*edit {
 		if *open {
@@ -177,7 +186,7 @@ func runView(args []string, out, errw io.Writer) int {
 			return fmt.Errorf("building the page failed (exit %d)", c)
 		}
 		return nil
-	}, errw)
+	}, *open, errw)
 }
 
 // readStack finds the PRs stacked around one PR: each PR whose head branch is the

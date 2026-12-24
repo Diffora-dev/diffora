@@ -135,8 +135,9 @@ Steps, using a language `foo`:
 5. **Manifest files.** If resolving needs one (as Go needs `go.mod`), add it to
    the files `RunAt` reads in `internal/codeanalysis/scan/scan.go` and load it in
    `LoadWorkspace` (`internal/parsers/symbols/workspace.go`).
-6. **Comments.** `internal/prcheck/trace/trivial.go` skips changed lines that carry no
-   code. Check that it reads your language's comments correctly.
+6. **Comments.** A changed line that carries no code is skipped. Have the parser fill
+   `lang.File.Trivial` (`treeutil.Parse` does it for you) and check that
+   `internal/parsers/treeutil/trivial.go` reads your grammar's comments correctly.
 7. **Cache.** Bump `prCacheVersion` in `internal/prcheck/cache.go`, so saved results
    without your language are rebuilt.
 8. **Tests.** Parser tests beside the parser (see

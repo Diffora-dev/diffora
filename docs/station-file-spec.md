@@ -25,6 +25,8 @@ Top-level keys. Anything else is an error.
 | `stations` | yes | The parts of the system |
 | `edges` | yes | Lines between stations (may be empty) |
 | `hide` | no | Globs for files that are not drawn |
+| `tests` | no | Globs for files that count as tests, added to the built-in name rules |
+| `not_tests` | no | Globs for files that are never tests; wins over `tests` and the built-in rules |
 
 ```yaml
 stations:
@@ -48,7 +50,7 @@ hide: [".github/**", "docs/**"]             # not part of the system
 | `id` | yes | Slug `[a-z0-9][a-z0-9-]*`, up to 40 characters. Unique |
 | `name` | yes | What the map shows. Up to 28 characters |
 | `group` | no | Zone name, up to 28 characters. Stations with the same group are drawn together in one colored zone. Zones run left to right in order of first appearance in the file. Case counts, so spell each group the same everywhere |
-| `packages` | no | npm package names. On an outside station (no `files`) they stand for that service, for example `[pg, drizzle-orm/node-postgres]`: `diffora verify` matches them against the code's imports to confirm a line to that station. A name matches itself and anything under it (`pg` matches `pg/lib/x`). Without `packages`, an outside station is matched by name: its id must appear as a whole word in the package name (`sqs` in `@aws-sdk/client-sqs`), and the result says so. On a station with `files` they are libraries the station is built on (`winston` for logging, `react-email` for notifications): no line is drawn, and the packages stop appearing in the list of outside packages nobody claims |
+| `packages` | no | Package names as the code imports them: npm (`pg`), Go import paths (`database/sql`), Python modules (`boto3`) or Java packages (`com.stripe`); in Python and Java, "under" means after a `.`. On an outside station (no `files`) they stand for that service, for example `[pg, drizzle-orm/node-postgres]`: `diffora verify` matches them against the code's imports to confirm a line to that station. A name matches itself and anything under it (`pg` matches `pg/lib/x`). Without `packages`, an outside station is matched by name: its id must appear as a whole word in the package name (`sqs` in `@aws-sdk/client-sqs`), and the result says so. On a station with `files` they are libraries the station is built on (`winston` for logging, `react-email` for notifications): no line is drawn, and the packages stop appearing in the list of outside packages nobody claims |
 | `files` | no | A list of globs. A station with `files` is inside the repo. A station without `files` is outside it (an external service, a database) |
 
 Nothing else.
@@ -112,7 +114,7 @@ Each step adds to one problem list and keeps going, so a run shows everything th
 
 | Code | Level | Meaning |
 | --- | --- | --- |
-| `bad-yaml` | error | The file is not valid in the supported YAML subset (tabs, anchors, unclosed brackets, bad indentation) |
+| `bad-yaml` | error | The file is not valid in the supported YAML subset (tabs, anchors, unclosed brackets, bad indentation, nested list items such as `- - x`, an unquoted block value holding `: ` or ending in `:`, a `\u` without four hex digits that name a character) |
 | `duplicate-key` | error | A key appears twice in the same mapping |
 | `bad-shape` | error | A value has the wrong type, such as a station that is not a mapping, or an empty `files` list |
 | `missing-field` | error | A required key is missing (`stations`, `edges`, or a station's `id` or `name`) |

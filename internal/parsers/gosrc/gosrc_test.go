@@ -143,6 +143,21 @@ func TestCalls(t *testing.T) {
 	}
 }
 
+func TestCalleeInParensKeepsItsRoot(t *testing.T) {
+	f, err := New().Parse("a.go", []byte("package a\nfunc f() { (a.b()).c(); (foo())(); a.b().c() }\n"))
+	if err != nil || f.HasError {
+		t.Fatalf("%v %v", err, f.ErrorSpots)
+	}
+	var got []string
+	for _, c := range f.Calls {
+		got = append(got, c.Callee+" name="+c.Name+" root="+c.Root)
+	}
+	want := []string{"(a.b()).c name=c root=a", "a.b name=b root=a", "(foo()) name= root=foo", "foo name=foo root=foo", "a.b name=b root=a"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls:\n got %q\nwant %q", got, want)
+	}
+}
+
 func TestRefsIncludeTypesAndValues(t *testing.T) {
 	var got []string
 	for _, r := range parse(t).Refs {
@@ -152,6 +167,19 @@ func TestRefsIncludeTypesAndValues(t *testing.T) {
 	want := []string{"fmt@Server.Handle", "s@Server.Handle", "store@", "store@", "store@Server.Handle", "store@Top", "util@Server.Handle", "yaml@Top"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("refs: got %v want %v", got, want)
+	}
+}
+
+func TestRefsExact(t *testing.T) {
+	want := []lang.Ref{
+		{Name: "store", Line: 14}, {Name: "store", Line: 16},
+		{Name: "fmt", Line: 20, In: "Server.Handle"}, {Name: "util", Line: 20, In: "Server.Handle"},
+		{Name: "store", Line: 21, In: "Server.Handle"},
+		{Name: "s", Line: 22, In: "Server.Handle"},
+		{Name: "store", Line: 25, In: "Top"}, {Name: "yaml", Line: 25, In: "Top"},
+	}
+	if got := parse(t).Refs; !reflect.DeepEqual(got, want) {
+		t.Fatalf("refs:\n got %+v\nwant %+v", got, want)
 	}
 }
 

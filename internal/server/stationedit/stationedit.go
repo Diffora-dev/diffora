@@ -508,7 +508,7 @@ func addEdge(lines []string, e Edge) ([]string, error) {
 // path itself (a station file has no way to leave one file out of a folder
 // glob), and the station it goes to must be inside the repo.
 func moveFile(lines []string, m Move) ([]string, error) {
-	if m.Path == "" || strings.ContainsAny(m.Path, "*?[]{}\"\\\n") || strings.HasPrefix(m.Path, "/") {
+	if !InRepo(m.Path) || strings.ContainsAny(m.Path, "*?[]{}\"\\") {
 		return nil, fmt.Errorf("%q is not a plain file path", m.Path)
 	}
 	if _, ok := stationAt(lines, m.To); !ok {
@@ -554,7 +554,11 @@ func moveFile(lines []string, m Move) ([]string, error) {
 // OKClaimPath says whether a path or pattern from the page can go in a files
 // list: inside the repo, one line, nothing that would break the quoting.
 func OKClaimPath(p string) bool {
-	if p == "" || len(p) > 300 || strings.ContainsAny(p, "\"\\\n\r\x00") || strings.HasPrefix(p, "/") || strings.HasPrefix(p, "-") {
+	return len(p) <= 300 && !strings.ContainsAny(p, "\"\\") && InRepo(p)
+}
+
+func InRepo(p string) bool {
+	if p == "" || strings.ContainsAny(p, "\x00\n\r") || strings.HasPrefix(p, "/") || strings.HasPrefix(p, "-") {
 		return false
 	}
 	for _, seg := range strings.Split(p, "/") {

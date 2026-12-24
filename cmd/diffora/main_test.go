@@ -13,6 +13,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
+	"github.com/Diffora-dev/diffora/web/page"
 )
 
 const stationFile = `stations:
@@ -562,17 +563,28 @@ func TestAddTourSavedEditedAndStale(t *testing.T) {
 	if len(m) != 1 {
 		t.Fatalf("review files = %v", m)
 	}
+	note := "was edited after it was generated"
+	for _, reviewer := range []bool{false, true} {
+		errw.Reset()
+		r = mk()
+		addTour(&r, dir, "HEAD", reviewer, false, func() { t.Error("an existing file must be used, not regenerated") }, &errw)
+		if r.Tour == nil || r.Tour.Edited || strings.Contains(errw.String(), note) {
+			t.Fatalf("unedited, reviewer=%v: %+v out=%s", reviewer, r.Tour, errw.String())
+		}
+	}
 	b, _ := os.ReadFile(m[0])
 	os.WriteFile(m[0], []byte(strings.Replace(string(b), `"Step"`, `"Edited step"`, 1)), 0o644)
+	errw.Reset()
 	r = mk()
 	addTour(&r, dir, "HEAD", false, false, func() { t.Error("an existing file must be used, not regenerated") }, &errw)
-	if r.Tour == nil || r.Stories[0].Title != "Edited step" {
-		t.Fatalf("author after the edit: %+v %+v", r.Tour, r.Stories)
+	if r.Tour == nil || r.Stories[0].Title != "Edited step" || !r.Tour.Edited || !strings.Contains(errw.String(), note) {
+		t.Fatalf("author after the edit: %+v %+v out=%s", r.Tour, r.Stories, errw.String())
 	}
+	errw.Reset()
 	r = mk()
 	addTour(&r, dir, "HEAD", true, false, nil, &errw)
-	if r.Tour == nil || len(r.Stories) != 1 || r.Stories[0].Title != "Edited step" {
-		t.Fatalf("a reviewer run shows the file as it is: %+v", r.Tour)
+	if r.Tour == nil || len(r.Stories) != 1 || r.Stories[0].Title != "Edited step" || !r.Tour.Edited || !strings.Contains(errw.String(), note) {
+		t.Fatalf("a reviewer run shows the file as it is: %+v out=%s", r.Tour, errw.String())
 	}
 	// A new commit: the old tour is out of date.
 	if out, err := exec.Command("git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "two").CombinedOutput(); err != nil {
@@ -647,13 +659,9 @@ func pageReport(t *testing.T, path string) match.Report {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(b)
-	const open = `<script id="diffora-data" type="application/json">`
-	i := strings.Index(s, open)
-	j := strings.Index(s[i:], "</script>")
-	var rep match.Report
-	if i < 0 || j < 0 || json.Unmarshal([]byte(s[i+len(open):i+j]), &rep) != nil {
-		t.Fatalf("no report in %s", path)
+	rep, err := page.Read(b)
+	if err != nil {
+		t.Fatalf("no report in %s: %v", path, err)
 	}
 	return rep
 }

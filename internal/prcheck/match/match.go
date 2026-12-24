@@ -179,6 +179,7 @@ type PR struct {
 	URL    string `json:"url,omitempty"`
 	Base   string `json:"base"`
 	Head   string `json:"head"`
+	SHA    string `json:"sha,omitempty"`
 	// Stack is set when this PR is one of a stack (PRs whose branches build on
 	// each other), bottom first. Empty for a PR on its own.
 	Stack     []StackPR `json:"stack,omitempty"`
@@ -195,7 +196,8 @@ type StackPR struct {
 
 // Tour is the review file behind the route.
 type Tour struct {
-	File string `json:"file,omitempty"` // path relative to the repo
+	File   string `json:"file,omitempty"` // path relative to the repo
+	Edited bool   `json:"edited,omitempty"`
 }
 
 // Review is what an LLM concluded about the change. Every item carries a source
@@ -300,7 +302,7 @@ func Match(res stations.Result, changes []repo.Change) Report {
 	rep.Ambiguous = []Ambiguous{}
 
 	for _, ch := range changes {
-		ch.Test = symbols.IsTest(ch.Path)
+		ch.Test = res.IsTest(ch.Path, symbols.IsTest)
 		hits, hidden := res.Matches(ch.Path)
 		if hidden {
 			rep.Hidden++
@@ -344,7 +346,7 @@ func (r *Report) ApplyFiles(res stations.Result, files []string) {
 		changed[a.Change.Path] = true
 	}
 	for _, f := range files {
-		if changed[f] || symbols.IsTest(f) {
+		if changed[f] || res.IsTest(f, symbols.IsTest) {
 			continue
 		}
 		if hits, hidden := res.Matches(f); !hidden && len(hits) == 1 && hits[0] < len(r.Stations) {

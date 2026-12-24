@@ -127,6 +127,7 @@ func Build(files []string, read func(string) ([]byte, error), sres stations.Resu
 	ws := symbols.LoadWorkspace(files, read, func(p string) bool { return fileSet[p] })
 	res.Index = symbols.NewIndex(parsed, ws, owner)
 	res.Index.SetFiles(files)
+	res.Index.SetTests(func(p string) bool { return sres.IsTest(p, symbols.IsTest) })
 
 	paths := res.Index.Paths()
 	sort.Strings(paths)

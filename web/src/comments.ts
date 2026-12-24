@@ -147,7 +147,7 @@ function localStore(): StorageLike | undefined {
 }
 
 export function createStore(where: Where, fetchFn: typeof fetch = (...a) => fetch(...a), storage: StorageLike | undefined = localStore()): Store {
-  const base = `/api/comments/${where.owner}/${where.repo}/${where.number}`;
+  const api = `/api/comments/${where.owner}/${where.repo}/${where.number}`;
   const key = `diffora-pending:${where.owner}/${where.repo}#${where.number}`;
   const listeners = new Set<() => void>();
   const state: CommentsState = { loaded: false, error: "", viewer: "", pr: [], inline: [], pending: [], busy: false };
@@ -173,7 +173,7 @@ export function createStore(where: Where, fetchFn: typeof fetch = (...a) => fetc
     state.busy = true;
     emit();
     try {
-      const r = await fetchFn(base + path, { cache: "no-store", ...init });
+      const r = await fetchFn(api + path, { cache: "no-store", ...init });
       const j = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) throw new Error(j.error || `GitHub did not accept that (${r.status})`);
       take(j as never);
@@ -205,8 +205,9 @@ export function createStore(where: Where, fetchFn: typeof fetch = (...a) => fetc
       emit();
     },
     async submitReview(verdict, body) {
-      await post("/review", { event: verdict, body, comments: state.pending.map(({ path, line, startLine, side, body }) => ({ path, line, side, body, ...(startLine && startLine < line ? { start_line: startLine } : {}) })) });
-      state.pending = [];
+      const sent = state.pending;
+      await post("/review", { event: verdict, body, comments: sent.map(({ path, line, startLine, side, body }) => ({ path, line, side, body, ...(startLine && startLine < line ? { start_line: startLine } : {}) })) });
+      state.pending = state.pending.filter((p) => !sent.includes(p));
       keep();
       emit();
     },

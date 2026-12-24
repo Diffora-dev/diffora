@@ -11,10 +11,6 @@ export type Role = "touched" | "neighbor" | "quiet";
 
 export interface Analysis {
   role: Map<string, Role>;
-  /** Lit lines: crossed by the changed code (traced), or else any line at a touched station. */
-  activeEdges: Set<number>;
-  /** Lines at a touched station that are not lit: shown plainly, for context. */
-  contextEdges: Set<number>;
   touched: StationData[];
 }
 
@@ -23,7 +19,7 @@ export interface Analysis {
  * everything uses). Its plain lines are not drawn as context, only the lit
  * ones, or every station would count as "next to a change".
  */
-export const HUB_DEGREE = 8;
+const HUB_DEGREE = 8;
 
 export function analyze(r: Report): Analysis {
   const known = new Set(r.stations.map((s) => s.id));
@@ -37,8 +33,6 @@ export function analyze(r: Report): Analysis {
       role.set(s.id, "quiet");
     }
   }
-  const activeEdges = new Set<number>();
-  const contextEdges = new Set<number>();
   const deg = new Map<string, number>();
   for (const e of r.edges) {
     if (e.gap) continue;
@@ -46,7 +40,7 @@ export function analyze(r: Report): Analysis {
     deg.set(e.to, (deg.get(e.to) ?? 0) + 1);
   }
   const plainEnd = (id: string) => role.get(id) === "touched" && (!r.traced || (deg.get(id) ?? 0) <= HUB_DEGREE);
-  r.edges.forEach((e, i) => {
+  r.edges.forEach((e) => {
     if (!known.has(e.from) || !known.has(e.to)) return;
     const a = role.get(e.from);
     const b = role.get(e.to);
@@ -54,20 +48,10 @@ export function analyze(r: Report): Analysis {
     // A lit gap (a line the file lacks) counts even when neither end has changed files.
     if (!atTouched && !(e.gap && e.lit)) return;
     if (e.gap && !e.lit) return; // missing lines are not context
-    // Traced: only lines the changed code crosses are lit. The others at a
-    // touched station stay plain, so the map still shows what the station connects to.
-    if (r.traced && !e.lit) contextEdges.add(i);
-    else activeEdges.add(i);
     if (a === "quiet") role.set(e.from, "neighbor");
     if (b === "quiet") role.set(e.to, "neighbor");
   });
-  return { role, activeEdges, contextEdges, touched };
-}
-
-/** Stations to draw. In focus mode only touched stations and their neighbours. */
-export function visibleStations(r: Report, a: Analysis, focus: boolean): StationData[] {
-  if (!focus) return r.stations;
-  return r.stations.filter((s) => a.role.get(s.id) !== "quiet");
+  return { role, touched };
 }
 
 /**
@@ -175,15 +159,6 @@ export function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-/** "5 files changed · 2 stations touched · 1 unowned · 1 hidden" */
-export function summaryText(r: Report, a: Analysis): string {
-  const parts = [`${plural(r.total, "file")} changed`, `${plural(a.touched.length, "station")} touched`];
-  if (r.unowned.length > 0) parts.push(`${r.unowned.length} unowned`);
-  if (r.ambiguous.length > 0) parts.push(`${r.ambiguous.length} ambiguous`);
-  if (r.hidden > 0) parts.push(`${r.hidden} hidden`);
-  return parts.join(" · ");
-}
-
 /** The branch the PR merges into: `diffora view` maps against a fetched ref, so the PR's own base name wins. */
 export const baseName = (r: Report): string => r.pr?.base || r.base;
 
@@ -266,7 +241,7 @@ export function parseReport(text: string): Report {
     beforeKnown: !!o.beforeKnown,
     focus: o.focus === true ? true : undefined,
     pr: o.pr && typeof o.pr === "object" && typeof (o.pr as { number?: unknown }).number === "number" ? (o.pr as Report["pr"]) : undefined,
-    tour: o.tour && typeof o.tour === "object" ? { file: typeof (o.tour as { file?: unknown }).file === "string" ? (o.tour as { file: string }).file : undefined } : undefined,
+    tour: o.tour && typeof o.tour === "object" ? { file: typeof (o.tour as { file?: unknown }).file === "string" ? (o.tour as { file: string }).file : undefined, ...((o.tour as { edited?: unknown }).edited === true ? { edited: true } : {}) } : undefined,
     files: o.files,
     unowned: o.unowned ?? [],
     ambiguous: o.ambiguous ?? [],
@@ -280,11 +255,6 @@ export function parseReport(text: string): Report {
 export function changeKind(st: StationData): "added" | "modified" | null {
   if (st.changes.length === 0) return null;
   return st.changes.every((c) => c.status === "A") ? "added" : "modified";
-}
-
-/** Number of edges at a station: three or more makes it an interchange. */
-export function degree(r: Report, id: string): number {
-  return r.edges.filter((e) => e.from === id || e.to === id).length;
 }
 
 export function breakdown(changes: Change[]): string {

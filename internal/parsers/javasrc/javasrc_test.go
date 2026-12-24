@@ -119,3 +119,33 @@ func TestRefsCoverTypesAndSkipNames(t *testing.T) {
 		t.Fatalf("refs: got %v want %v", got, want)
 	}
 }
+
+func TestRefsExact(t *testing.T) {
+	want := []lang.Ref{
+		{Name: "Baz", Line: 9}, {Name: "Baz", Line: 9},
+		{Name: "List", Line: 11, In: "Outer.run"},
+		{Name: "Baz", Line: 14, In: "Outer.run"},
+		{Name: "Baz", Line: 16, In: "Outer.Inner.deep"},
+	}
+	if got := parse(t).Refs; !reflect.DeepEqual(got, want) {
+		t.Fatalf("refs:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestCallsOnAResultAreSkipped(t *testing.T) {
+	src := `import com.foo.Foo;
+class A { void run() { Foo.make().bar(); Foo.make().a.bar(); ((Foo) x).bar(); ((Foo) Foo.make()).bar(); } }
+`
+	f, err := New().Parse("A.java", []byte(src))
+	if err != nil || f.HasError {
+		t.Fatalf("%v %v", err, f.ErrorSpots)
+	}
+	var got []string
+	for _, c := range f.Calls {
+		got = append(got, c.Callee+" root="+c.Root)
+	}
+	want := []string{"Foo.make root=Foo", "Foo.make root=Foo", "((Foo) x).bar root=x", "((Foo) Foo.make()).bar root=Foo", "Foo.make root=Foo"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls:\n got %q\nwant %q", got, want)
+	}
+}

@@ -63,7 +63,7 @@ func fixture() *symbols.Index {
 	return symbols.NewIndex(files, ws, owner)
 }
 
-func outside(spec string) []string {
+func outside(_, spec string) []string {
 	if spec == "resend" {
 		return []string{"resend"}
 	}
@@ -90,6 +90,15 @@ func TestChangeInExportedFunctionLightsOnlyItsCaller(t *testing.T) {
 	}
 	if _, ok := find(o, "storefront", "notifications"); ok {
 		t.Errorf("storefront->notifications lit wrongly")
+	}
+}
+
+func TestRepoTestSettingSkipsMarkedFiles(t *testing.T) {
+	ix := fixture()
+	ix.SetTests(func(p string) bool { return symbols.IsTest(p) || strings.HasPrefix(p, "apps/landing/") })
+	o := Run(Input{Index: ix, Changed: map[string][]repo.Range{"packages/notifications/demo.ts": {{Start: 5, End: 5}}}, Outside: outside})
+	if _, ok := find(o, "landing", "notifications"); ok {
+		t.Errorf("a file marked as a test still lights a line: %+v", o.Lits)
 	}
 }
 
@@ -175,7 +184,7 @@ func TestMultiLineImportCoversMiddleLine(t *testing.T) {
 
 func TestTrivialLines(t *testing.T) {
 	src := "'use client'\n\nimport a from 'a'\n// note\n/* one */\n/*\n * two\n */\nconst x = 1 // tail\n/* c */ const y = 2\n"
-	got := TrivialLines([]byte(src))
+	got := TrivialLines("a.ts", []byte(src))
 	want := map[int]bool{1: true, 2: true, 4: true, 5: true, 6: true, 7: true, 8: true}
 	for _, k := range []int{3, 9, 10} {
 		if got[k] {

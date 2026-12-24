@@ -24,6 +24,7 @@ type Index struct {
 	ws     Workspace
 	owner  func(path string) string
 	tabs   *langTables // lookup tables for the Python, Java and Go resolvers
+	tests  func(string) bool
 }
 
 // NewIndex builds an index. owner maps a repo-relative path to its station id
@@ -47,6 +48,15 @@ func (ix *Index) SetFiles(all []string) {
 			ix.assets[p] = true
 		}
 	}
+}
+
+func (ix *Index) SetTests(isTest func(string) bool) { ix.tests = isTest }
+
+func (ix *Index) IsTest(p string) bool {
+	if ix.tests == nil {
+		return IsTest(p)
+	}
+	return ix.tests(p)
 }
 
 // IsAsset reports whether p is a repo file the index did not parse.
@@ -299,25 +309,7 @@ func (ix *Index) ResolveCalls(p string) []Resolved {
 				continue
 			}
 		}
-		r := Resolved{From: p, Call: c, Module: l.module, Symbol: sym}
-		to, kind := ix.ResolveModule(p, l.module)
-		r.Kind = kind
-		if kind == Internal {
-			if ix.assets[to] {
-				r.To, r.Found = to, true
-			} else if t, ok := ix.Lookup(to, sym); ok {
-				r.To, r.Def, r.Found = t.File, t.Def, true
-				r = ix.refine(r, p, c.Callee)
-			} else if t, ok := ix.viaSubmodule(p, l.module, l.imported, c.Callee); ok {
-				r.To, r.Def, r.Found = t.File, t.Def, true
-			}
-		} else if kind != Internal && path.Ext(p) == ".py" {
-			// `from pkg import sub` where pkg is a folder with no __init__.py.
-			if t, ok := ix.viaSubmodule(p, l.module, l.imported, c.Callee); ok {
-				r.Kind, r.To, r.Def, r.Found = Internal, t.File, t.Def, true
-			}
-		}
-		out = append(out, r)
+		out = append(out, ix.resolveName(Resolved{From: p, Call: c, Module: l.module, Symbol: sym}, l.imported, c.Callee))
 	}
 	return out
 }
@@ -350,26 +342,37 @@ func (ix *Index) ResolveRefs(p string) []Resolved {
 			if !ok || called[name] {
 				continue
 			}
-			res := Resolved{From: p, Call: lang.Call{Callee: name, Name: name, Root: name, Line: r.Line, In: r.In}, Module: im.Module, Symbol: s.Imported}
-			to, kind := ix.ResolveModule(p, im.Module)
-			res.Kind = kind
-			if kind == Internal {
-				if s.Imported == "*" || ix.assets[to] {
-					res.To, res.Found = to, true
-				} else if t, ok := ix.Lookup(to, s.Imported); ok {
-					res.To, res.Def, res.Found = t.File, t.Def, true
-				} else if t, ok := ix.viaSubmodule(p, im.Module, s.Imported, ""); ok {
-					res.To, res.Def, res.Found = t.File, t.Def, true
-				}
-			} else if path.Ext(p) == ".py" {
-				if t, ok := ix.viaSubmodule(p, im.Module, s.Imported, ""); ok {
-					res.Kind, res.To, res.Def, res.Found = Internal, t.File, t.Def, true
+			use := Resolved{From: p, Call: lang.Call{Callee: name, Name: name, Root: name, Line: r.Line, In: r.In}, Module: im.Module, Symbol: s.Imported}
+			res := ix.resolveName(use, s.Imported, "")
+			if r.Member != "" {
+				if m := ix.resolveName(use, s.Imported, name+"."+r.Member); m.Found {
+					res = m
 				}
 			}
 			out = append(out, res)
 		}
 	}
 	return out
+}
+
+func (ix *Index) resolveName(r Resolved, imported, callee string) Resolved {
+	to, kind := ix.ResolveModule(r.From, r.Module)
+	r.Kind = kind
+	if kind == Internal {
+		if ix.assets[to] || r.Symbol == "*" {
+			r.To, r.Found = to, true
+		} else if t, ok := ix.Lookup(to, r.Symbol); ok {
+			r.To, r.Def, r.Found = t.File, t.Def, true
+			r = ix.refine(r, r.From, callee)
+		} else if t, ok := ix.viaSubmodule(r.From, r.Module, imported, callee); ok {
+			r.To, r.Def, r.Found = t.File, t.Def, true
+		}
+	} else if path.Ext(r.From) == ".py" {
+		if t, ok := ix.viaSubmodule(r.From, r.Module, imported, callee); ok {
+			r.Kind, r.To, r.Def, r.Found = Internal, t.File, t.Def, true
+		}
+	}
+	return r
 }
 
 // secondSegment returns "b" for "a.b.c(...)" and "" for a bare name.
@@ -435,19 +438,7 @@ type Use struct {
 // CrossStation finds the uses (calls, and mentions of imported names that are not calls) that cross from one station into another.
 // Test files do not count, and neither do unowned files.
 func (ix *Index) CrossStation() []Use {
-	type key struct{ from, to string }
-	byPair := map[key]*Use{}
-	var order []key
-	paths := ix.Paths()
-	sort.Strings(paths)
-	for _, p := range paths {
-		if IsTest(p) {
-			continue
-		}
-		from := ix.Owner(p)
-		if from == "" {
-			continue
-		}
+	return ix.groupUses(func(p, from string, add func(string, Site)) {
 		all := ix.ResolveCalls(p)
 		nCalls := len(all)
 		all = append(all, ix.ResolveRefs(p)...)
@@ -455,54 +446,60 @@ func (ix *Index) CrossStation() []Use {
 			if !r.Found {
 				continue
 			}
-			to := ix.Owner(r.To)
-			if to == "" || to == from {
-				continue
+			if to := ix.Owner(r.To); to != "" && to != from {
+				add(to, Site{File: p, Line: r.Call.Line, Callee: r.Call.Callee, To: r.To, Symbol: r.Symbol, In: r.Call.In, Ref: i >= nCalls, Kind: r.Def.Kind})
 			}
-			k := key{from, to}
-			u := byPair[k]
-			if u == nil {
-				u = &Use{From: from, To: to}
-				byPair[k] = u
-				order = append(order, k)
-			}
-			u.Sites = append(u.Sites, Site{File: p, Line: r.Call.Line, Callee: r.Call.Callee, To: r.To, Symbol: r.Symbol, In: r.Call.In, Ref: i >= nCalls, Kind: r.Def.Kind})
 		}
-	}
-	out := make([]Use, 0, len(order))
-	for _, k := range order {
-		out = append(out, *byPair[k])
-	}
-	return out
+	})
 }
 
 // CrossImports finds the imports that cross from one station into another,
 // whether or not anything imported is called. Test files do not count. Each
 // site's Callee holds the module specifier and To the file it resolves to.
 func (ix *Index) CrossImports() []Use {
-	type key struct{ from, to string }
-	byPair := map[key]*Use{}
-	var order []key
-	paths := ix.Paths()
-	sort.Strings(paths)
-	for _, p := range paths {
-		if IsTest(p) {
-			continue
-		}
-		from := ix.Owner(p)
-		if from == "" {
-			continue
-		}
+	return ix.groupUses(func(p, from string, add func(string, Site)) {
 		f, _ := ix.File(p)
 		for _, im := range f.Imports {
 			target, kind := ix.ResolveModule(p, im.Module)
 			if kind != Internal {
 				continue
 			}
-			to := ix.Owner(target)
-			if to == "" || to == from {
-				continue
+			if to := ix.Owner(target); to != "" && to != from {
+				add(to, Site{File: p, Line: im.Line, Callee: im.Module, To: target})
 			}
+		}
+	})
+}
+
+// ExternalImports finds the imports of packages outside the repo (npm
+// packages), grouped by the station that imports them. Test files do not
+// count. Each site's Callee holds the module specifier.
+func (ix *Index) ExternalImports() []Use {
+	return ix.groupUses(func(p, from string, add func(string, Site)) {
+		f, _ := ix.File(p)
+		for _, im := range f.Imports {
+			if _, kind := ix.ResolveModule(p, im.Module); kind == External {
+				add("", Site{File: p, Line: im.Line, Callee: im.Module})
+			}
+		}
+	})
+}
+
+func (ix *Index) groupUses(visit func(p, from string, add func(to string, s Site))) []Use {
+	type key struct{ from, to string }
+	byPair := map[key]*Use{}
+	var order []key
+	paths := ix.Paths()
+	sort.Strings(paths)
+	for _, p := range paths {
+		if ix.IsTest(p) {
+			continue
+		}
+		from := ix.Owner(p)
+		if from == "" {
+			continue
+		}
+		visit(p, from, func(to string, s Site) {
 			k := key{from, to}
 			u := byPair[k]
 			if u == nil {
@@ -510,49 +507,12 @@ func (ix *Index) CrossImports() []Use {
 				byPair[k] = u
 				order = append(order, k)
 			}
-			u.Sites = append(u.Sites, Site{File: p, Line: im.Line, Callee: im.Module, To: target})
-		}
+			u.Sites = append(u.Sites, s)
+		})
 	}
 	out := make([]Use, 0, len(order))
 	for _, k := range order {
 		out = append(out, *byPair[k])
-	}
-	return out
-}
-
-// ExternalImports finds the imports of packages outside the repo (npm
-// packages), grouped by the station that imports them. Test files do not
-// count. Each site's Callee holds the module specifier.
-func (ix *Index) ExternalImports() []Use {
-	byStation := map[string]*Use{}
-	var order []string
-	paths := ix.Paths()
-	sort.Strings(paths)
-	for _, p := range paths {
-		if IsTest(p) {
-			continue
-		}
-		from := ix.Owner(p)
-		if from == "" {
-			continue
-		}
-		f, _ := ix.File(p)
-		for _, im := range f.Imports {
-			if _, kind := ix.ResolveModule(p, im.Module); kind != External {
-				continue
-			}
-			u := byStation[from]
-			if u == nil {
-				u = &Use{From: from}
-				byStation[from] = u
-				order = append(order, from)
-			}
-			u.Sites = append(u.Sites, Site{File: p, Line: im.Line, Callee: im.Module})
-		}
-	}
-	out := make([]Use, 0, len(order))
-	for _, k := range order {
-		out = append(out, *byStation[k])
 	}
 	return out
 }

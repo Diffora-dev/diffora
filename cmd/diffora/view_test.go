@@ -51,7 +51,8 @@ func TestViewFetchesThePRAndBuildsItsPage(t *testing.T) {
 		t.Errorf("gh asked %v", asked)
 	}
 	b, _ := os.ReadFile(target)
-	for _, want := range []string{`"pr":{"number":7,"title":"Add refunds"`, `"base":"main"`, `"head":"refund-flow"`, "src/payments/refund.py"} {
+	sha := strings.TrimSpace(gitOut(t, dir, "rev-parse", "refund-flow"))
+	for _, want := range []string{`"pr":{"number":7,"title":"Add refunds"`, `"base":"main"`, `"head":"refund-flow"`, `"sha":"` + sha + `"`, "src/payments/refund.py"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("page lacks %s", want)
 		}
@@ -156,5 +157,21 @@ func TestReadStackWalksTheBranchChain(t *testing.T) {
 	}
 	if s, _ := readStack(".", 12, "Unrelated", "main", "other"); s != nil {
 		t.Errorf("a PR on its own has no stack, got %+v", s)
+	}
+}
+
+func TestViewRefusesEditWithStationsRev(t *testing.T) {
+	old := gitaccess.GHRun
+	gitaccess.GHRun = func(string, ...string) ([]byte, error) {
+		t.Fatal("gh was called")
+		return nil, nil
+	}
+	defer func() { gitaccess.GHRun = old }()
+	var out, errw bytes.Buffer
+	if code := run([]string{"view", "7", "-edit", "-stations-rev", "abc123"}, &out, &errw); code != 2 {
+		t.Errorf("exit %d, want 2", code)
+	}
+	if !strings.Contains(errw.String(), "-edit cannot be used with -stations-rev") {
+		t.Errorf("message: %q", errw.String())
 	}
 }
