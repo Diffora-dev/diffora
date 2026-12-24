@@ -3,7 +3,7 @@ import { h } from "./dom.ts";
 
 export type Method = "merge" | "squash" | "rebase";
 export interface CommitMessage { title: string; body: string }
-export interface MergeState { state: "open" | "merged" | "closed"; methods: Method[]; defaultMethod: Method; head: string; base: string; messages: Partial<Record<Method, CommitMessage>> }
+export interface MergeState { state: "open" | "merged" | "closed"; methods: Method[]; defaultMethod: Method; head: string; base: string; messages: Partial<Record<Method, CommitMessage>>; blocked: string; url: string }
 
 async function call(w: Where, init?: RequestInit): Promise<MergeState> {
   const r = await fetch(`/api/merge/${w.owner}/${w.repo}/${w.number}`, { cache: "no-store", ...init });
@@ -14,9 +14,10 @@ async function call(w: Where, init?: RequestInit): Promise<MergeState> {
 
 export const readMergeState = (w: Where): Promise<MergeState> => call(w);
 
-export function mergeView(s: MergeState, shown: string): { merged: boolean; button: "merge" | "reload" | null } {
+export function mergeView(s: MergeState, shown: string): { merged: boolean; button: "merge" | "reload" | "blocked" | null } {
   if (s.state === "merged") return { merged: true, button: null };
   if (s.state !== "open") return { merged: false, button: null };
+  if (s.blocked) return { merged: false, button: "blocked" };
   return { merged: false, button: shown && s.head === shown ? "merge" : "reload" };
 }
 

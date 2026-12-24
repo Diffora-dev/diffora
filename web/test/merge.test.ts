@@ -14,7 +14,7 @@ test("Enter on a focused button runs that button, so Enter on Cancel cancels", (
   assert.equal(dialogKey("Escape", true), "cancel");
 });
 
-const state = (extra: Partial<MergeState>): MergeState => ({ state: "open", methods: ["squash"], defaultMethod: "squash", head: "abc123", base: "main", messages: {}, ...extra });
+const state = (extra: Partial<MergeState>): MergeState => ({ state: "open", methods: ["squash"], defaultMethod: "squash", head: "abc123", base: "main", messages: {}, blocked: "", url: "", ...extra });
 
 test("an open PR whose head is the commit the page shows can be merged", () => {
   assert.deepEqual(mergeView(state({}), "abc123"), { merged: false, button: "merge" });
@@ -23,6 +23,11 @@ test("an open PR whose head is the commit the page shows can be merged", () => {
 test("a page built before newer commits offers a rebuild, not a merge", () => {
   assert.deepEqual(mergeView(state({ head: "def456" }), "abc123"), { merged: false, button: "reload" });
   assert.deepEqual(mergeView(state({}), ""), { merged: false, button: "reload" });
+});
+
+test("a PR GitHub won't merge gets a greyed button, even on a page built before newer commits", () => {
+  assert.deepEqual(mergeView(state({ blocked: "This PR is still a draft" }), "abc123"), { merged: false, button: "blocked" });
+  assert.deepEqual(mergeView(state({ blocked: "This PR is still a draft", head: "def456" }), "abc123"), { merged: false, button: "blocked" });
 });
 
 test("once merged, review and comment actions are off and no button is left", () => {

@@ -21,12 +21,69 @@ type mergeState struct {
 	DefaultMethod string                   `json:"defaultMethod"`
 	Head          string                   `json:"head"`
 	Base          string                   `json:"base"`
+	Blocked       string                   `json:"blocked"`
+	URL           string                   `json:"url"`
 	Messages      map[string]commitMessage `json:"messages"`
 }
 
 type commitMessage struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
+}
+
+const mergeFactsQuery = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    viewerPermission
+    pullRequest(number: $number) {
+      url isDraft mergeable mergeStateStatus reviewDecision isMergeQueueEnabled
+      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+        ... on CheckRun { name status conclusion isRequired(pullRequestNumber: $number) }
+        ... on StatusContext { context state isRequired(pullRequestNumber: $number) }
+      } } } } } }
+    }
+  }
+  mss: __type(name: "MergeStateStatus") { enumValues { name description } }
+}`
+
+const mergeFactsJQ = `.data.repository as $r | $r.pullRequest as $p | {permission: $r.viewerPermission, url: $p.url,
+  draft: $p.isDraft, mergeable: $p.mergeable, status: $p.mergeStateStatus, review: $p.reviewDecision, queue: $p.isMergeQueueEnabled,
+  checks: [$p.commits.nodes[].commit.statusCheckRollup.contexts.nodes[]? | select(.isRequired) | {name: (.name // .context), result: (.conclusion // .status // .state)}],
+  says: (.data.mss.enumValues | map({key: .name, value: .description}) | from_entries)}`
+
+type mergeFacts struct {
+	Permission, URL, Mergeable, Status, Review string
+	Draft, Queue                               bool
+	Checks                                     []struct{ Name, Result string }
+	Says                                       map[string]string
+}
+
+func (f mergeFacts) blockedReason(base string) string {
+	switch {
+	case !slices.Contains([]string{"WRITE", "MAINTAIN", "ADMIN"}, f.Permission):
+		return "You don't have permission to merge this PR"
+	case f.Draft:
+		return "This PR is still a draft"
+	case f.Mergeable == "CONFLICTING" || f.Status == "DIRTY":
+		return "This branch has conflicts with " + base
+	case f.Queue:
+		return "This repo merges through a merge queue"
+	case slices.Contains([]string{"CLEAN", "HAS_HOOKS", "UNSTABLE", "UNKNOWN"}, f.Status):
+		return "" // UNKNOWN: GitHub is still working it out, so let the merge try
+	case f.Status == "BLOCKED":
+		for _, c := range f.Checks {
+			switch c.Result {
+			case "SUCCESS", "NEUTRAL", "SKIPPED":
+			case "QUEUED", "IN_PROGRESS", "PENDING", "EXPECTED", "WAITING", "REQUESTED":
+				return fmt.Sprintf("The required check %q has not finished", c.Name)
+			default:
+				return fmt.Sprintf("The required check %q is failing", c.Name)
+			}
+		}
+		if f.Review == "REVIEW_REQUIRED" || f.Review == "CHANGES_REQUESTED" {
+			return "This PR needs an approving review"
+		}
+	}
+	return f.Says[f.Status]
 }
 
 const (
@@ -52,6 +109,17 @@ func fetchMergeState(ref prurl.Ref) (mergeState, error) {
 	s := mergeState{State: pr.State, Methods: []string{}, Head: pr.Head, Base: pr.Base, Messages: map[string]commitMessage{}}
 	if pr.Merged {
 		s.State = "merged"
+	}
+	if s.State == "open" {
+		var f mergeFacts
+		raw, err = gitaccess.GHRun(".", "api", "graphql", "-F", "owner="+ref.Owner, "-F", "repo="+ref.Repo, "-F", fmt.Sprintf("number=%d", ref.Number), "-f", "query="+mergeFactsQuery, "--jq", mergeFactsJQ)
+		if err != nil {
+			return s, err
+		}
+		if err := json.Unmarshal(raw, &f); err != nil {
+			return s, fmt.Errorf("could not read GitHub's merge state: %v", err)
+		}
+		s.Blocked, s.URL = f.blockedReason(s.Base), f.URL
 	}
 	// GitHub hides these settings (null) from people without write access; then let GitHub decide.
 	var repo struct {
