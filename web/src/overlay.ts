@@ -39,11 +39,18 @@ const SIGN = { add: "+", del: "−", ctx: " ", hh: "" } as const;
 
 type Focus = "file" | "graph" | null;
 
+export function pollGraph(url: string, signal: AbortSignal, wait = 1500, tries = 240): Promise<Response> {
+  return fetch(url, { signal }).then((r) => r.status === 202 && --tries > 0
+    ? new Promise((ok) => setTimeout(ok, wait)).then(() => pollGraph(url, signal, wait, tries))
+    : r);
+}
+
 /** `store` and `onSubmit` are set when a server can sync comments with GitHub: lines then take comments and the card gets a review bar. */
 export function createOverlay(host: HTMLElement, report: Report, stationOf: (path: string) => string, caps: Capabilities = NONE, store?: Store, onSubmit?: () => void): Overlay {
   const state = { mode: "diff" as "diff" | "full", layout: "unified" as "unified" | "split", focus: null as Focus, cover: true };
   const history: string[] = [];
   let cur: string | null = null;
+  const life = new AbortController();
 
   const root = h("div", "ovl");
   root.hidden = true;
@@ -90,21 +97,16 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
     if (got?.error) return { note: got.error };
     if (!got) {
       graphs.set(p, {});
-      let tries = 0;
       const done = (): void => { if (cur === p && !root.hidden) render(); };
-      const ask = (): void => {
-        fetch("/api/graph/" + where!.owner + "/" + where!.repo + "/" + where!.number + "?path=" + encodeURIComponent(p))
-          .then(async (r) => {
-            if (r.status === 202 && ++tries < 240) { setTimeout(ask, 1500); return; }
-            if (r.ok) {
-              const j = (await r.json()) as Partial<Graph>;
-              graphs.set(p, { n: { callers: j.callers ?? [], callees: j.callees ?? [] } });
-            } else graphs.set(p, { error: "Could not work out callers and callees for this file." });
-            done();
-          })
-          .catch(() => { graphs.set(p, { error: "Could not reach the server to look up callers and callees." }); done(); });
-      };
-      ask();
+      pollGraph("/api/graph/" + where!.owner + "/" + where!.repo + "/" + where!.number + "?path=" + encodeURIComponent(p), life.signal)
+        .then(async (r) => {
+          if (r.ok) {
+            const j = (await r.json()) as Partial<Graph>;
+            graphs.set(p, { n: { callers: j.callers ?? [], callees: j.callees ?? [] } });
+          } else graphs.set(p, { error: "Could not work out callers and callees for this file." });
+          done();
+        })
+        .catch(() => { if (life.signal.aborted) return; graphs.set(p, { error: "Could not reach the server to look up callers and callees." }); done(); });
     }
     return { loading: true };
   }
@@ -419,5 +421,5 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
   const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape" && !root.hidden) close(); };
   window.addEventListener("keydown", onKey);
 
-  return { open, close, isOpen: () => !root.hidden, destroy: () => window.removeEventListener("keydown", onKey) };
+  return { open, close, isOpen: () => !root.hidden, destroy: () => { window.removeEventListener("keydown", onKey); life.abort(); } };
 }
