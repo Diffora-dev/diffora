@@ -2,7 +2,10 @@ package route
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -123,6 +126,20 @@ func TestGenerateAsksWithNoToolsAndChecksTheReply(t *testing.T) {
 	}
 	if _, err := Generate(context.Background(), &fake{reply: "no json"}, report(), nil); err == nil {
 		t.Error("a reply with no route should fail")
+	}
+}
+
+func TestAPIReviewIsWrittenByTheBareModel(t *testing.T) {
+	reply := `{"stories":[{"title":"One","why":"w","files":["a/x.go"]}],"summary":"Sum."}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"content": []map[string]string{{"type": "text", "text": reply}}})
+	}))
+	defer srv.Close()
+	for model, want := range map[string]string{"m-1": "m-1", "": llm.DefaultModel} {
+		r, err := Generate(context.Background(), llm.API{Key: "k", Model: model, BaseURL: srv.URL}, report(), nil)
+		if err != nil || r.Review == nil || r.Review.By != want {
+			t.Errorf("model %q: written_by %+v, want %q (err %v)", model, r.Review, want, err)
+		}
 	}
 }
 

@@ -434,7 +434,7 @@ func Generate(ctx context.Context, m llm.Model, rep match.Report, lg *llm.Log) (
 		return Route{}, err
 	}
 	if r.Review = ParseReview(reply, rep); r.Review != nil {
-		r.Review.By = m.Name()
+		r.Review.By = llm.WrittenBy(m)
 	}
 	return r, nil
 }
