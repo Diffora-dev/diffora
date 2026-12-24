@@ -8,6 +8,8 @@ self-contained package with a clear interface, there are four working ones to
 copy, and you need to know the language more than you need to know Diffora. See
 [Adding a language parser](#adding-a-language-parser) and the
 [good first issues](https://github.com/Diffora-dev/diffora/contribute).
+Agent-assisted pull requests are welcome too: see
+[Contributing with AI agents](#contributing-with-ai-agents).
 
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report
 security problems privately, as [SECURITY.md](SECURITY.md) describes, never in a
@@ -151,6 +153,36 @@ Steps, using a language `foo`:
 
 A first pull request does not need to resolve every corner of a language. Say in
 the pull request what it does not handle.
+
+## Contributing with AI agents
+
+AI agents and AI-assisted contributors are welcome. You don't need to have
+written every line. You do own the pull request, and you must understand it well
+enough to review it:
+
+- the user-visible behaviour and why it is needed;
+- the main control and data flow;
+- where state and failure handling live;
+- how it fits the station layout above without a second path beside an existing one;
+- what the tests and manual checks actually prove.
+
+Read the final diff and check its claims. Delete generated boilerplate and code
+nobody needs. If you can't explain a behaviour, investigate it before sending
+the agent's answer on unchecked.
+
+If you use an agent:
+
+- Start it at the repository root and point it at this file and
+  [docs/agent-guide.md](docs/agent-guide.md).
+- Keep the change to one user problem. Before adding a helper or a new path,
+  find the existing code that owns the job and extend it. If your code replaces
+  old code, delete the old code and its tests.
+- Fix the whole class of failure, not only the example that exposed it.
+- Never give an agent secrets or private source you may not share.
+- Say in the pull request that an agent helped, and what you ran yourself.
+
+Pull requests we can't reason about, or that read as unchecked agent output,
+will be closed with a note on what to fix.
 
 ## Pull requests
 
