@@ -189,6 +189,9 @@ ol.route { list-style: none; margin: 0; padding: 0; }
 .zv[data-z="0"].picking .files { opacity: 1; }
 .zv .tile.in .tr { stroke: var(--l-hot); stroke-width: 2.6; }
 .zv .tile.sel .tr { stroke: var(--route); stroke-width: 3; }
+.zv:focus-visible { outline-offset: -3px; }
+.zv .tile:focus-visible { outline: none; }
+.zv .tile:focus-visible .tr { stroke: var(--route); stroke-width: 3; stroke-dasharray: 6 4; }
 .zv .tile .tn { font: 600 13px var(--f-sans); fill: var(--ink-3); }
 .zv .tile.lit .tn { fill: var(--ink); }
 .zv .tile .tn .conflict-mark { fill: var(--incident-ink); }
