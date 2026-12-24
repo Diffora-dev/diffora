@@ -102,13 +102,19 @@ async function show(full: Report): Promise<void> {
     const d = deriveReport(full, opened);
     return d === full ? full : { ...d, stations: d.stations.map((s) => (s.collapsed ? { ...s, unchanged: [] } : s)) }; // a zone node lists its changed files, not its hundreds of others
   };
-  let report: Report = focused ?? fullView();
-  let analysis: Analysis = analyze(report);
+  let report!: Report, analysis!: Analysis, stops!: Stop[];
   let showMissing = false; // lines the code has and the station file lacks
-  let stops: Stop[] = buildStops(report, analysis, readingOrder(report, analysis.touched.map((t) => t.id)));
   let step = 0;
   let place: string | null = null;
   let selected: string | null = null;
+  function setReport(next: Report): void {
+    report = next;
+    analysis = analyze(next);
+    stops = buildStops(next, analysis, readingOrder(next, analysis.touched.map((t) => t.id)));
+    place = null;
+    selected = null;
+  }
+  setReport(focused ?? fullView());
   let view: MapView | null = null;
   let overlay: Overlay | null = null;
   let ptab: PanelTab = report.review ? "summary" : "route";
@@ -169,10 +175,7 @@ async function show(full: Report): Promise<void> {
   openAll.addEventListener("click", () => {
     const every = opened.size >= zones.length;
     if (every) opened.clear(); else for (const z of zones) opened.add(z);
-    report = fullView();
-    analysis = analyze(report);
-    place = null;
-    selected = null;
+    setReport(fullView());
     void renderMap().then(() => view?.fit());
   });
   if (overviewable) tb.append(openAll);
@@ -184,14 +187,11 @@ async function show(full: Report): Promise<void> {
   function setScope(s: "changed" | "full"): void {
     if (s === scope || !focused) return;
     scope = s;
-    report = s === "changed" ? focused : fullView();
-    analysis = analyze(report);
+    setReport(s === "changed" ? focused : fullView());
     scopeChanged.classList.toggle("on", s === "changed");
     scopeFull.classList.toggle("on", s === "full");
     paintOpenAll();
     overlay?.close();
-    place = null;
-    selected = null;
     step = 0;
     void renderMap();
   }
@@ -542,10 +542,7 @@ async function show(full: Report): Promise<void> {
     if (zone?.group) {
       // a zone node: open it into its stations and look at them
       opened.add(zone.group);
-      report = fullView();
-      analysis = analyze(report);
-      place = null;
-      selected = null;
+      setReport(fullView());
       const members = zone.members ?? [];
       void renderMap().then(() => { view?.frame(members.filter((x) => view!.has(x)), 0.9, 30); paintOpenAll(); });
       return;
@@ -605,7 +602,6 @@ async function show(full: Report): Promise<void> {
   }
 
   async function renderMap(): Promise<void> {
-    stops = buildStops(report, analysis, readingOrder(report, analysis.touched.map((t) => t.id)));
     step = Math.min(step, stops.length - 1);
     view?.destroy();
     drawnEdges = visibleEdges(report, report.stations, showMissing);
@@ -649,8 +645,7 @@ async function show(full: Report): Promise<void> {
   if (back) {
     if (focused && back.scope !== scope) { scope = back.scope; scopeChanged.classList.toggle("on", scope === "changed"); scopeFull.classList.toggle("on", scope === "full"); }
     for (const z of back.opened) if (zones.includes(z)) opened.add(z);
-    report = scope === "changed" && focused ? focused : fullView();
-    analysis = analyze(report);
+    setReport(scope === "changed" && focused ? focused : fullView());
     step = back.step; ptab = back.ptab as PanelTab; place = back.place; selected = back.selected;
     showMissing = back.showMissing;
     if (back.when === "before" && full.beforeKnown) setWhen("before");
