@@ -57,6 +57,20 @@ func TestWriteThenReadRoundTrips(t *testing.T) {
 	}
 }
 
+func TestDescriptionWithNoStopsIsReadBack(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "abc.yaml")
+	if err := Save(p, "abc", "main", Route{Review: &match.Review{Summary: "Only a description."}}); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Read(p, rep())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Route.Stops) != 0 || l.Route.Review == nil || l.Route.Review.Summary != "Only a description." {
+		t.Errorf("route = %+v", l.Route)
+	}
+}
+
 func TestEditedFileIsReadAndNeverOverwrittenByWrite(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "abc.yaml")
 	if err := Write(p, "abc", "main", result()); err != nil {

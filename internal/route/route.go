@@ -403,6 +403,20 @@ func Parse(reply string, rep match.Report) ([]Stop, error) {
 	return out, nil
 }
 
+func ParseSaved(raw string, rep match.Report) (Route, error) {
+	res := Route{Review: ParseReview(raw, rep)}
+	var got struct {
+		Stories []json.RawMessage `json:"stories"`
+	}
+	_ = json.Unmarshal([]byte(raw), &got)
+	if len(got.Stories) == 0 && res.Review != nil {
+		return res, nil
+	}
+	var err error
+	res.Stops, err = Parse(raw, rep)
+	return res, err
+}
+
 func extractJSON(reply string) (string, error) {
 	t := strings.TrimSpace(reply)
 	if i := strings.Index(t, "{"); i >= 0 {
