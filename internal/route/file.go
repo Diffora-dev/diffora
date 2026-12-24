@@ -125,9 +125,6 @@ func render(head, base string, res Route) string {
 	return b.String()
 }
 
-// Read loads a review file and checks it against rep the same way an LLM reply
-// is checked: files that the PR did not change and pins that do not exist are
-// dropped. The file needs at least one usable stop.
 func Read(path string, rep match.Report) (Loaded, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -150,10 +147,10 @@ func Read(path string, rep match.Report) (Loaded, error) {
 	var l Loaded // a `status:` line in an older file is ignored
 	l.Head = str(m["head"])
 	l.Edited = str(m["hash"]) != digest(text)
-	if l.Route.Stops, err = Parse(string(raw), rep); err != nil {
+	if l.Route, err = ParseSaved(string(raw), rep); err != nil {
 		return Loaded{}, err
 	}
-	if l.Route.Review = ParseReview(string(raw), rep); l.Route.Review != nil {
+	if l.Route.Review != nil {
 		l.Route.Review.By = str(m["written_by"])
 	}
 	return l, nil

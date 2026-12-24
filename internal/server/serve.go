@@ -518,11 +518,10 @@ func saveReviewIn(dir string, number int, rep match.Report, body io.Reader) (str
 		m["stories"] = in.Stories
 	}
 	raw, _ := json.Marshal(m)
-	stops, err := route.Parse(string(raw), rep)
+	res, err := route.ParseSaved(string(raw), rep)
 	if err != nil {
 		return "", err
 	}
-	res := route.Route{Stops: stops, Review: route.ParseReview(string(raw), rep)}
 	if res.Review != nil {
 		res.Review.By = "the author"
 	}

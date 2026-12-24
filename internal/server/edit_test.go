@@ -152,3 +152,24 @@ func TestAuthorsReviewEditIsSavedIntoTheRepo(t *testing.T) {
 		t.Error("a refused edit changed the review file")
 	}
 }
+
+func TestDescriptionIsSavedWithNoRouteStops(t *testing.T) {
+	s, ts := newTestServer(t)
+	fileTestRepo(t, s)
+	writeEditPage(t, s.pagePath(prurl.Ref{Owner: "o", Repo: "r", Number: 5}))
+	url := ts.URL + "/api/edit/review/o/r/5"
+
+	if code, out := postJSON(t, url, ts.URL, `{"stories":[]}`); code != 422 {
+		t.Errorf("nothing to save: %d %s, want 422", code, out)
+	}
+	if code, out := postJSON(t, url, ts.URL, `{"stories":[],"review":{"summary":"Only a description."}}`); code != 200 {
+		t.Fatalf("description only: %d %s", code, out)
+	}
+	files, _ := filepath.Glob(filepath.Join(s.cache, "repos", "o", "r", ".diffora", "reviews", "*.yaml"))
+	if len(files) != 1 {
+		t.Fatalf("review files: %v", files)
+	}
+	if b, _ := os.ReadFile(files[0]); !strings.Contains(string(b), "Only a description.") {
+		t.Errorf("review file lacks the summary:\n%s", b)
+	}
+}
