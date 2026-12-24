@@ -79,6 +79,119 @@ function iconButton(id: string, label: string, svg: string, onClick: () => void)
   return b;
 }
 
+type DrawnEdge = { index: number; edge: EdgeData };
+
+function toolbarChips(full: Report, touched: number): HTMLElement[] {
+  const chip = (text: string, cls: string) => h("span", `schip ${cls}`, text);
+  let added = 0, removed = 0;
+  for (const d of Object.values(full.diffs ?? {})) { added += d.add; removed += d.del; }
+  const chips = [chip(`${full.total} ${full.total === 1 ? "file" : "files"}`, "gray"), chip(`${touched} touched`, "orange")];
+  if (full.unowned.length) chips.push(chip(`${full.unowned.length} unowned`, "red"));
+  if (full.hidden) chips.push(chip(`${full.hidden} hidden`, "gray"));
+  if (full.diffs) chips.push(chip(`+${added} \u2212${removed}`, "green"));
+  return chips;
+}
+
+function createLegend(mapEl: HTMLElement): { el: HTMLElement; paint(report: Report, full: Report, drawnEdges: DrawnEdge[], before: boolean): void } {
+  const br = h("div", "ov br legend");
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => mapEl.style.setProperty("--lgh", (br.hidden ? 0 : br.offsetHeight) + "px")).observe(br);
+  function paint(report: Report, full: Report, drawnEdges: DrawnEdge[], before: boolean): void {
+    const rows: [string, string][] = [];
+    const seen = new Set<string>();
+    const stations = zoneStations(report);
+    const risky = new Set((report.covers ?? []).filter(untested).map((c) => c.file));
+    for (const s of stations) {
+      for (const c of s.changes) {
+        if (c.path.endsWith(".json")) continue;
+        if (before && c.status === "A") continue; // new files are not on the map before the PR
+        seen.add(c.test ? "ft" : c.status === "A" ? "fa" : c.status === "D" ? "fd" : "fc");
+        if (!before && !c.test && risky.has(c.path)) seen.add("fr"); // an outline on top of the file's own colour
+      }
+      if (s.unchanged?.length) seen.add("fq");
+    }
+    for (const [cls, text] of [["fc", "~ Edited file"], ["fa", "+ New file"], ["fd", "\u2212 Deleted file"], ["ft", "Test file"], ["fr", "Methods no test reaches"], ["fq", "Other file"]] as const) if (seen.has(cls)) rows.push([cls, text]);
+    let note = false;
+    if (full.verified) {
+      const kinds = new Set<string>();
+      for (const { edge } of drawnEdges) {
+        const c = connChange(edge, full.beforeKnown);
+        if (before && (c === "added" || onlyNewFiles(report, edge))) continue;
+        const cls = edgeClasses(edge);
+        if (cls.includes("gap")) kinds.add("ln gap");
+        else if (cls.includes("rev")) kinds.add("ln rev");
+        else if (cls.includes("dash")) kinds.add("ln dash");
+        else if (edge.lit && !before) kinds.add("ln hot");
+        else kinds.add("ln");
+      }
+      const lines: [string, string][] = [["ln hot", full.traced ? "Crossed by changed code" : "Next to a change"], ["ln", "Backed by code"], ["ln dash", "Not seen in the code"], ["ln rev", "Used the other way round"], ["ln gap", "Missing from the station file"]];
+      for (const l of lines) if (kinds.has(l[0])) rows.push(l);
+      note = kinds.has("ln hot");
+    }
+    br.replaceChildren();
+    br.hidden = rows.length === 0;
+    if (!rows.length) { mapEl.style.setProperty("--lgh", "0px"); return; }
+    br.append(h("div", "lg-h", "Legend"));
+    for (const [cls, text] of rows) {
+      const row = h("span", "lchip");
+      row.append(h("i", cls), text);
+      br.append(row);
+    }
+    if (note) br.append(h("div", "lg-note", "Lines this PR crosses take the colour of the zone they leave. The rest stay grey."));
+    mapEl.style.setProperty("--lgh", br.offsetHeight + "px"); // the minimap and the hint sit above the strip
+  }
+  return { el: br, paint };
+}
+
+function paintCrumbs(crumbs: HTMLElement, report: Report, selected: string | null, onRoot: () => void, onStation: (id: string) => void): void {
+  crumbs.replaceChildren();
+  const root = h("button", "crumb", "Network");
+  root.type = "button";
+  root.addEventListener("click", onRoot);
+  crumbs.append(root);
+  if (selected) {
+    const name = selected === UNOWNED_ID ? "Unowned files" : report.stations.find((s) => s.id === selected)?.name ?? selected;
+    const c = h("button", "crumb", name);
+    c.type = "button";
+    c.addEventListener("click", () => onStation(selected));
+    crumbs.append(h("span", "crumb-sep", "›"), c);
+    c.setAttribute("aria-current", "true");
+  }
+}
+
+function frameStop(view: MapView | null, report: Report, st: Stop | undefined): void {
+  if (!view || !st) return;
+  if (st.kind === "story") view.mark(st.files ?? [], st.stations ?? []);
+  else view.mark(null);
+  if (st.kind === "overview") view.fit();
+  else if (st.kind === "story") {
+    const ids = (st.stations ?? []).filter((id) => view.has(id));
+    if (ids.length) view.frame(ids, 0.8, 60);
+  }
+  else if (st.kind === "lines") {
+    const ids = new Set<string>();
+    for (const e of report.edges) if (e.lit) { ids.add(e.from); ids.add(e.to); }
+    view.frame([...ids].filter((id) => view.has(id)), 0.8, 60);
+  }
+  else if (st.kind === "attention") view.frame([UNOWNED_ID], 0.5, 120);
+  else if (st.id) {
+    const ids = new Set<string>([st.id]);
+    for (const e of report.edges) {
+      if (e.from === st.id) ids.add(e.to);
+      if (e.to === st.id) ids.add(e.from);
+    }
+    view.frame([...ids].filter((id) => view.has(id)), 0.78, 60);
+  }
+}
+
+function verdictRows(full: Report, stopCount: number, reached: number): VerdictRow[] {
+  const rows: VerdictRow[] = [{ mark: "\u2713", tone: "green", text: `${Math.min(reached, stopCount)} / ${stopCount} stops visited` }];
+  const d = decisionStats(full);
+  if (d.total) rows.push({ mark: "\u2713", tone: "green", text: `${d.answered} of ${d.total} ${d.total === 1 ? "decision" : "decisions"} answered` });
+  const risks = full.review?.risks?.length ?? 0;
+  if (risks) rows.push({ mark: "\u26a0", tone: "orange", text: `${risks} ${risks === 1 ? "risk" : "risks"} flagged` });
+  return rows;
+}
+
 let teardown: (() => void) | null = null;
 
 async function show(full: Report): Promise<void> {
@@ -143,15 +256,8 @@ async function show(full: Report): Promise<void> {
   logo.innerHTML = '<svg viewBox="0 0 28 28" width="22" height="22"><path d="M7 20 L12 20 L17 9 L21 9" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="20" r="2.5" fill="#fff"/><circle cx="21" cy="9" r="2.5" fill="#fff"/></svg>';
   brand.append(logo, "Diffora");
   tb.append(brand, h("span", "tb-range", report.pr ? `${report.pr.base}\u2026${report.pr.head}` : report.base ? `${report.base}…${report.head || "HEAD"}` : report.head || "HEAD"), h("span", "grow"));
-  const chip = (text: string, cls: string) => tb.append(h("span", `schip ${cls}`, text));
-  let added = 0, removed = 0;
-  for (const d of Object.values(full.diffs ?? {})) { added += d.add; removed += d.del; }
+  tb.append(...toolbarChips(full, analysis.touched.length));
   const gapCount = full.edges.filter((e) => e.gap).length;
-  chip(`${full.total} ${full.total === 1 ? "file" : "files"}`, "gray");
-  chip(`${analysis.touched.length} touched`, "orange");
-  if (full.unowned.length) chip(`${full.unowned.length} unowned`, "red");
-  if (full.hidden) chip(`${full.hidden} hidden`, "gray");
-  if (full.diffs) chip(`+${added} \u2212${removed}`, "green");
   const gapBtn = h("button", "sbtn", `Missing lines (${gapCount})`);
   gapBtn.type = "button";
   gapBtn.title = "Connections the code has that the station file does not list";
@@ -239,7 +345,7 @@ async function show(full: Report): Promise<void> {
     segBefore.classList.toggle("on", w === "before");
     segAfter.classList.toggle("on", w === "after");
     view?.setView(w);
-    paintLegend();
+    legend.paint(report, full, drawnEdges, w === "before");
   }
 
   // ---- tabs
@@ -301,58 +407,12 @@ async function show(full: Report): Promise<void> {
   );
 
   // legend, bottom right: only what the map is showing now
-  const br = h("div", "ov br legend");
-  let drawnEdges: { index: number; edge: EdgeData }[] = [];
-  function paintLegend(): void {
-    const before = vs.when === "before";
-    const rows: [string, string][] = [];
-    const seen = new Set<string>();
-    const stations = zoneStations(report);
-    const risky = new Set((report.covers ?? []).filter(untested).map((c) => c.file));
-    for (const s of stations) {
-      for (const c of s.changes) {
-        if (c.path.endsWith(".json")) continue;
-        if (before && c.status === "A") continue; // new files are not on the map before the PR
-        seen.add(c.test ? "ft" : c.status === "A" ? "fa" : c.status === "D" ? "fd" : "fc");
-        if (!before && !c.test && risky.has(c.path)) seen.add("fr"); // an outline on top of the file's own colour
-      }
-      if (s.unchanged?.length) seen.add("fq");
-    }
-    for (const [cls, text] of [["fc", "~ Edited file"], ["fa", "+ New file"], ["fd", "\u2212 Deleted file"], ["ft", "Test file"], ["fr", "Methods no test reaches"], ["fq", "Other file"]] as const) if (seen.has(cls)) rows.push([cls, text]);
-    let note = false;
-    if (full.verified) {
-      const kinds = new Set<string>();
-      for (const { edge } of drawnEdges) {
-        const c = connChange(edge, full.beforeKnown);
-        if (before && (c === "added" || onlyNewFiles(report, edge))) continue;
-        const cls = edgeClasses(edge);
-        if (cls.includes("gap")) kinds.add("ln gap");
-        else if (cls.includes("rev")) kinds.add("ln rev");
-        else if (cls.includes("dash")) kinds.add("ln dash");
-        else if (edge.lit && !before) kinds.add("ln hot");
-        else kinds.add("ln");
-      }
-      const lines: [string, string][] = [["ln hot", full.traced ? "Crossed by changed code" : "Next to a change"], ["ln", "Backed by code"], ["ln dash", "Not seen in the code"], ["ln rev", "Used the other way round"], ["ln gap", "Missing from the station file"]];
-      for (const l of lines) if (kinds.has(l[0])) rows.push(l);
-      note = kinds.has("ln hot");
-    }
-    br.replaceChildren();
-    br.hidden = rows.length === 0;
-    if (!rows.length) { mapEl.style.setProperty("--lgh", "0px"); return; }
-    br.append(h("div", "lg-h", "Legend"));
-    for (const [cls, text] of rows) {
-      const row = h("span", "lchip");
-      row.append(h("i", cls), text);
-      br.append(row);
-    }
-    if (note) br.append(h("div", "lg-note", "Lines this PR crosses take the colour of the zone they leave. The rest stay grey."));
-    mapEl.style.setProperty("--lgh", br.offsetHeight + "px"); // the minimap and the hint sit above the strip
-  }
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => mapEl.style.setProperty("--lgh", (br.hidden ? 0 : br.offsetHeight) + "px")).observe(br);
+  const legend = createLegend(mapEl);
+  let drawnEdges: DrawnEdge[] = [];
 
   const bl = h("div", "ov bl"); // the minimap goes here once the map exists
   const hint = h("div", "hint", "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it");
-  mapEl.append(tl, tr, bl, br, hint);
+  mapEl.append(tl, tr, bl, legend.el, hint);
   setWhen(vs.when);
   // Unsent line comments are announced above every view (map, file view, Classic Diff), with the way to send them.
   const unsent = h("div");
@@ -450,17 +510,9 @@ async function show(full: Report): Promise<void> {
   }
   // What the verdict modal says about this review: only things the page knows.
   let reached = 1;
-  function verdictRows(): VerdictRow[] {
-    const rows: VerdictRow[] = [{ mark: "\u2713", tone: "green", text: `${Math.min(reached, stops.length)} / ${stops.length} stops visited` }];
-    const d = decisionStats(full);
-    if (d.total) rows.push({ mark: "\u2713", tone: "green", text: `${d.answered} of ${d.total} ${d.total === 1 ? "decision" : "decisions"} answered` });
-    const risks = full.review?.risks?.length ?? 0;
-    if (risks) rows.push({ mark: "\u26a0", tone: "orange", text: `${risks} ${risks === 1 ? "risk" : "risks"} flagged` });
-    return rows;
-  }
   async function submitReview(): Promise<void> {
     if (!comments || merged) return;
-    const sent = await openVerdict(comments, verdictRows(), full.review?.recommendation?.verdict === "changes" ? "changes" : "approve");
+    const sent = await openVerdict(comments, verdictRows(full, stops.length, reached), full.review?.recommendation?.verdict === "changes" ? "changes" : "approve");
     if (sent) toast(sent === "approve" ? "Review submitted \u00b7 approved on GitHub" : sent === "changes" ? "Review submitted \u00b7 changes requested on GitHub" : "Review submitted \u00b7 comments sent to GitHub");
   }
   if (comments) {
@@ -524,20 +576,7 @@ async function show(full: Report): Promise<void> {
   }
   function renderChrome(): void {
     gapBtn.setAttribute("aria-pressed", String(vs.showMissing));
-    crumbs.replaceChildren();
-    const root = h("button", "crumb", "Network");
-    root.type = "button";
-    root.addEventListener("click", () => { overlay?.close(); view?.fit(); });
-    crumbs.append(root);
-    if (vs.selected) {
-      const name = vs.selected === UNOWNED_ID ? "Unowned files" : report.stations.find((s) => s.id === vs.selected)?.name ?? vs.selected;
-      const c = h("button", "crumb", name);
-      c.type = "button";
-      const id = vs.selected;
-      c.addEventListener("click", () => { overlay?.close(); view?.frame([id], 0.5, 120); });
-      crumbs.append(h("span", "crumb-sep", "›"), c);
-      c.setAttribute("aria-current", "true");
-    }
+    paintCrumbs(crumbs, report, vs.selected, () => { overlay?.close(); view?.fit(); }, (id) => { overlay?.close(); view?.frame([id], 0.5, 120); });
   }
   /** A click on the map: select the station and zoom to it. */
   function clickStation(id: string | null): void {
@@ -558,38 +597,13 @@ async function show(full: Report): Promise<void> {
     view?.select(id);
     renderChrome();
   }
-  function frameStop(): void {
-    const st = stops[vs.step];
-    if (!view || !st) return;
-    if (st.kind === "story") view.mark(st.files ?? [], st.stations ?? []);
-    else view.mark(null);
-    if (st.kind === "overview") view.fit();
-    else if (st.kind === "story") {
-      const ids = (st.stations ?? []).filter((id) => view!.has(id));
-      if (ids.length) view.frame(ids, 0.8, 60);
-    }
-    else if (st.kind === "lines") {
-      const ids = new Set<string>();
-      for (const e of report.edges) if (e.lit) { ids.add(e.from); ids.add(e.to); }
-      view.frame([...ids].filter((id) => view!.has(id)), 0.8, 60);
-    }
-    else if (st.kind === "attention") view.frame([UNOWNED_ID], 0.5, 120);
-    else if (st.id) {
-      const ids = new Set<string>([st.id]);
-      for (const e of report.edges) {
-        if (e.from === st.id) ids.add(e.to);
-        if (e.to === st.id) ids.add(e.from);
-      }
-      view.frame([...ids].filter((id) => view!.has(id)), 0.78, 60);
-    }
-  }
   function goStep(i: number): void {
     vs.step = Math.max(0, Math.min(stops.length - 1, i));
     reached = Math.max(reached, vs.step + 1);
     vs.place = null;
     renderPanel();
     setSelected(stopSelection());
-    frameStop();
+    frameStop(view, report, stops[vs.step]);
   }
   function pick(want: string | null): void {
     const id = want;
@@ -617,7 +631,7 @@ async function show(full: Report): Promise<void> {
       onAssign: assignable ? assign : undefined,
     });
     view.setView(vs.when);
-    paintLegend();
+    legend.paint(report, full, drawnEdges, vs.when === "before");
     paintOpenAll();
     hint.textContent = report.stations.some((s) => s.collapsed) ? "Each box is a zone of stations. Click one to open it, or use Open all zones. Scroll to zoom, drag to move." : "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it";
     mini?.destroy();
