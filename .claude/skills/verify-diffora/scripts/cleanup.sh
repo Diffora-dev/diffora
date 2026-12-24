@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stop what this run started and delete its scratch state. Keeps $DV_RUN/evidence.
-# Usage: cleanup.sh   (needs DV_RUN)
+# Usage: cleanup.sh [run-dir]   (a run dir from launch.sh, or DV_RUN set)
 set -uo pipefail
+if [[ -n ${1:-} ]]; then . "$1/env"; fi
 : "${DV_RUN:?nothing to clean: DV_RUN unset}"
 if [[ -f $DV_RUN/serve.pid ]]; then
   pid=$(cat "$DV_RUN/serve.pid")

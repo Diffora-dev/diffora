@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Start `diffora serve` for this run on a free 127.0.0.1 port, with its cache and logs inside the run.
-# Usage: serve-up.sh            (needs DV_RUN and DV_BIN from launch.sh)
+# Usage: serve-up.sh [run-dir]  (a run dir from launch.sh, or DV_RUN and DV_BIN set)
 # Prints: export DV_URL=http://127.0.0.1:<port>   Waits until / answers 200. Never touches ~/.diffora.
 set -euo pipefail
+if [[ -n ${1:-} ]]; then . "$1/env"; fi
 : "${DV_RUN:?run launch.sh first}" "${DV_BIN:?run launch.sh first}"
 if [[ -f "$DV_RUN/serve.pid" ]] && kill -0 "$(cat "$DV_RUN/serve.pid")" 2>/dev/null; then
   echo "export DV_URL=$(cat "$DV_RUN/serve.url")"; exit 0

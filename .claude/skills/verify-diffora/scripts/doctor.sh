@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Read-only: is this run worth driving? Prints one line per check, exits 1 if any check fails.
-# Usage: doctor.sh   (needs DV_RUN, DV_BIN, DV_FX from launch.sh)
+# Usage: doctor.sh [run-dir]   (a run dir from launch.sh, or DV_RUN, DV_BIN, DV_FX set)
+if [[ -n ${1:-} ]]; then . "$1/env"; fi
 REPO=$(cd "$(dirname "$0")/../../../.." && pwd)
 fail=0; ok() { echo "ok    $*"; }; bad() { echo "FAIL  $*"; fail=1; }
 [[ -n ${DV_RUN:-} && -d $DV_RUN ]] && ok "run dir $DV_RUN" || bad "DV_RUN unset or missing: eval \"\$(launch.sh)\""

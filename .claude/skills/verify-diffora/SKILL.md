@@ -27,7 +27,9 @@ eval "$($S/launch.sh)"          # optional arg: a run dir; default $TMPDIR/diffo
 - branch `main`: stations `checkout`, `payments`, `emails` (zone `Shop`) and `stripe` (zone `External`, no files), three edges, `hide` for `.diffora/**`, `README.md`, `src/__init__.py`.
 - branch `pr` (one commit on top): edits `src/payments/charge.py`, adds `src/payments/refund.py`, and adds `src/refunds/policy.py`, which **no station owns**.
 
-Ready means stderr ends with `launch: ready.` and it printed four `export` lines: `DV_RUN`, `DV_BIN`, `DV_FX`, `DV_EVIDENCE`. Each run gets its own directory, so two runs never share state.
+Ready means stderr ends with `launch: ready.` and it printed four `export` lines: `DV_RUN`, `DV_BIN`, `DV_FX`, `DV_EVIDENCE`. Each run gets its own directory, so two runs never share state. The same lines are saved in `$DV_RUN/env`.
+
+**Agents and headless workers:** each command runs in a fresh shell, so exported variables are lost, and a command with `eval`, `env VAR=…` or a `VAR=…` prefix needs approval. Instead, give `launch.sh` a run dir, then pass that dir to every other script, one plain command each: `$S/launch.sh /tmp/dv-12`, `$S/serve-up.sh /tmp/dv-12`, `$S/doctor.sh /tmp/dv-12`, `$S/cleanup.sh /tmp/dv-12`. Read the paths you need from `/tmp/dv-12/env`, and the server address from `/tmp/dv-12/serve.url`.
 
 For the server (only when a feature needs it):
 
