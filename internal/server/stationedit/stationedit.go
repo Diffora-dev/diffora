@@ -60,7 +60,12 @@ func Apply(text string, o Ops) (string, error) {
 		}
 	}
 	for _, r := range o.Regroup {
-		if lines, err = setStationField(lines, r.ID, "group", quote(r.Group)); err != nil {
+		if r.Group == "" {
+			lines, err = dropStationField(lines, r.ID, "group")
+		} else {
+			lines, err = setStationField(lines, r.ID, "group", quote(r.Group))
+		}
+		if err != nil {
 			return "", err
 		}
 	}
@@ -293,6 +298,35 @@ func setStationField(lines []string, id, key, value string) ([]string, error) {
 	}
 	l := lines[e.first]
 	lines[e.first] = l[:e.close] + ", " + key + ": " + value + l[e.close:]
+	return lines, nil
+}
+
+func dropStationField(lines []string, id, key string) ([]string, error) {
+	e, ok := stationAt(lines, id)
+	if !ok {
+		return nil, fmt.Errorf("there is no station %q in the station file", id)
+	}
+	s, has := e.get(key)
+	if !has {
+		return lines, nil
+	}
+	if e.block {
+		if s.line == e.first {
+			return nil, handEdit(id)
+		}
+		return slices.Delete(lines, s.line, s.line+1), nil
+	}
+	l := lines[s.line]
+	k := strings.LastIndexAny(l[:s.start], ",{")
+	if l[k] == ',' {
+		lines[s.line] = l[:k] + l[s.end:]
+		return lines, nil
+	}
+	end := s.end
+	if next := strings.IndexByte(l[end:], ','); next >= 0 && end+next < e.close {
+		end += next + 1
+	}
+	lines[s.line] = l[:k+1] + l[end:]
 	return lines, nil
 }
 

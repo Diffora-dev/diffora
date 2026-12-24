@@ -450,7 +450,7 @@ func (s *server) edit(w http.ResponseWriter, r *http.Request) {
 	}
 	page := s.pagePath(ref)
 	rep, err := pageReport(page)
-	if err != nil {
+	if err != nil && parts[0] == "review" {
 		http.Error(w, "this pull request has not been opened", http.StatusNotFound)
 		return
 	}

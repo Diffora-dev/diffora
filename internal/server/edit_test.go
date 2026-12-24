@@ -79,6 +79,24 @@ func TestAuthorsMapEditChangesTheStationFileInPlace(t *testing.T) {
 	}
 }
 
+func TestOneSaveWritesTheReviewThenTheStationFile(t *testing.T) {
+	s, ts := newTestServer(t)
+	file := stationEditRepo(t, s)
+	review := `{"stories":[{"title":"The change","why":"It adds a.","files":["pkg/a.py"]}],"review":{"summary":"Both tabs."}}`
+	if code, out := postJSON(t, ts.URL+"/api/edit/review/o/r/5", ts.URL, review); code != 200 {
+		t.Fatalf("review: %d %s", code, out)
+	}
+	if code, out := postJSON(t, ts.URL+"/api/edit/stations/o/r/5", ts.URL, `{"ops":{"rename":[{"id":"a","name":"Alpha"}]}}`); code != 200 {
+		t.Fatalf("stations after the review: %d %s", code, out)
+	}
+	if got, _ := os.ReadFile(file); !strings.Contains(string(got), "Alpha") {
+		t.Errorf("the rename was not saved:\n%s", got)
+	}
+	if code, _ := postJSON(t, ts.URL+"/api/edit/stations/o/r/77", ts.URL, `{"ops":{"rename":[{"id":"a","name":"Beta"}]}}`); code == 200 {
+		t.Error("a PR that was never opened took a station edit")
+	}
+}
+
 func TestAuthorAddsAStationInANewZoneWithALine(t *testing.T) {
 	s, ts := newTestServer(t)
 	fileTestRepo(t, s)
