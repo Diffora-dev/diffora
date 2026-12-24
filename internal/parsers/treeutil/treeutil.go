@@ -59,6 +59,11 @@ func Def(name, kind string, n *sitter.Node) lang.Def {
 // Line is the 1-based line n starts on.
 func Line(n *sitter.Node) int { return int(n.StartPoint().Row) + 1 }
 
+func IsField(p *sitter.Node, field string, n *sitter.Node) bool {
+	c := p.ChildByFieldName(field)
+	return c != nil && c.Equal(n)
+}
+
 // EndLine is the 1-based line n ends on.
 func EndLine(n *sitter.Node) int { return int(n.EndPoint().Row) + 1 }
 
@@ -113,6 +118,7 @@ type RefNodes struct {
 	NameOnly func(*sitter.Node) bool
 	Also     func(*sitter.Node) bool // names that count even when not imported
 	In       func(*sitter.Node, []byte) string
+	Member   func(*sitter.Node, []byte) string
 }
 
 func Refs(root *sitter.Node, src []byte, imports []lang.Import, r RefNodes) []lang.Ref {
@@ -133,7 +139,11 @@ func Refs(root *sitter.Node, src []byte, imports []lang.Import, r RefNodes) []la
 		}
 		if r.Names[n.Type()] {
 			if name := n.Content(src); (locals[name] || (r.Also != nil && r.Also(n))) && (r.NameOnly == nil || !r.NameOnly(n)) {
-				out = append(out, lang.Ref{Name: name, Line: Line(n), In: r.In(n, src)})
+				ref := lang.Ref{Name: name, Line: Line(n), In: r.In(n, src)}
+				if r.Member != nil {
+					ref.Member = r.Member(n, src)
+				}
+				out = append(out, ref)
 			}
 			return
 		}

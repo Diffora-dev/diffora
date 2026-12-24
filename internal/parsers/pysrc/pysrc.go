@@ -227,6 +227,12 @@ var refNodes = treeutil.RefNodes{
 	Names:    map[string]bool{"identifier": true},
 	NameOnly: isNameOnly,
 	In:       enclosingDef,
+	Member: func(n *sitter.Node, src []byte) string {
+		if p := n.Parent(); p != nil && p.Type() == "attribute" && treeutil.IsField(p, "object", n) {
+			return treeutil.Field(p, "attribute", src)
+		}
+		return ""
+	},
 }
 
 // isNameOnly reports whether an identifier only names something (an attribute

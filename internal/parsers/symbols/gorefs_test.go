@@ -18,7 +18,7 @@ func goRefs(t *testing.T, main string) (refs, calls []string) {
 		{"lib/store/store.go", "package store\n\ntype Store struct{}\n"},
 		{"other/go-yaml/yaml.go", "package yaml\n\ntype Node struct{}\n"},
 		{"lib/st/a_gen.go", "//go:build ignore\n\npackage main\n"},
-		{"lib/st/st.go", "package storage\n\ntype Store struct{}\n"},
+		{"lib/st/st.go", "package storage\n\ntype Store struct{}\n\nfunc New() Store { return Store{} }\n"},
 		{"cmd/main.go", main},
 	} {
 		f, err := gosrc.New().Parse(s.path, []byte(s.src))
@@ -95,6 +95,14 @@ type T struct{ F int }
 func (T) Run() {}
 
 func main() { var st T; st.Run(); _ = st.F; var x storage.Store; _ = x }
+`, []string{"storage lib/st/a_gen.go"}, nil},
+		{"passed along without a call, package named unlike its folder", `package main
+
+import "github.com/acme/app/lib/st"
+
+func use(any) {}
+
+func main() { use(storage.New) }
 `, []string{"storage lib/st/a_gen.go"}, nil},
 	} {
 		refs, calls := goRefs(t, c.src)

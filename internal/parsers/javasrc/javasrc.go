@@ -215,6 +215,17 @@ var refNodes = treeutil.RefNodes{
 	Names:    map[string]bool{"identifier": true, "type_identifier": true},
 	NameOnly: isDeclaredName,
 	In:       enclosingDef,
+	Member: func(n *sitter.Node, src []byte) string {
+		p := n.Parent()
+		switch {
+		case p == nil:
+		case p.Type() == "field_access" && treeutil.IsField(p, "object", n):
+			return treeutil.Field(p, "field", src)
+		case p.Type() == "method_reference" && p.NamedChildCount() == 2 && n.Equal(p.NamedChild(0)):
+			return p.NamedChild(1).Content(src)
+		}
+		return ""
+	},
 }
 
 // isDeclaredName reports whether an identifier only names a method, field,
