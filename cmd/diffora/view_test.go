@@ -44,7 +44,7 @@ func TestViewFetchesThePRAndBuildsItsPage(t *testing.T) {
 
 	target := filepath.Join(t.TempDir(), "pr.html")
 	var out, errw bytes.Buffer
-	if code := run([]string{"view", "https://github.com/o/r/pull/7", "-C", dir, "-no-stories", "-out", target}, &out, &errw); code != 0 {
+	if code := run([]string{"view", "https://github.com/o/r/pull/7", "-C", dir, "-no-route", "-out", target}, &out, &errw); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
 	if len(asked) < 3 || asked[0] != "pr" || asked[2] != "https://github.com/o/r/pull/7" {
@@ -62,7 +62,7 @@ func TestViewFetchesThePRAndBuildsItsPage(t *testing.T) {
 	}
 	// Number only, and a PR gh cannot find.
 	errw.Reset()
-	if code := run([]string{"view", "7", "-C", dir, "-no-stories", "-out", target}, &out, &errw); code != 0 {
+	if code := run([]string{"view", "7", "-C", dir, "-no-route", "-out", target}, &out, &errw); code != 0 {
 		t.Errorf("number only: exit %d %s", code, errw.String())
 	}
 	gitaccess.GHRun = func(string, ...string) ([]byte, error) { return nil, os.ErrNotExist }
@@ -101,7 +101,7 @@ func TestViewRunsInitWhenThereIsNoStationFile(t *testing.T) {
 	bin := fakeClaude(t, stationFile+"hide: [\".diffora/**\"]\n")
 	target := filepath.Join(t.TempDir(), "pr.html")
 	var out, errw bytes.Buffer
-	args := []string{"view", "7", "-C", dir, "-no-stories", "-out", target, "-backend", "claude", "-claude-bin", bin}
+	args := []string{"view", "7", "-C", dir, "-no-route", "-out", target, "-backend", "claude", "-claude-bin", bin}
 	if code := run(args, &out, &errw); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}

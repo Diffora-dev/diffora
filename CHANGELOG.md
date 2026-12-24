@@ -44,6 +44,10 @@ things.
 - `view -edit -stations-rev` is refused with exit 2. Saved edits went to the file
   on disk, but the page was rebuilt from the station file at that commit, so they
   never showed.
+- **Breaking:** `-no-stories` is now `-no-route` on `map`, `view` and `serve`;
+  the old name is refused. Messages say "route" and "stops".
+- The review file in `.diffora/reviews/` is the only saved answer. Delete it
+  and the next run asks the model again; `.diffora/stories/` is no longer used.
 - **Breaking:** the station file, config and review files now reject a nested
   list item (`- - x`), an unquoted block value that contains `: ` or ends with
   `:`, and a `\u` in double quotes without four hex digits. A `#` after a quote

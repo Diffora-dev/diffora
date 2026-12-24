@@ -22,9 +22,6 @@ import (
 	"github.com/Diffora-dev/diffora/docs"
 	"github.com/Diffora-dev/diffora/internal/ai"
 	"github.com/Diffora-dev/diffora/internal/ai/ask"
-	"github.com/Diffora-dev/diffora/internal/ai/draft"
-	"github.com/Diffora-dev/diffora/internal/ai/story"
-	"github.com/Diffora-dev/diffora/internal/ai/tour"
 	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
 	"github.com/Diffora-dev/diffora/internal/gitaccess"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
@@ -33,6 +30,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/prcheck/filegraph"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
+	"github.com/Diffora-dev/diffora/internal/route"
 	"github.com/Diffora-dev/diffora/internal/server/stationedit"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
@@ -520,19 +518,19 @@ func saveReviewIn(dir string, number int, rep match.Report, body io.Reader) (str
 		m["stories"] = in.Stories
 	}
 	raw, _ := json.Marshal(m)
-	stories, err := story.Parse(string(raw), rep)
+	stops, err := route.Parse(string(raw), rep)
 	if err != nil {
 		return "", err
 	}
-	res := story.Result{Stories: stories, Review: story.ParseReview(string(raw), rep)}
+	res := route.Route{Stops: stops, Review: route.ParseReview(string(raw), rep)}
 	if res.Review != nil {
 		res.Review.By = "the author"
 	}
-	sha, file, rel, err := tour.At(dir, fmt.Sprintf("refs/diffora/pr/%d/head", number))
+	sha, file, rel, err := route.At(dir, fmt.Sprintf("refs/diffora/pr/%d/head", number))
 	if err != nil {
 		return "", errors.New("the repository is not available to save into")
 	}
-	if err := tour.Save(file, sha, rep.Base, res); err != nil {
+	if err := route.Save(file, sha, rep.Base, res); err != nil {
 		return "", err
 	}
 	return rel, nil
@@ -878,7 +876,7 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	backend := fs.String("backend", "auto", "how to reach an LLM: auto, claude or api")
 	model := fs.String("model", "", "model for the api backend")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
-	noStories := fs.Bool("no-stories", false, "do not ask an LLM to write the review route")
+	noRoute := fs.Bool("no-route", false, "do not ask an LLM to write the review route")
 	noTrace := fs.Bool("no-trace", false, "match files to stations only")
 	logDir := fs.String("log-dir", "", "where the daily log files go (default <cache>/logs)")
 	noLog := fs.Bool("no-log", false, "write the log to the terminal only, not to a file")
@@ -903,8 +901,8 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	if *model != "" {
 		pass = append(pass, "-model", *model)
 	}
-	if *noStories {
-		pass = append(pass, "-no-stories")
+	if *noRoute {
+		pass = append(pass, "-no-route")
 	}
 	if *noTrace {
 		pass = append(pass, "-no-trace")
@@ -938,8 +936,8 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	s.build = serveBuild(view, dir, pass, s.repoLock, lg)
 	if b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin); err != nil {
 		lg.Warn("the PR chat is off", "reason", err.Error())
-	} else if c, ok := b.(draft.Completer); ok {
-		s.ask = func(ctx context.Context, in ask.Input) (string, error) { return ask.Answer(ctx, c, in, nil) }
+	} else {
+		s.ask = func(ctx context.Context, in ask.Input) (string, error) { return ask.Answer(ctx, b, in, nil) }
 	}
 	srv := &http.Server{Addr: *addr, Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
 	lg.Info("serving", "url", "http://"+*addr, "public_only", true, "cache", dir, "log", logPath)

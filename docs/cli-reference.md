@@ -89,7 +89,7 @@ Builds the review page for a branch. It also checks whether the branch conflicts
 | --- | --- | --- |
 | `-out file.html` | `diffora-map.html` | Where to write the page |
 | `-open` | off | Open the page in the default browser |
-| `-no-stories` | off | Do not ask an LLM for the review route; use one stop per station |
+| `-no-route` | off | Do not ask an LLM for the review route; use one stop per station |
 | `-reviewer` | off | Show only the review file kept for this commit; never call an LLM |
 | `-backend`, `-model`, `-claude-bin` | as for `init` | How to reach an LLM for the route |
 
@@ -109,7 +109,7 @@ diffora view https://github.com/owner/repo/pull/123 -edit
 | `-out file.html` | `diffora-pr-<number>.html` | Where to write the page |
 | `-open` | off | Open the page in the default browser |
 | `-edit` | off | Serve the page on 127.0.0.1 so you can edit the map from it. Add `-open` to open it in the browser. Stop with Ctrl-C. Cannot be used with `-stations-rev` |
-| `-rescan`, `-no-trace`, `-no-stories`, `-reviewer`, `-backend`, `-model`, `-claude-bin`, `-file`, `-stations-rev` | | As for `map` |
+| `-rescan`, `-no-trace`, `-no-route`, `-reviewer`, `-backend`, `-model`, `-claude-bin`, `-file`, `-stations-rev` | | As for `map` |
 
 ## `diffora serve`
 
@@ -120,7 +120,7 @@ Serves the home page and GitHub-style PR addresses. See [Viewing a pull request]
 | `-addr host:port` | `127.0.0.1:8080` | Address to listen on. Local only by default |
 | `-cache dir` | `~/.diffora/serve` | Where clones and finished pages are kept |
 | `-backend`, `-model`, `-claude-bin` | as for `init` | How to reach an LLM |
-| `-no-stories` | off | Do not ask an LLM for the review route |
+| `-no-route` | off | Do not ask an LLM for the review route |
 | `-no-trace` | off | Match files to stations only |
 | `-log-dir dir` | `<cache>/logs` | Where the daily log files go |
 | `-no-log` | off | Write the log to the terminal only |

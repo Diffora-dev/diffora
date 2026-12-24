@@ -1,8 +1,4 @@
-// Package tour saves the LLM's review (route, summary, risks, decisions,
-// recommendation) as a YAML file the author can edit, and reads it back.
-// A file belongs to one head commit: .diffora/reviews/<sha>.yaml. When it is
-// there, it is what the page shows.
-package tour
+package route
 
 import (
 	"crypto/sha256"
@@ -14,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/ai/story"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
@@ -41,13 +36,13 @@ func At(dir, rev string) (sha, path, rel string, err error) {
 // Loaded is a review file read back and checked against the real change.
 type Loaded struct {
 	Head   string
-	Result story.Result
+	Route  Route
 	Edited bool
 }
 
 // Write saves res for the head commit. It never replaces a file that
 // is already there, since that file may hold the author's edits.
-func Write(path, head, base string, res story.Result) error {
+func Write(path, head, base string, res Route) error {
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("%s already exists", path)
 	}
@@ -61,7 +56,7 @@ func Write(path, head, base string, res story.Result) error {
 // Save writes the review file, replacing whatever is there. It is for the
 // author's own edits (made in the page), so unlike Write it does not refuse an
 // existing file.
-func Save(path, head, base string, res story.Result) error {
+func Save(path, head, base string, res Route) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -83,7 +78,7 @@ func q(s string) string {
 	return `"` + r.Replace(s) + `"`
 }
 
-func render(head, base string, res story.Result) string {
+func render(head, base string, res Route) string {
 	var b strings.Builder
 	b.WriteString("# Diffora review file for this commit. Edit anything below; the page shows it as written and marks it as edited.\n")
 	fmt.Fprintf(&b, "head: %s\nbase: %s\n", q(head), q(base))
@@ -103,7 +98,7 @@ func render(head, base string, res story.Result) string {
 		}
 	}
 	b.WriteString("stops:\n")
-	for _, s := range res.Stories {
+	for _, s := range res.Stops {
 		fmt.Fprintf(&b, "  - title: %s\n    why: %s\n    files:\n", q(s.Title), q(s.Why))
 		for _, f := range s.Files {
 			fmt.Fprintf(&b, "      - %s\n", q(f))
@@ -146,23 +141,20 @@ func Read(path string, rep match.Report) (Loaded, error) {
 	if root == nil || root.Kind != yamlsubset.Map {
 		return Loaded{}, errors.New("the review file is not a mapping")
 	}
-	raw, err := json.Marshal(toAny(root))
+	m := toAny(root).(map[string]any)
+	m["stories"] = m["stops"] // the file says "stops"; Parse reads "stories"
+	raw, err := json.Marshal(m)
 	if err != nil {
 		return Loaded{}, err
 	}
-	// The file says "stops"; the checker reads "stories".
-	var m map[string]any
-	_ = json.Unmarshal(raw, &m)
-	m["stories"] = m["stops"]
-	raw, _ = json.Marshal(m)
 	var l Loaded // a `status:` line in an older file is ignored
 	l.Head = str(m["head"])
 	l.Edited = str(m["hash"]) != digest(text)
-	if l.Result.Stories, err = story.Parse(string(raw), rep); err != nil {
+	if l.Route.Stops, err = Parse(string(raw), rep); err != nil {
 		return Loaded{}, err
 	}
-	if l.Result.Review = story.ParseReview(string(raw), rep); l.Result.Review != nil {
-		l.Result.Review.By = str(m["written_by"])
+	if l.Route.Review = ParseReview(string(raw), rep); l.Route.Review != nil {
+		l.Route.Review.By = str(m["written_by"])
 	}
 	return l, nil
 }
@@ -187,8 +179,6 @@ func toAny(n *yamlsubset.Node) any {
 	return n.Value
 }
 
-// Others lists the head commits that have a review file in dir, so a stale
-// tour can be told apart from a missing one.
 func Others(dir string) []string {
 	m, _ := filepath.Glob(filepath.Join(dir, Dir, "*.yaml"))
 	var out []string

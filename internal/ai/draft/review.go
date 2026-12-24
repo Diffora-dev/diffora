@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/codeanalysis/verify"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
@@ -183,7 +184,7 @@ func isNoChanges(critique string) bool {
 //
 // evidence, when not nil, returns the code scan's verdict on a draft, from
 // Evidence; it is how the reviewer learns which edges the code backs.
-func Refine(ctx context.Context, b, reviewer Backend, dir string, files []string, prev Outcome, evidence func(Outcome) string, progress io.Writer, lg *Log) Outcome {
+func Refine(ctx context.Context, b, reviewer llm.Model, dir string, files []string, prev Outcome, evidence func(Outcome) string, progress io.Writer, lg *llm.Log) Outcome {
 	say := func(format string, args ...any) {
 		if progress != nil {
 			fmt.Fprintf(progress, format+"\n", args...)
@@ -201,7 +202,7 @@ func Refine(ctx context.Context, b, reviewer Backend, dir string, files []string
 	}
 	prompt := reviewPrompt(prev.YAML, cov, ev)
 	lg.Block("review prompt", prompt)
-	critique, err := reviewer.Draft(ctx, Request{Prompt: prompt, Dir: dir, Log: lg})
+	critique, err := reviewer.Complete(ctx, llm.Request{Explore: true, Prompt: prompt, Dir: dir, Log: lg})
 	if err != nil {
 		lg.Printf("review failed, keeping the first draft: %v", err)
 		say("The review failed (%v); keeping the first draft.", err)
@@ -215,7 +216,7 @@ func Refine(ctx context.Context, b, reviewer Backend, dir string, files []string
 	say("Revising the draft from the review...")
 	rp := revisePrompt(prev.YAML, strings.TrimSpace(critique), repairIssues(prev.Result))
 	lg.Block("revise prompt", rp)
-	reply, err := b.Draft(ctx, Request{Prompt: rp, Dir: dir, Log: lg})
+	reply, err := b.Complete(ctx, llm.Request{Explore: true, Prompt: rp, Dir: dir, Log: lg})
 	if err != nil {
 		lg.Printf("revise failed, keeping the first draft: %v", err)
 		return prev

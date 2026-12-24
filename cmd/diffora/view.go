@@ -74,7 +74,7 @@ func runView(args []string, out, errw io.Writer) int {
 	file := fs.String("file", stationfile.DefaultFile, "station file, relative to -C")
 	stationsRev := fs.String("stations-rev", "", "commit to read the station file and file list from (default: the PR's head)")
 	open := fs.Bool("open", false, "open the page in the default browser")
-	noStories := fs.Bool("no-stories", false, "do not ask an LLM to write the review route")
+	noRoute := fs.Bool("no-route", false, "do not ask an LLM to write the review route")
 	backend := fs.String("backend", "auto", "how to reach an LLM: auto, claude or api")
 	model := fs.String("model", "", "model for the api backend")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
@@ -149,7 +149,7 @@ func runView(args []string, out, errw io.Writer) int {
 	if *model != "" {
 		mapArgs = append(mapArgs, "-model", *model)
 	}
-	for flagName, on := range map[string]bool{"-no-stories": *noStories, "-reviewer": *reviewer, "-rescan": *rescan, "-no-trace": *noTrace} {
+	for flagName, on := range map[string]bool{"-no-route": *noRoute, "-reviewer": *reviewer, "-rescan": *rescan, "-no-trace": *noTrace} {
 		if on {
 			mapArgs = append(mapArgs, flagName)
 		}

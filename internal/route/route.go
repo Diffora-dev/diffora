@@ -1,26 +1,20 @@
-// Package story asks an LLM to group a PR's changes into an ordered review
-// route, checks what comes back against the real changed files, and caches
-// the result so a rerun on the same diff costs nothing.
-package story
+package route
 
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/ai/draft"
 	"github.com/Diffora-dev/diffora/internal/ai/prompts"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 )
 
@@ -32,7 +26,7 @@ const (
 	maxDiffFile   = 4_000  // bytes of diff text sent for one file
 	maxFiles      = 300    // changed files listed by name
 	cutMark       = "... (cut)\n"
-	maxStories    = 6
+	maxStops      = 6
 	maxRisks      = 3
 	maxDecisions  = 3
 	maxKeyChanges = 5
@@ -176,10 +170,11 @@ func diffText(hunks []repo.Hunk, limit int) string {
 	return b.String()
 }
 
-// Result is everything one LLM pass gives back: the route and the review.
-type Result struct {
-	Stories []match.Story `json:"stories"`
-	Review  *match.Review `json:"review,omitempty"`
+type Stop = match.Story
+
+type Route struct {
+	Stops  []Stop
+	Review *match.Review
 }
 
 // ParseReview reads the summary, risks and recommendation out of the reply and
@@ -323,11 +318,7 @@ func addedLine(rep match.Report, path string, line int) bool {
 	return false
 }
 
-// Parse reads the reply and keeps only what checks out: files that the PR
-// really changed, stories that still have a file, at most maxStories. The
-// stations of a story come from where its files sit, not from the reply.
-// Changed code files that no story mentions go in a final "Everything else" step.
-func Parse(reply string, rep match.Report) ([]match.Story, error) {
+func Parse(reply string, rep match.Report) ([]Stop, error) {
 	raw, err := extractJSON(reply)
 	if err != nil {
 		return nil, err
@@ -380,7 +371,7 @@ func Parse(reply string, rep match.Report) ([]match.Story, error) {
 			seen[p] = true
 		}
 		out = append(out, st)
-		if len(out) == maxStories {
+		if len(out) == maxStops {
 			break
 		}
 	}
@@ -396,7 +387,7 @@ func Parse(reply string, rep match.Report) ([]match.Story, error) {
 	if len(rest) > 0 {
 		// Leftover files make a last step, or join the last one when the route is already full.
 		var st *match.Story
-		if len(out) >= maxStories {
+		if len(out) >= maxStops {
 			st = &out[len(out)-1]
 			st.Files = append(st.Files, rest...)
 		} else {
@@ -430,39 +421,20 @@ func clip(s string, n int) string {
 	return string(r[:n-1]) + "…"
 }
 
-// Generate returns the review route and review for rep. A cached answer for the
-// same prompt and model is used when there is one; otherwise c is asked and the
-// answer is cached under dir/.diffora/stories. cached tells which happened.
-func Generate(ctx context.Context, c draft.Completer, dir string, rep match.Report, lg *draft.Log) (res Result, cached bool, err error) {
-	nonce := newNonce()
-	prompt := buildPrompt(rep, nonce)
-	sum := sha256.Sum256([]byte(c.ModelName() + "\n" + strings.ReplaceAll(prompt, nonce, ""))) // the nonce changes every run; the answer does not
-	cache := filepath.Join(dir, ".diffora", "stories", hex.EncodeToString(sum[:8])+".json")
-	if data, e := os.ReadFile(cache); e == nil {
-		var got Result
-		if json.Unmarshal(data, &got) == nil && len(got.Stories) > 0 {
-			lg.Printf("stories: cache hit %s", cache)
-			return got, true, nil
-		}
-	}
-	lg.Block("stories prompt", prompt)
-	reply, err := c.Complete(ctx, prompt, lg)
+func Generate(ctx context.Context, m llm.Model, rep match.Report, lg *llm.Log) (Route, error) {
+	prompt := BuildPrompt(rep)
+	lg.Block("route prompt", prompt)
+	reply, err := m.Complete(ctx, llm.Request{Prompt: prompt, Log: lg})
 	if err != nil {
-		return Result{}, false, err
+		return Route{}, err
 	}
-	lg.Block("stories reply", reply)
-	res.Stories, err = Parse(reply, rep)
-	if err != nil {
-		return Result{}, false, err
+	lg.Block("route reply", reply)
+	var r Route
+	if r.Stops, err = Parse(reply, rep); err != nil {
+		return Route{}, err
 	}
-	if res.Review = ParseReview(reply, rep); res.Review != nil {
-		res.Review.By = c.ModelName()
+	if r.Review = ParseReview(reply, rep); r.Review != nil {
+		r.Review.By = m.Name()
 	}
-	if e := os.MkdirAll(filepath.Dir(cache), 0o755); e == nil {
-		_ = os.WriteFile(filepath.Join(filepath.Dir(cache), ".gitignore"), []byte("*\n"), 0o644) // a cache, not for git
-		if data, e := json.MarshalIndent(res, "", "  "); e == nil {
-			_ = os.WriteFile(cache, data, 0o644)
-		}
-	}
-	return res, false, nil
+	return r, nil
 }

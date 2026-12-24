@@ -385,7 +385,7 @@ func TestMapWritesPage(t *testing.T) {
 
 	target := filepath.Join(t.TempDir(), "pr.html")
 	var out, errw bytes.Buffer
-	if code := run([]string{"map", "-C", dir, "-no-stories", "-base", "main", "-out", target}, &out, &errw); code != 0 {
+	if code := run([]string{"map", "-C", dir, "-no-route", "-base", "main", "-out", target}, &out, &errw); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
 	b, err := os.ReadFile(target)
@@ -401,7 +401,7 @@ func TestMapWritesPage(t *testing.T) {
 	os.Remove(target)
 	out.Reset()
 	errw.Reset()
-	if code := run([]string{"map", "-C", dir, "-no-stories", "-base", "HEAD", "-out", target}, &out, &errw); code != 0 {
+	if code := run([]string{"map", "-C", dir, "-no-route", "-base", "HEAD", "-out", target}, &out, &errw); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
 	if _, err := os.Stat(target); err == nil || !strings.Contains(errw.String(), "no files changed") {
@@ -427,10 +427,12 @@ func TestMapWritesStoriesFromAnLLM(t *testing.T) {
 	gitIn(t, dir, "commit", "-q", "-m", "pr")
 
 	script := filepath.Join(t.TempDir(), "claude")
+	calls := filepath.Join(t.TempDir(), "calls")
 	reply := `{"stories":[{"title":"Refunds change","why":"Check the refund path.","files":["src/payments/refund.py"]}]}`
-	if err := os.WriteFile(script, []byte("#!/bin/sh\ncat <<'EOF'\n"+reply+"\nEOF\n"), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho x >> "+calls+"\ncat <<'EOF'\n"+reply+"\nEOF\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	called := func() int { b, _ := os.ReadFile(calls); return strings.Count(string(b), "x") }
 	target := filepath.Join(t.TempDir(), "pr.html")
 	var out, errw bytes.Buffer
 	args := []string{"map", "-C", dir, "-base", "main", "-out", target, "-backend", "claude", "-claude-bin", script}
@@ -438,11 +440,14 @@ func TestMapWritesStoriesFromAnLLM(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
 	b, _ := os.ReadFile(target)
-	if !strings.Contains(string(b), `"stories":[{"title":"Refunds change"`) || !strings.Contains(errw.String(), "review route: 1 steps written") {
-		t.Errorf("stories missing: %q", errw.String())
+	if !strings.Contains(string(b), `"stories":[{"title":"Refunds change"`) || !strings.Contains(errw.String(), "review route: 1 stops written by claude CLI") {
+		t.Errorf("route missing: %q", errw.String())
 	}
 	if !strings.Contains(string(b), `"tour":{"file":".diffora/reviews/`) || !strings.Contains(errw.String(), "wrote the review") {
 		t.Errorf("review file not reported: %q", errw.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".diffora", "stories")); err == nil {
+		t.Error("a run wrote to .diffora/stories")
 	}
 	if r, w := strings.Index(errw.String(), "diffora: stage: reading\n"), strings.Index(errw.String(), "diffora: stage: route\n"); r < 0 || w < r {
 		t.Errorf("want stage reading then route: %q", errw.String())
@@ -451,12 +456,21 @@ func TestMapWritesStoriesFromAnLLM(t *testing.T) {
 	if code := run(append(args, "-reviewer"), &out, &errw); code != 0 || strings.Contains(errw.String(), "stage: route") {
 		t.Errorf("reviewer run: exit %d %q", code, errw.String())
 	}
-	// A second run reads the review file, so a broken claude command does not matter.
-	os.WriteFile(script, []byte("#!/bin/sh\nexit 1\n"), 0o755)
 	errw.Reset()
-	if code := run(args, &out, &errw); code != 0 || !strings.Contains(errw.String(), ".diffora/reviews/") {
-		t.Errorf("review file not used: exit %d %q", code, errw.String())
+	if code := run(args, &out, &errw); code != 0 || !strings.Contains(errw.String(), ".diffora/reviews/") || called() != 1 {
+		t.Errorf("review file not used: exit %d calls %d %q", code, called(), errw.String())
 	}
+	stale := filepath.Join(dir, ".diffora", "stories")
+	write(t, dir, ".diffora/stories/0123456789abcdef.json", `{"stories":[{"title":"Stale","why":"w","files":["src/payments/refund.py"]}]}`)
+	os.RemoveAll(filepath.Join(dir, ".diffora", "reviews"))
+	errw.Reset()
+	if code := run(args, &out, &errw); code != 0 || called() != 2 || !strings.Contains(errw.String(), "1 stops written by") {
+		t.Errorf("deleted review file must call the model again: exit %d calls %d %q", code, called(), errw.String())
+	}
+	if m, _ := filepath.Glob(filepath.Join(stale, "*")); len(m) != 1 {
+		t.Errorf("nothing may write to .diffora/stories: %v", m)
+	}
+	os.WriteFile(script, []byte("#!/bin/sh\nexit 1\n"), 0o755)
 	// A failing LLM is a note, and the page is still written.
 	os.RemoveAll(filepath.Join(dir, ".diffora", "stories"))
 	os.RemoveAll(filepath.Join(dir, ".diffora", "reviews"))
@@ -593,7 +607,7 @@ func TestAddTourSavedEditedAndStale(t *testing.T) {
 	errw.Reset()
 	r = mk()
 	addTour(&r, dir, "HEAD", true, false, nil, &errw)
-	if len(r.Stories) != 0 || !strings.Contains(errw.String(), "out of date") {
+	if len(r.Stories) != 0 || !strings.Contains(errw.String(), "the route is out of date") {
 		t.Fatalf("stale: stories=%d out=%s", len(r.Stories), errw.String())
 	}
 }
@@ -622,7 +636,7 @@ hide: [".diffora/**"]
 	gitIn(t, dir, "commit", "-q", "-m", "pr")
 
 	target := filepath.Join(t.TempDir(), "pr.html")
-	args := []string{"map", "-C", dir, "-base", "main", "-no-stories", "-out", target}
+	args := []string{"map", "-C", dir, "-base", "main", "-no-route", "-out", target}
 	var out, errw bytes.Buffer
 	if code := run(args, &out, &errw); code != 0 || strings.Contains(errw.String(), "saved result") {
 		t.Fatalf("first run: exit %d %q", code, errw.String())
@@ -700,7 +714,7 @@ hide: [".diffora/**"]
 	mainTip, _ := repo.Git(dir, "rev-parse", "main")
 
 	target := filepath.Join(t.TempDir(), "pr.html")
-	args := []string{"map", "-C", dir, "-base", "main", "-no-stories", "-out", target}
+	args := []string{"map", "-C", dir, "-base", "main", "-no-route", "-out", target}
 	mapRun := func(t *testing.T, args []string) string {
 		t.Helper()
 		var out, errw bytes.Buffer
@@ -747,7 +761,7 @@ hide: [".diffora/**"]
 	}
 
 	t.Run("against the commit the PR branched from it merges cleanly", func(t *testing.T) {
-		mapRun(t, []string{"map", "-C", dir, "-base", "start", "-no-stories", "-out", target})
+		mapRun(t, []string{"map", "-C", dir, "-base", "start", "-no-route", "-out", target})
 		if c := pageReport(t, target).Conflicts; c == nil || !c.Checked || len(c.Files) != 0 {
 			t.Errorf("clean PR: conflicts = %+v", c)
 		}
@@ -761,4 +775,19 @@ func mustJSON(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func TestNoStoriesIsGoneNoRouteReplacesIt(t *testing.T) {
+	old := "-no-" + "stories"
+	for _, cmd := range []string{"map", "view", "serve"} {
+		var out, errw bytes.Buffer
+		if code := run([]string{cmd, old}, &out, &errw); code != 2 || !strings.Contains(errw.String(), "flag provided but not defined: "+old) {
+			t.Errorf("%s %s: exit %d %q", cmd, old, code, errw.String())
+		}
+		errw.Reset()
+		run([]string{cmd, "-no-route", "-h"}, &out, &errw)
+		if strings.Contains(errw.String(), "not defined: -no-route") {
+			t.Errorf("%s does not take -no-route: %q", cmd, errw.String())
+		}
+	}
 }
