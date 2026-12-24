@@ -11,7 +11,7 @@ fi
 PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 URL="http://127.0.0.1:$PORT"
 mkdir -p "$DV_RUN/work/serve-cache"
-"$DV_BIN" serve -addr "127.0.0.1:$PORT" -cache "$DV_RUN/work/serve-cache" -log-dir "$DV_EVIDENCE/serve-logs" -no-stories \
+"$DV_BIN" serve -addr "127.0.0.1:$PORT" -cache "$DV_RUN/work/serve-cache" -log-dir "$DV_EVIDENCE/serve-logs" -no-route \
   > "$DV_EVIDENCE/serve.stdout" 2>&1 &
 echo $! > "$DV_RUN/serve.pid"; echo "$URL" > "$DV_RUN/serve.url"
 for _ in $(seq 1 50); do

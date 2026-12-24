@@ -22,7 +22,7 @@ Preconditions:
 
 - Baseline from the README; `DV_NODE_MODULES` exported.
 
-- **Write the page.** Run `$DV_BIN map -C "$DV_FX" -base main -head pr -no-stories -out "$DV_EVIDENCE/map.html"`. Exit 0; stderr/stdout `wrote .../map.html (3 files changed, 1 stations touched)`; `ls -l "$DV_EVIDENCE/map.html"` shows ~200 KB.
+- **Write the page.** Run `$DV_BIN map -C "$DV_FX" -base main -head pr -no-route -out "$DV_EVIDENCE/map.html"`. Exit 0; stderr/stdout `wrote .../map.html (3 files changed, 1 stations touched)`; `ls -l "$DV_EVIDENCE/map.html"` shows ~200 KB.
 - **Landing view and zones.** Run `node $S/page.mjs "$DV_EVIDENCE/map.html" "$DV_EVIDENCE/map-zones" text:SHOP text:UNOWNED "text:payments/charge.py" "text:refunds/policy.py"`. Exit 0. `map-zones-0.png` shows the sidebar header `3 files changed in 1 station`, the Shop zone with Checkout → Payments, `~ payments/charge.py` and `+ payments/refund.py`, and the red dashed `UNOWNED` zone with `+ refunds/policy.py`.
 - **Route.** Run `node $S/page.mjs "$DV_EVIDENCE/map.html" "$DV_EVIDENCE/map-route" "click:Next" "text:Stop 2 of 5" "click:Back" "text:Stop 1 of 5"`. Exit 0; `map-route-1.png` has the second stop (`Lines this change crosses`) selected.
 - **Classic Diff.** Run `node $S/page.mjs "$DV_EVIDENCE/map.html" "$DV_EVIDENCE/map-classic" "click:Classic Diff" text:charge_card "click:Map"`. Exit 0; `map-classic-1.png` shows the diff of `src/payments/charge.py`.
@@ -31,7 +31,7 @@ Preconditions:
 
 ## Gotchas
 
-- Forgetting `-no-stories` makes `map` call the Claude CLI or API for the route (~15 s, uses the user's login, different text each run) and writes `.diffora/reviews/<sha>.yaml` into the fixture. With `-no-stories` the route is one stop per station plus the fixed stops, so there are 5.
+- Forgetting `-no-route` makes `map` call the Claude CLI or API for the route (~15 s, uses the user's login, different text each run) and writes `.diffora/reviews/<sha>.yaml` into the fixture. With `-no-route` the route is one stop per station plus the fixed stops, so there are 5.
 - The page is built from `web/page/template.html`, embedded at build time. A change to `web/src` shows only after `npm run build` in `web/` and `launch.sh`.
 - `Next` and `Back` are matched by accessible name; the visible labels carry arrows (`Next →`, `← Back`).
 - With no changed files `map` writes no file and exits 0; a missing HTML file is then correct, not a failure.

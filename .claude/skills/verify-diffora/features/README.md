@@ -13,7 +13,7 @@ This directory is the maintained source for verifying diffora's user-facing beha
 ## Driving conventions
 
 - Run the binary as `$DV_BIN`, never a `diffora` on `PATH`: that one may be an old Homebrew build.
-- Pass `-no-stories` to `map`, `view` and `serve` unless the feature is the LLM route itself.
+- Pass `-no-route` to `map`, `view` and `serve` unless the feature is the LLM route itself.
 - Prefer accessible names and visible labels with `page.mjs`; never coordinates.
 - Commands are literal; keep flags and quoted names unchanged.
 
