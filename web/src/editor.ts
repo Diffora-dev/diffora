@@ -8,6 +8,7 @@
 import { slugOf } from "./assign.ts";
 import { button, h } from "./dom.ts";
 import type { Decision, Recommendation, Report, Risk, Story } from "./types.ts";
+import { openLayer } from "./modal.ts";
 
 export interface EditorCtx {
   report: Report;
@@ -134,9 +135,8 @@ export function openEditor(c: EditorCtx): void {
   const inScope = (id: string): boolean => gscope === "full" || !c.changedIds || c.changedIds.has(id) || !!stations.find((s) => s.id === id)?.isNew;
   let busy = false;
   let error = "";
-  const close = (): void => { root.remove(); window.removeEventListener("keydown", onKey); };
-  const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape" && !busy) close(); };
-  window.addEventListener("keydown", onKey);
+  const close = (): void => { root.remove(); release(); };
+  const release = openLayer({ root: card, close, busy: () => busy, trap: true });
   root.addEventListener("mousedown", (e) => { if (e.target === root && !busy) close(); });
 
   function draw(): void {
@@ -453,8 +453,7 @@ export function openEditor(c: EditorCtx): void {
       }
       busy = false;
       if (failed) { error = failed; draw(); return; }
-      root.remove();
-      window.removeEventListener("keydown", onKey);
+      close();
       c.onSaved();
     } catch {
       busy = false;

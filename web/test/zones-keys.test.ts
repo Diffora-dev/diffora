@@ -112,3 +112,23 @@ test("map keys: keys typed outside the map, in a text box or the file overlay, l
   assert.deepEqual(view.camera(), before);
   view.destroy();
 });
+
+test("map keys ignore a focused dialog", async () => {
+  const { openLayer } = await import("../src/modal.ts");
+  const { view, svg } = setup();
+  (svg as unknown as HTMLElement).focus();
+  const root = dom.document.createElement("div");
+  const btn = dom.document.createElement("button");
+  root.append(btn);
+  dom.document.body.append(root);
+  const close = openLayer({ root: root as unknown as HTMLElement, close: () => {}, trap: true });
+  btn.focus();
+  const before = view.camera();
+  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-", "Add", "Subtract"]) {
+    assert.equal(press(btn, key).defaultPrevented, false, `${key} is left to the dialog`);
+  }
+  assert.deepEqual(view.camera(), before);
+  close();
+  root.remove();
+  view.destroy();
+});
