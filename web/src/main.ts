@@ -92,32 +92,36 @@ async function show(full: Report): Promise<void> {
   const comments = where && caps.comments ? createStore(where) : null;
   // The map starts on what changed and what is one call away; "Full architecture" shows every station.
   const focused = focusReport(full);
-  let scope: "changed" | "full" = focused ? "changed" : "full";
   // A big repo opens as an overview, one node for each zone (an architecture diagram should hold about 9 nodes and 12 lines);
   // a click on a zone opens its stations, and a button opens them all.
   const zones = groupsOf(full);
   const overviewable = zones.length >= 2 && full.stations.length > 12;
-  const opened = new Set<string>(overviewable ? [] : zones);
+  const vs = {
+    scope: (focused ? "changed" : "full") as "changed" | "full",
+    opened: new Set<string>(overviewable ? [] : zones),
+    step: 0,
+    ptab: "route" as PanelTab,
+    place: null as string | null,
+    selected: null as string | null,
+    when: "after" as "before" | "after",
+    showMissing: false,
+  };
   const fullView = (): Report => {
-    const d = deriveReport(full, opened);
+    const d = deriveReport(full, vs.opened);
     return d === full ? full : { ...d, stations: d.stations.map((s) => (s.collapsed ? { ...s, unchanged: [] } : s)) }; // a zone node lists its changed files, not its hundreds of others
   };
   let report!: Report, analysis!: Analysis, stops!: Stop[];
-  let showMissing = false; // lines the code has and the station file lacks
-  let step = 0;
-  let place: string | null = null;
-  let selected: string | null = null;
   function setReport(next: Report): void {
     report = next;
     analysis = analyze(next);
     stops = buildStops(next, analysis, readingOrder(next, analysis.touched.map((t) => t.id)));
-    place = null;
-    selected = null;
+    vs.place = null;
+    vs.selected = null;
   }
   setReport(focused ?? fullView());
   let view: MapView | null = null;
   let overlay: Overlay | null = null;
-  let ptab: PanelTab = report.review ? "summary" : "route";
+  vs.ptab = report.review ? "summary" : "route";
   let mini: { el: HTMLElement; destroy(): void } | null = null;
   let merged = false;
 
@@ -158,7 +162,7 @@ async function show(full: Report): Promise<void> {
   scopeSeg.setAttribute("role", "group");
   scopeSeg.setAttribute("aria-label", "How much of the repo to draw");
   const scopeBtn = (id: "changed" | "full", label: string, hint: string) => {
-    const b = h("button", `segb${id === scope ? " on" : ""}`, label);
+    const b = h("button", `segb${id === vs.scope ? " on" : ""}`, label);
     b.type = "button";
     b.dataset.scope = id;
     b.title = hint;
@@ -173,26 +177,26 @@ async function show(full: Report): Promise<void> {
   openAll.type = "button";
   openAll.hidden = true;
   openAll.addEventListener("click", () => {
-    const every = opened.size >= zones.length;
-    if (every) opened.clear(); else for (const z of zones) opened.add(z);
+    const every = vs.opened.size >= zones.length;
+    if (every) vs.opened.clear(); else for (const z of zones) vs.opened.add(z);
     setReport(fullView());
     void renderMap().then(() => view?.fit());
   });
   if (overviewable) tb.append(openAll);
   /** The button follows the map: only in the full view, and it says what a click does. */
   function paintOpenAll(): void {
-    openAll.hidden = !(overviewable && scope === "full");
-    openAll.textContent = opened.size >= zones.length ? "Collapse to zones" : "Open all zones";
+    openAll.hidden = !(overviewable && vs.scope === "full");
+    openAll.textContent = vs.opened.size >= zones.length ? "Collapse to zones" : "Open all zones";
   }
   function setScope(s: "changed" | "full"): void {
-    if (s === scope || !focused) return;
-    scope = s;
+    if (s === vs.scope || !focused) return;
+    vs.scope = s;
     setReport(s === "changed" ? focused : fullView());
     scopeChanged.classList.toggle("on", s === "changed");
     scopeFull.classList.toggle("on", s === "full");
     paintOpenAll();
     overlay?.close();
-    step = 0;
+    vs.step = 0;
     void renderMap();
   }
 
@@ -209,10 +213,9 @@ async function show(full: Report): Promise<void> {
   tb.append(dotsBtn);
 
   // ---- Before | After: the same layout, the PR not applied or applied
-  let when: "before" | "after" = "after";
   const seg = h("div", "seg viewseg");
   const segBtn = (id: "before" | "after", label: string) => {
-    const b = h("button", `segb${id === when ? " on" : ""}`, label);
+    const b = h("button", `segb${id === vs.when ? " on" : ""}`, label);
     b.type = "button";
     b.dataset.view = id;
     b.disabled = id === "before" && !full.beforeKnown;
@@ -232,7 +235,7 @@ async function show(full: Report): Promise<void> {
   }
   if (full.beforeKnown || full.diffs) tb.append(seg);
   function setWhen(w: "before" | "after"): void {
-    when = w;
+    vs.when = w;
     segBefore.classList.toggle("on", w === "before");
     segAfter.classList.toggle("on", w === "after");
     view?.setView(w);
@@ -301,7 +304,7 @@ async function show(full: Report): Promise<void> {
   const br = h("div", "ov br legend");
   let drawnEdges: { index: number; edge: EdgeData }[] = [];
   function paintLegend(): void {
-    const before = when === "before";
+    const before = vs.when === "before";
     const rows: [string, string][] = [];
     const seen = new Set<string>();
     const stations = zoneStations(report);
@@ -350,7 +353,7 @@ async function show(full: Report): Promise<void> {
   const bl = h("div", "ov bl"); // the minimap goes here once the map exists
   const hint = h("div", "hint", "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it");
   mapEl.append(tl, tr, bl, br, hint);
-  setWhen(when);
+  setWhen(vs.when);
   // Unsent line comments are announced above every view (map, file view, Classic Diff), with the way to send them.
   const unsent = h("div");
   const paintUnsent = (): void => { if (comments) paintPendingBanner(unsent, comments, () => void submitReview()); else unsent.hidden = true; };
@@ -376,7 +379,7 @@ async function show(full: Report): Promise<void> {
 
   // ---- behaviour ----
   function stopSelection(): string | null {
-    const st = stops[step];
+    const st = stops[vs.step];
     if (!st) return null;
     if (st.kind === "station") return st.id ?? null;
     if (st.kind === "attention" && report.unowned.length) return UNOWNED_ID;
@@ -402,7 +405,7 @@ async function show(full: Report): Promise<void> {
     const all = zoneStations(report);
     // Jump from where the map is looking, not from the last station clicked.
     const at = view.focus();
-    const id = at.station ?? selected ?? analysis.touched[0]?.id ?? (report.unowned.length ? UNOWNED_ID : undefined);
+    const id = at.station ?? vs.selected ?? analysis.touched[0]?.id ?? (report.unowned.length ? UNOWNED_ID : undefined);
     const st = all.find((s) => s.id === id);
     forced = LEVELS.indexOf(name);
     if (name === "Repo") view.fit();
@@ -430,7 +433,7 @@ async function show(full: Report): Promise<void> {
       report: full,
       changedIds: focused ? new Set(focused.stations.map((s) => s.id)) : undefined,
       // open on the form that matches what is on screen: the tab the panel shows, and the scope the map shows
-      start: { tab: "description", sub: ptab === "route" ? "route" : "summary", scope: scope },
+      start: { tab: "description", sub: vs.ptab === "route" ? "route" : "summary", scope: vs.scope },
       where: where!,
       onSaved: reloadAfterSave,
     });
@@ -517,20 +520,20 @@ async function show(full: Report): Promise<void> {
     const cs = comments?.state;
     drawPanel(panel, { postPR: comments ? (b) => comments.postPR(b) : undefined,
       comments: comments && cs ? { count: cs.pr.length, authors: [...new Set(cs.pr.map((x) => x.author))], pending: cs.pending.length, onOpen: openComments } : undefined,
-      onSubmitReview: comments && !merged ? () => void submitReview() : undefined, report, tab: ptab, onTab: (t) => { ptab = t; renderPanel(); }, colorOf, analysis, stops, step, place, onStep: goStep, onPlace: pick, onZoom: (id) => view?.frame([id], 0.5, 120), onOpenFile: (path) => overlay?.open(path), onEdit: editable ? edit : undefined, onAssign: assignable ? (paths) => assign(paths) : undefined });
+      onSubmitReview: comments && !merged ? () => void submitReview() : undefined, report, tab: vs.ptab, onTab: (t) => { vs.ptab = t; renderPanel(); }, colorOf, analysis, stops, step: vs.step, place: vs.place, onStep: goStep, onPlace: pick, onZoom: (id) => view?.frame([id], 0.5, 120), onOpenFile: (path) => overlay?.open(path), onEdit: editable ? edit : undefined, onAssign: assignable ? (paths) => assign(paths) : undefined });
   }
   function renderChrome(): void {
-    gapBtn.setAttribute("aria-pressed", String(showMissing));
+    gapBtn.setAttribute("aria-pressed", String(vs.showMissing));
     crumbs.replaceChildren();
     const root = h("button", "crumb", "Network");
     root.type = "button";
     root.addEventListener("click", () => { overlay?.close(); view?.fit(); });
     crumbs.append(root);
-    if (selected) {
-      const name = selected === UNOWNED_ID ? "Unowned files" : report.stations.find((s) => s.id === selected)?.name ?? selected;
+    if (vs.selected) {
+      const name = vs.selected === UNOWNED_ID ? "Unowned files" : report.stations.find((s) => s.id === vs.selected)?.name ?? vs.selected;
       const c = h("button", "crumb", name);
       c.type = "button";
-      const id = selected;
+      const id = vs.selected;
       c.addEventListener("click", () => { overlay?.close(); view?.frame([id], 0.5, 120); });
       crumbs.append(h("span", "crumb-sep", "›"), c);
       c.setAttribute("aria-current", "true");
@@ -541,22 +544,22 @@ async function show(full: Report): Promise<void> {
     const zone = id ? report.stations.find((s) => s.id === id && s.collapsed) : undefined;
     if (zone?.group) {
       // a zone node: open it into its stations and look at them
-      opened.add(zone.group);
+      vs.opened.add(zone.group);
       setReport(fullView());
       const members = zone.members ?? [];
       void renderMap().then(() => { view?.frame(members.filter((x) => view!.has(x)), 0.9, 30); paintOpenAll(); });
       return;
     }
     pick(id);
-    if (id && place === id) view?.frame([id], 0.55, 80);
+    if (id && vs.place === id) view?.frame([id], 0.55, 80);
   }
   function setSelected(id: string | null): void {
-    selected = id;
+    vs.selected = id;
     view?.select(id);
     renderChrome();
   }
   function frameStop(): void {
-    const st = stops[step];
+    const st = stops[vs.step];
     if (!view || !st) return;
     if (st.kind === "story") view.mark(st.files ?? [], st.stations ?? []);
     else view.mark(null);
@@ -581,30 +584,30 @@ async function show(full: Report): Promise<void> {
     }
   }
   function goStep(i: number): void {
-    step = Math.max(0, Math.min(stops.length - 1, i));
-    reached = Math.max(reached, step + 1);
-    place = null;
+    vs.step = Math.max(0, Math.min(stops.length - 1, i));
+    reached = Math.max(reached, vs.step + 1);
+    vs.place = null;
     renderPanel();
     setSelected(stopSelection());
     frameStop();
   }
   function pick(want: string | null): void {
     const id = want;
-    if (id === null || id === place) {
-      place = null;
+    if (id === null || id === vs.place) {
+      vs.place = null;
       renderPanel();
       setSelected(stopSelection());
       return;
     }
-    place = id;
+    vs.place = id;
     renderPanel();
     setSelected(id);
   }
 
   async function renderMap(): Promise<void> {
-    step = Math.min(step, stops.length - 1);
+    vs.step = Math.min(vs.step, stops.length - 1);
     view?.destroy();
-    drawnEdges = visibleEdges(report, report.stations, showMissing);
+    drawnEdges = visibleEdges(report, report.stations, vs.showMissing);
     view = createZones(canvas, {
       report, analysis,
       edges: drawnEdges,
@@ -613,7 +616,7 @@ async function show(full: Report): Promise<void> {
       onOpenFile: (path) => overlay?.open(path),
       onAssign: assignable ? assign : undefined,
     });
-    view.setView(when);
+    view.setView(vs.when);
     paintLegend();
     paintOpenAll();
     hint.textContent = report.stations.some((s) => s.collapsed) ? "Each box is a zone of stations. Click one to open it, or use Open all zones. Scroll to zoom, drag to move." : "Scroll to zoom, drag to move. Click a station to zoom to it, then a file to read it";
@@ -622,16 +625,16 @@ async function show(full: Report): Promise<void> {
     view.mini().onMove(paintLevel);
     paintLevel();
     bl.replaceChildren(mini.el);
-    if (selected && selected !== UNOWNED_ID && !view.has(selected)) {
-      place = null;
-      selected = stopSelection();
+    if (vs.selected && vs.selected !== UNOWNED_ID && !view.has(vs.selected)) {
+      vs.place = null;
+      vs.selected = stopSelection();
     }
-    view.select(selected);
+    view.select(vs.selected);
     renderPanel();
     renderChrome();
   }
 
-  gapBtn.addEventListener("click", () => { showMissing = !showMissing; void renderMap(); });
+  gapBtn.addEventListener("click", () => { vs.showMissing = !vs.showMissing; void renderMap(); });
 
   if (full.total === 0) {
     canvas.className = "empty";
@@ -643,19 +646,14 @@ async function show(full: Report): Promise<void> {
   // After a save the page reloads: come back to the same place, not the landing view.
   const back = takeView();
   if (back) {
-    if (focused && back.scope !== scope) { scope = back.scope; scopeChanged.classList.toggle("on", scope === "changed"); scopeFull.classList.toggle("on", scope === "full"); }
-    for (const z of back.opened) if (zones.includes(z)) opened.add(z);
-    setReport(scope === "changed" && focused ? focused : fullView());
-    step = back.step; ptab = back.ptab as PanelTab; place = back.place; selected = back.selected;
-    showMissing = back.showMissing;
+    if (focused && back.scope !== vs.scope) { vs.scope = back.scope; scopeChanged.classList.toggle("on", vs.scope === "changed"); scopeFull.classList.toggle("on", vs.scope === "full"); }
+    for (const z of back.opened) if (zones.includes(z)) vs.opened.add(z);
+    setReport(vs.scope === "changed" && focused ? focused : fullView());
+    Object.assign(vs, { step: back.step, ptab: back.ptab as PanelTab, place: back.place, selected: back.selected, showMissing: back.showMissing });
     if (back.when === "before" && full.beforeKnown) setWhen("before");
     if (back.tab === "classic") setTab("classic");
   }
-  setViewStateProvider(() => ({
-    scope, opened: [...opened], step, ptab, place, selected, when, showMissing,
-    tab: classic.el.hidden ? "map" : "classic",
-    cam: view?.camera() ?? null,
-  }));
+  setViewStateProvider(() => ({ ...vs, opened: [...vs.opened], tab: classic.el.hidden ? "map" : "classic", cam: view?.camera() ?? null }));
   await renderMap();
   const v = view as MapView | null;
   if (back?.cam && v) v.setCamera(back.cam);
