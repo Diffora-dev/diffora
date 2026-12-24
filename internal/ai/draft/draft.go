@@ -13,32 +13,12 @@ import (
 	"time"
 
 	"github.com/Diffora-dev/diffora/internal/ai/prompts"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
 // Prompt is the drafting prompt.
 var Prompt = prompts.StationDraft
-
-// Request is one drafting call.
-type Request struct {
-	Prompt string
-	Dir    string // repo directory
-	Log    *Log   // may be nil
-}
-
-// Backend sends a request to an LLM and returns its reply text.
-type Backend interface {
-	Name() string
-	Draft(ctx context.Context, req Request) (string, error)
-}
-
-// Completer sends one prompt and returns the reply, with no repo exploration.
-// ModelName names what answered, for keying a cache.
-type Completer interface {
-	Name() string
-	ModelName() string
-	Complete(ctx context.Context, prompt string, lg *Log) (string, error)
-}
 
 // Outcome is the final draft and how it checked.
 type Outcome struct {
@@ -63,7 +43,7 @@ func ExtractYAML(reply string) (string, error) {
 // Run drafts a station file, checks it against files, and repairs it up to
 // maxRepairs times. Progress lines go to progress and a full record goes to
 // lg; either may be nil.
-func Run(ctx context.Context, b Backend, dir string, files []string, maxRepairs int, progress io.Writer, lg *Log) (Outcome, error) {
+func Run(ctx context.Context, b llm.Model, dir string, files []string, maxRepairs int, progress io.Writer, lg *llm.Log) (Outcome, error) {
 	say := func(format string, args ...any) {
 		if progress != nil {
 			fmt.Fprintf(progress, format+"\n", args...)
@@ -76,7 +56,7 @@ func Run(ctx context.Context, b Backend, dir string, files []string, maxRepairs 
 		lg.Printf("round %d: calling %s (%d bytes of prompt, %d repo files)", round+1, b.Name(), len(prompt), len(files))
 		lg.Block(fmt.Sprintf("prompt, round %d", round+1), prompt)
 		began := time.Now()
-		reply, err := b.Draft(ctx, Request{Prompt: prompt, Dir: dir, Log: lg})
+		reply, err := b.Complete(ctx, llm.Request{Explore: true, Prompt: prompt, Dir: dir, Log: lg})
 		if err != nil {
 			lg.Printf("round %d: the call failed after %s: %v", round+1, time.Since(began).Round(time.Millisecond), err)
 			return out, err
@@ -156,14 +136,14 @@ func repairPrompt(prev string, issues []string) string {
 // Repair asks the backend to fix a station file the checker found errors in, up
 // to maxRounds times, and returns the best file it reached (the input if the
 // backend never answered usably). Outcome.Result is that file's check.
-func Repair(ctx context.Context, b Backend, dir, yaml string, files []string, maxRounds int, progress io.Writer, lg *Log) (Outcome, error) {
+func Repair(ctx context.Context, b llm.Model, dir, yaml string, files []string, maxRounds int, progress io.Writer, lg *llm.Log) (Outcome, error) {
 	res := stations.Check(yaml, files)
 	out := Outcome{YAML: yaml, Result: res}
 	for round := 0; round < maxRounds && res.Errors() > 0; round++ {
 		if progress != nil {
 			fmt.Fprintf(progress, "Fixing the station file with %s (attempt %d)...\n", b.Name(), round+1)
 		}
-		reply, err := b.Draft(ctx, Request{Prompt: repairPrompt(out.YAML, repairIssues(res)), Dir: dir, Log: lg})
+		reply, err := b.Complete(ctx, llm.Request{Explore: true, Prompt: repairPrompt(out.YAML, repairIssues(res)), Dir: dir, Log: lg})
 		if err != nil {
 			return out, err
 		}

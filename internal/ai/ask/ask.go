@@ -11,10 +11,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/ai/draft"
 	"github.com/Diffora-dev/diffora/internal/ai/prompts"
-	"github.com/Diffora-dev/diffora/internal/ai/story"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
+	"github.com/Diffora-dev/diffora/internal/route"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
@@ -84,7 +84,7 @@ func BuildPrompt(in Input) string {
 		}
 	}
 	b.WriteString("\n" + stationMap(in))
-	b.WriteString("\n" + story.Context(rep))
+	b.WriteString("\n" + route.Context(rep))
 	b.WriteString("\n--- Conversation ---\n")
 	for _, m := range msgs {
 		who := "Reviewer"
@@ -98,13 +98,13 @@ func BuildPrompt(in Input) string {
 }
 
 // Answer returns the reply to the last user message.
-func Answer(ctx context.Context, c draft.Completer, in Input, lg *draft.Log) (string, error) {
+func Answer(ctx context.Context, c llm.Model, in Input, lg *llm.Log) (string, error) {
 	msgs, err := Clean(in.Messages)
 	if err != nil {
 		return "", err
 	}
 	in.Messages = msgs
-	reply, err := c.Complete(ctx, BuildPrompt(in), lg)
+	reply, err := c.Complete(ctx, llm.Request{Prompt: BuildPrompt(in), Log: lg})
 	if err != nil {
 		return "", err
 	}

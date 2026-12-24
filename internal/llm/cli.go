@@ -1,4 +1,4 @@
-package draft
+package llm
 
 import (
 	"bytes"
@@ -17,8 +17,6 @@ const (
 	disallowedTools = "Write,Edit,NotebookEdit,WebFetch,WebSearch"
 )
 
-// CLI drafts by running the `claude` command in print mode inside the repo,
-// so it reuses the user's existing Claude Code login.
 type CLI struct {
 	Bin string // defaults to "claude"
 }
@@ -37,7 +35,10 @@ func (c CLI) Args(prompt string) []string {
 	return []string{"-p", prompt, "--tools", availableTools, "--allowedTools", allowedTools, "--disallowedTools", disallowedTools}
 }
 
-func (c CLI) Draft(ctx context.Context, req Request) (string, error) {
+func (c CLI) Complete(ctx context.Context, req Request) (string, error) {
+	if !req.Explore {
+		return c.complete(ctx, req.Prompt, req.Log)
+	}
 	args := c.Args(req.Prompt)
 	cmd := exec.CommandContext(ctx, c.bin(), args...)
 	cmd.Dir = req.Dir
@@ -73,9 +74,7 @@ func tail(s string, n int) string {
 	return s
 }
 
-// Complete runs `claude -p` with no tools, the prompt on stdin, and returns its
-// reply. Stdin because Linux caps one argument at 128 KiB.
-func (c CLI) Complete(ctx context.Context, prompt string, lg *Log) (string, error) {
+func (c CLI) complete(ctx context.Context, prompt string, lg *Log) (string, error) {
 	dir, err := os.MkdirTemp("", "diffora-claude-")
 	if err != nil {
 		return "", err
@@ -92,5 +91,3 @@ func (c CLI) Complete(ctx context.Context, prompt string, lg *Log) (string, erro
 	}
 	return stdout.String(), nil
 }
-
-func (c CLI) ModelName() string { return "claude CLI" }

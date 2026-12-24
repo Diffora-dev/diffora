@@ -34,7 +34,7 @@ It builds the map and the call graph for the PR's head, and reuses a saved resul
 
 ```sh
 diffora serve                      # http://127.0.0.1:8080
-diffora serve -addr 127.0.0.1:9000 -cache ~/.diffora/serve -no-stories
+diffora serve -addr 127.0.0.1:9000 -cache ~/.diffora/serve -no-route
 ```
 
 The home page has a box for a GitHub pull request link. A PR also has an address of its own: replace `github.com` with the server's host and keep the path (`/owner/repo/pull/123`).

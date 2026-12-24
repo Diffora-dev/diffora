@@ -22,12 +22,12 @@ Preconditions:
 
 - `gh auth status` succeeds, and network access to github.com.
 - A **public** repo and PR that is safe to read. For anything that writes (comments, reviews), a PR in a repo the user owns and has said may be written to. Ask the user before posting anything to GitHub: comments and reviews are public and immediate.
-- For `view` on a repo without a station file, and for `serve` without `-no-stories`, an LLM backend (`claude` CLI login or `ANTHROPIC_API_KEY`); prefer a repo that already has `.diffora/stations.yaml` and keep `-no-stories`.
+- For `view` on a repo without a station file, and for `serve` without `-no-route`, an LLM backend (`claude` CLI login or `ANTHROPIC_API_KEY`); prefer a repo that already has `.diffora/stations.yaml` and keep `-no-route`.
 - Run `view` from a clone inside `$DV_RUN/work` (e.g. `gh repo clone <owner>/<repo> "$DV_RUN/work/<repo>"`), never from the user's own checkouts: `view -edit` saves to the clone's station file.
 
 - **Serve a public PR.** With `serve-up.sh` running, run `node $S/page.mjs "$DV_URL/<owner>/<repo>/pull/<n>" "$DV_EVIDENCE/serve-pr" wait:30000 "text:files changed"`. The first screenshot shows the opening state; the last shows the map. `ls "$DV_RUN/work/serve-cache"` shows the clone.
-- **View.** Run `$DV_BIN view <n> -C "$DV_RUN/work/<repo>" -no-stories -out "$DV_EVIDENCE/view.html"`, then drive it as in map-page.md.
-- **Edit mode.** Run `$DV_BIN view <n> -C "$DV_RUN/work/<repo>" -no-stories -edit` in the background; it prints `the page is editable at http://127.0.0.1:<port>`. Drive `Give an owner…`, save, then prove with `git -C "$DV_RUN/work/<repo>" diff .diffora/stations.yaml` and `$DV_BIN check -C "$DV_RUN/work/<repo>"`. Stop it by its pid.
+- **View.** Run `$DV_BIN view <n> -C "$DV_RUN/work/<repo>" -no-route -out "$DV_EVIDENCE/view.html"`, then drive it as in map-page.md.
+- **Edit mode.** Run `$DV_BIN view <n> -C "$DV_RUN/work/<repo>" -no-route -edit` in the background; it prints `the page is editable at http://127.0.0.1:<port>`. Drive `Give an owner…`, save, then prove with `git -C "$DV_RUN/work/<repo>" diff .diffora/stations.yaml` and `$DV_BIN check -C "$DV_RUN/work/<repo>"`. Stop it by its pid.
 - **Proof.** Screenshots of each state, the `git diff` of any saved station file, and for comments the `gh api` read-back of what was posted.
 
 ## Gotchas

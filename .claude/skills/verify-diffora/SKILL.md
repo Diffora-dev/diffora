@@ -37,7 +37,7 @@ For the server (only when a feature needs it):
 eval "$($S/serve-up.sh)"        # prints export DV_URL=http://127.0.0.1:<free port>
 ```
 
-It starts `$DV_BIN serve -no-stories` on a free port with `-cache` and `-log-dir` inside the run, never `~/.diffora`, and returns once `GET /` answers 200.
+It starts `$DV_BIN serve -no-route` on a free port with `-cache` and `-log-dir` inside the run, never `~/.diffora`, and returns once `GET /` answers 200.
 
 ## Doctor
 
@@ -58,7 +58,7 @@ If you changed `web/src`, run `npm run build` in `web/` first: the binary embeds
   > "$DV_EVIDENCE/match.txt" 2>&1
 ```
 
-Always pass `-no-stories` to `map` (and `view`/`serve`). Without it `map` asks the Claude CLI or the API to write the review route: it spends the user's login, takes ~15 s, and makes the output non-deterministic.
+Always pass `-no-route` to `map` (and `view`/`serve`). Without it `map` asks the Claude CLI or the API to write the review route: it spends the user's login, takes ~15 s, and makes the output non-deterministic.
 
 **Pages.** `scripts/page.mjs` opens a URL or HTML file in headless Chrome at 1440×900, runs steps, and saves evidence:
 

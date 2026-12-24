@@ -10,7 +10,7 @@ stations:
   - {id: parsers,    name: "Code parsers",           group: Analysis, files: ["internal/parsers/**"]}
   - {id: prcheck,    name: "Pull request analysis",  group: Analysis, files: ["internal/prcheck/**"]}
   - {id: analysis,   name: "Code analysis",          group: Analysis, files: ["internal/codeanalysis/**"]}
-  - {id: ai,         name: "AI features",            group: AI,       files: ["internal/ai/**"]}
+  - {id: ai,         name: "AI features",            group: AI,       files: ["internal/ai/**", "internal/llm/**", "internal/route/**"]}
   - {id: gitcli,     name: "Git",                    group: External}
   - {id: ghcli,      name: "GitHub (gh CLI)",        group: External}
   - {id: claude,     name: "Claude CLI",             group: External}
@@ -35,7 +35,7 @@ edges:
   - {from: server, to: prcheck, label: matches PR files}
   - {from: server, to: parsers, label: reads symbols}
   - {from: server, to: analysis, label: scans for edits}
-  - {from: server, to: ai, label: tells stories and answers chat}
+  - {from: server, to: ai, label: writes routes and answers chat}
   - {from: ai, to: stationfile, label: validates drafts}
   - {from: ai, to: git, label: reads repo context}
   - {from: ai, to: prcheck, label: groups diff by station}

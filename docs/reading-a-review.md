@@ -12,7 +12,7 @@ The side panel holds the written review of the PR:
 - **decisions** the PR makes
 - a **recommendation**
 
-Read this first. It tells you what you are about to review and what deserves care, before you open any code. An LLM writes the review. Pass `-no-stories` to `view`, `map` or `serve` to skip it.
+Read this first. It tells you what you are about to review and what deserves care, before you open any code. An LLM writes the review. Pass `-no-route` to `view`, `map` or `serve` to skip it.
 
 If the review is wrong or incomplete, correct it. See [Editing the review and the diagram](/docs/viewing-a-pr#editing-the-review-and-the-diagram).
 
@@ -20,7 +20,7 @@ If the review is wrong or incomplete, correct it. See [Editing the review and th
 
 The route is a suggested order to read the changes in, one stop per part of the system or group of parts, instead of files in alphabetical order. Each stop says what to look at and why. Work through it from the first stop, and open the code from any stop.
 
-To skip the LLM-written route, add the `-no-stories` flag to `diffora view`, `diffora map` or `diffora serve`. Diffora then uses one stop per station.
+To skip the LLM-written route, add the `-no-route` flag to `diffora view`, `diffora map` or `diffora serve`. Diffora then uses one stop per station.
 
 ## The code view
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Diffora-dev/diffora/internal/ai/draft"
 	"github.com/Diffora-dev/diffora/internal/codeanalysis/scan"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
@@ -17,7 +18,7 @@ import (
 // does not back are marked prov: inferred. It needs the source readers (tree-sitter), so
 // a build without it leaves the draft as the model wrote it. If anything goes
 // wrong the draft is kept as it was.
-func seedFromCode(dir string, files []string, o *draft.Outcome, errw io.Writer, lg *draft.Log) {
+func seedFromCode(dir string, files []string, o *draft.Outcome, errw io.Writer, lg *llm.Log) {
 	if parsers.New == nil {
 		lg.Printf("seeding from the code skipped: this build has no parser")
 		return
