@@ -85,6 +85,7 @@ export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<
         err.hidden = false;
         send.disabled = cancel.disabled = false;
         send.textContent = `Merge into ${s.base}`;
+        send.focus();
       }
     }
     const actions = h("div", "vd-actions");
