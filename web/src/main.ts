@@ -565,6 +565,7 @@ async function show(full: Report): Promise<void> {
         toast((e as Error).message);
       } finally {
         mb.disabled = false;
+        if (document.activeElement === document.body) mb.focus();
       }
     });
   }
