@@ -19,7 +19,7 @@ export function onKey(e: KeyboardEvent): void {
   const top = stack[stack.length - 1];
   if (!top) return;
   if (e.key === "Escape") {
-    if ((e.target as Element | null)?.closest?.(".cm-ta") || top.busy?.()) return;
+    if ((e.target as Element | null)?.closest?.(".cm-comp") || top.busy?.()) return;
     e.preventDefault();
     top.close();
   } else if (e.key === "Tab" && top.trap) {

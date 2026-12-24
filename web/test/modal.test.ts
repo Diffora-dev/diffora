@@ -6,8 +6,8 @@ type Fake = { name: string; isConnected: boolean; shown: boolean; focus(): void;
 const doc = { activeElement: null as Fake | null };
 (globalThis as { document?: unknown }).document = doc;
 
-function el(name: string, inBox = false): Fake {
-  const e: Fake = { name, isConnected: true, shown: true, getClientRects: () => (e.shown ? [{}] : []), focus: () => { doc.activeElement = e; }, closest: (sel) => (inBox && sel === ".cm-ta" ? e : null) };
+function el(name: string, within: string[] = []): Fake {
+  const e: Fake = { name, isConnected: true, shown: true, getClientRects: () => (e.shown ? [{}] : []), focus: () => { doc.activeElement = e; }, closest: (sel) => (within.includes(sel) ? e : null) };
   return e;
 }
 function root(kids: Fake[] = []): HTMLElement {
@@ -34,11 +34,18 @@ test("escape closes only the top dialog", () => {
 });
 
 test("escape in a comment box leaves the dialog open", () => {
-  const box = el("box", true);
+  const box = el("box", [".cm-comp", ".cm-ta"]);
   const a = dialog({ kids: [box] });
   key("Escape", box);
   assert.equal(a.open, true);
   a.close();
+});
+
+test("escape in a field styled like a comment box still closes the dialog", () => {
+  const title = el("commit title", [".cm-ta"]);
+  const a = dialog({ kids: [title] });
+  key("Escape", title);
+  assert.equal(a.open, false);
 });
 
 test("a busy dialog blocks escape", () => {
