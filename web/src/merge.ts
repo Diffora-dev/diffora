@@ -1,5 +1,6 @@
 import type { Where } from "./comments.ts";
 import { h } from "./dom.ts";
+import { openLayer } from "./modal.ts";
 
 export type Method = "merge" | "squash" | "rebase";
 export interface CommitMessage { title: string; body: string }
@@ -26,8 +27,7 @@ const LABELS: Record<Method, { title: string; sub: string }> = {
   rebase: { title: "Rebase and merge", sub: "Every commit is replayed on top, no merge commit" },
 };
 
-export function dialogKey(key: string, targetOwnsEnter: boolean): "confirm" | "cancel" | null {
-  if (key === "Escape") return "cancel";
+export function dialogKey(key: string, targetOwnsEnter: boolean): "confirm" | null {
   return key === "Enter" && !targetOwnsEnter ? "confirm" : null;
 }
 
@@ -85,6 +85,7 @@ export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<
         err.hidden = false;
         send.disabled = cancel.disabled = false;
         send.textContent = `Merge into ${s.base}`;
+        send.focus();
       }
     }
     const actions = h("div", "vd-actions");
@@ -93,15 +94,13 @@ export function openMergeDialog(w: Where, s: MergeState, head: string): Promise<
     scrim.append(card);
     scrim.addEventListener("mousedown", (e) => { if (e.target === scrim && !send.disabled) done(null); });
     const onKey = (e: KeyboardEvent): void => {
-      if (send.disabled) return;
-      const act = dialogKey(e.key, e.target instanceof HTMLButtonElement || e.target === body);
-      if (act === "cancel") done(null);
-      else if (act === "confirm") { e.preventDefault(); void go(); }
+      if (!send.disabled && dialogKey(e.key, e.target instanceof HTMLButtonElement || e.target === body)) { e.preventDefault(); void go(); }
     };
-    window.addEventListener("keydown", onKey);
+    card.addEventListener("keydown", onKey);
+    const release = openLayer({ root: card, close: () => done(null), busy: () => send.disabled, trap: true });
     function done(v: MergeState | null): void {
-      window.removeEventListener("keydown", onKey);
       scrim.remove();
+      release();
       resolve(v);
     }
     paintOpts();

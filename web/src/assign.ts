@@ -6,6 +6,7 @@
 // then reloads and says what happened, with Undo. Text is set with textContent only.
 
 import { button, h } from "./dom.ts";
+import { openLayer } from "./modal.ts";
 import { reloadAfterSave } from "./viewstate.ts";
 import type { StationData } from "./types.ts";
 import type { AssignTarget } from "./zones.ts";
@@ -105,9 +106,8 @@ export function openAssign(c: AssignCtx): void {
   card.setAttribute("aria-label", "Give unowned files an owner");
   root.append(card);
   document.body.append(root);
-  const close = (): void => { root.remove(); window.removeEventListener("keydown", onKey); };
-  const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape" && !saving) close(); };
-  window.addEventListener("keydown", onKey);
+  const close = (): void => { root.remove(); release(); };
+  const release = openLayer({ root: card, close, busy: () => saving, trap: true });
   root.addEventListener("mousedown", (e) => { if (e.target === root && !saving) close(); });
 
   const files = (): string[] => scopePaths(c.paths, st.scope, st.pattern);

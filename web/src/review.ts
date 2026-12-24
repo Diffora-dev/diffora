@@ -4,6 +4,7 @@
 
 import { button, h } from "./dom.ts";
 import { render } from "./markdown.ts";
+import { openLayer } from "./modal.ts";
 import { avatarColor, initials, rangeText, timeAgo, type Pending, type Store, type Thread, type Verdict } from "./comments.ts";
 
 
@@ -111,13 +112,12 @@ export function openPRComments(host: HTMLElement, store: Store, onClose: () => v
   const off = store.subscribe(paint);
   paint();
   if (!store.state.loaded) void store.refresh();
-  const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape" && !(e.target as Element).closest?.(".cm-ta")) close(); };
-  window.addEventListener("keydown", onKey);
+  const release = openLayer({ root: el, close });
   queueMicrotask(() => ta().focus());
   function close(): void {
     off();
-    window.removeEventListener("keydown", onKey);
     el.remove();
+    release();
     onClose();
   }
   return { el, close };
@@ -272,11 +272,10 @@ export function openVerdict(store: Store, rows: VerdictRow[], start: Verdict = "
     card.append(h("h2", "vd-title", "Submit review"), badge, sum, h("div", "vd-eyebrow", "YOUR VERDICT"), opts, h("div", "vd-eyebrow", "REVIEW COMMENT"), ta, err, actions);
     scrim.append(card);
     scrim.addEventListener("mousedown", (e) => { if (e.target === scrim && !send.disabled) done(null); });
-    const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape" && !send.disabled) done(null); };
-    window.addEventListener("keydown", onKey);
+    const release = openLayer({ root: card, close: () => done(null), busy: () => send.disabled, trap: true });
     function done(v: Verdict | null): void {
-      window.removeEventListener("keydown", onKey);
       scrim.remove();
+      release();
       resolve(v);
     }
     paintRows();

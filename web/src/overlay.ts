@@ -6,6 +6,7 @@ import { NONE, type Capabilities } from "./caps.ts";
 import { classicFiles, conflictBlocks } from "./classic.ts";
 import { button, h, prWhere } from "./dom.ts";
 import { base, labels, neighbours, rowsDiff, rowsFull, splitRows, type Neighbour, type Row } from "./filerows.ts";
+import { openLayer } from "./modal.ts";
 import { sideOf, type Store } from "./comments.ts";
 import { createCommenter, type Commenter } from "./linecomments.ts";
 import type { Cover, Report } from "./types.ts";
@@ -392,7 +393,7 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
 
   function open(p: string): void {
     if (cur && cur !== p && !root.hidden) history.push(cur);
-    if (root.hidden) history.length = 0;
+    if (root.hidden) { history.length = 0; release = openLayer({ root: card, close, trap: true }); }
     cur = p;
     root.hidden = false;
     render();
@@ -402,9 +403,12 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
     const p = history.pop();
     if (p) { cur = p; render(); }
   }
+  let release: (() => void) | null = null;
   function close(): void {
     root.hidden = true;
     history.length = 0;
+    release?.();
+    release = null;
   }
 
   root.addEventListener("click", (e) => {
@@ -418,8 +422,6 @@ export function createOverlay(host: HTMLElement, report: Report, stationOf: (pat
   });
   // Comments arriving or leaving redraw the open file where it was; a box being typed in is left alone.
   store?.subscribe(() => { if (!root.hidden && cur && !store.state.busy && !card.querySelector(".cm-ta:focus")) render(true); });
-  const onKey = (e: KeyboardEvent): void => { if (e.key === "Escape" && !root.hidden) close(); };
-  window.addEventListener("keydown", onKey);
 
-  return { open, close, isOpen: () => !root.hidden, destroy: () => { window.removeEventListener("keydown", onKey); life.abort(); } };
+  return { open, close, isOpen: () => !root.hidden, destroy: () => { close(); life.abort(); } };
 }

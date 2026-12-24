@@ -132,7 +132,8 @@ export function createZones(container: HTMLElement, o: ZonesOpts): MapView {
 
   const svg = el("svg", { class: "zv" + (named ? " named" : ""), "data-z": 0 });
   svg.setAttribute("role", "group");
-  svg.setAttribute("aria-label", "Zones and stations. Scroll to zoom, drag to pan.");
+  svg.setAttribute("aria-label", "Zones and stations. Scroll or press + and - to zoom, drag or use the arrow keys to pan.");
+  svg.setAttribute("tabindex", "0");
   const world = el("g", {}, svg);
   const chgClass = (e: EdgeData): string => {
     const c = connChange(e, o.report.beforeKnown);
@@ -178,7 +179,7 @@ export function createZones(container: HTMLElement, o: ZonesOpts): MapView {
   for (const s of stations) {
     const t = L.tiles.get(s.id)!;
     const isLit = s.changes.length > 0;
-    const g = el("g", { class: "tile" + (isLit ? " lit" : "") + (s.outside ? " outside" : ""), "data-id": s.id, style: `--z:${hueOf(t.zone)}` }, tileLayer);
+    const g = el("g", { class: "tile" + (isLit ? " lit" : "") + (s.outside ? " outside" : ""), "data-id": s.id, style: `--z:${hueOf(t.zone)}`, tabindex: 0, role: "button", "aria-label": s.name }, tileLayer);
     el("rect", { x: t.x, y: t.y, width: t.w, height: t.h, rx: 10, class: "tr" }, g);
     const tn = el("text", { x: t.x + 10, y: t.y + 20, class: "tn" }, g);
     if (conflicted.has(s.id)) el("title", {}, el("tspan", { class: "conflict-mark" }, tn, CONFLICT_MARK), conflictText(report) ?? "");
@@ -415,6 +416,17 @@ export function createZones(container: HTMLElement, o: ZonesOpts): MapView {
     apply();
   };
   svg.addEventListener("wheel", onWheel, { passive: false });
+  function zoomAtCentre(factor: number): void {
+    const { w, h } = size();
+    const cx = w / 2;
+    const cy = INSET.t + (h - INSET.t - INSET.b) / 2;
+    const k2 = Math.min(60, Math.max(0.1, cam.k * factor));
+    cam.x = cx - ((cx - cam.x) * k2) / cam.k;
+    cam.y = cy - ((cy - cam.y) * k2) / cam.k;
+    cam.k = k2;
+    userMoved = true;
+    apply();
+  }
   let drag: { x: number; y: number; cx: number; cy: number } | null = null;
   let moved = 0;
 
@@ -499,6 +511,22 @@ export function createZones(container: HTMLElement, o: ZonesOpts): MapView {
     endCarry();
     if (on && at) o.onAssign!(paths, at);
   };
+  const PAN: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+  const ZOOM: Record<string, number> = { "+": 1.25, "=": 1.25, Add: 1.25, "-": 0.8, _: 0.8, Subtract: 0.8 };
+  svg.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tile = (e.target as Element).closest?.(".tile");
+    if (tile && (e.key === "Enter" || e.key === " ")) o.onSelect(tile.getAttribute("data-id"));
+    else if (PAN[e.key]) {
+      const [dx, dy] = PAN[e.key]!;
+      cam.x += dx * 80;
+      cam.y += dy * 80;
+      userMoved = true;
+      apply();
+    } else if (ZOOM[e.key]) zoomAtCentre(ZOOM[e.key]!);
+    else return;
+    e.preventDefault();
+  });
   const onKeyCarry = (e: KeyboardEvent): void => { if (e.key === "Escape" && carry) endCarry(); };
   window.addEventListener("keydown", onKeyCarry);
   window.addEventListener("pointermove", onMove);
@@ -562,17 +590,7 @@ export function createZones(container: HTMLElement, o: ZonesOpts): MapView {
       userMoved = true;
       frameRect(b ?? worldBox, b ? 0.8 : 0.96, 60);
     },
-    zoomBy(factor) {
-      const { w, h } = size();
-      const cx = w / 2;
-      const cy = INSET.t + (h - INSET.t - INSET.b) / 2;
-      const k2 = Math.min(60, Math.max(0.1, cam.k * factor));
-      cam.x = cx - ((cx - cam.x) * k2) / cam.k;
-      cam.y = cy - ((cy - cam.y) * k2) / cam.k;
-      cam.k = k2;
-      userMoved = true;
-      apply();
-    },
+    zoomBy: zoomAtCentre,
     focus() {
       const { w, h } = size();
       const px = (w / 2 - cam.x) / cam.k;
