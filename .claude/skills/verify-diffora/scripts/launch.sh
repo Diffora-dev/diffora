@@ -62,7 +62,7 @@ def refund(card, amount):
 w src/refunds/policy.py 'DAYS = 30'
 g add -A; g commit -q -m "Add refunds and currency"
 
-cat <<ENV
+cat <<ENV | tee "$RUN/env"
 export DV_RUN="$RUN"
 export DV_BIN="$RUN/bin/diffora"
 export DV_FX="$FX"
