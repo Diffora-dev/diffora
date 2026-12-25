@@ -14,7 +14,7 @@ One file: `.diffora/stations.yaml`. It names the stations (parts of the system),
 diffora init -C <repo>
 ```
 
-Needs `ANTHROPIC_API_KEY`, or the `claude` command signed in. It refuses to overwrite an existing file unless you pass `-force`, so do not pass `-force` unless the user asked you to replace their file.
+Needs `ANTHROPIC_API_KEY`, the `claude` command signed in, or `-backend openai` with a model and `OPENAI_API_KEY` or `OPENAI_BASE_URL`. It refuses to overwrite an existing file unless you pass `-force`, so do not pass `-force` unless the user asked you to replace their file.
 
 ### Validate a station file
 

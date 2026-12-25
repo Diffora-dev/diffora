@@ -1,6 +1,6 @@
 // Command diffora works with a repo's station file.
 //
-//	diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api] [-model name] [-no-log] [-log-dir path] [-claude-bin path] [-timeout 30m]
+//	diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api|openai] [-model name] [-no-log] [-log-dir path] [-claude-bin path] [-timeout 30m]
 //	diffora check [-C dir] [-file path] [-sha rev] [-files-from list.txt]
 //	diffora match -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-json]
 //	diffora map   -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-out file.html] [-open]
@@ -73,7 +73,7 @@ func run(args []string, out, errw io.Writer) int {
 			return runScan(args[1:], out, errw)
 		}
 	}
-	fmt.Fprintln(errw, "usage:\n  diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api] [-model name] [-no-log] [-log-dir path]\n  diffora check [-C dir] [-file path] [-sha rev] [-files-from list.txt]\n  diffora match -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-json]\n  diffora map   -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-out file.html] [-open]\n  diffora view  <PR number or URL> [-C dir] [-remote origin] [-out file.html] [-open] [-edit] [map flags]\n  diffora serve [-addr 127.0.0.1:8080] [-cache dir] [-backend auto|claude|api] [-model name] [-no-route] [-no-trace]\n  diffora stats [-C dir] [-file path] [-json]\n  diffora verify [-C dir] [-file path] [-sites n] [-json]\n  diffora scan  [-C dir] [-file path] [-sites n] [-unresolved] [-from file [-name symbol]]")
+	fmt.Fprintln(errw, "usage:\n  diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api|openai] [-model name] [-no-log] [-log-dir path]\n  diffora check [-C dir] [-file path] [-sha rev] [-files-from list.txt]\n  diffora match -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-json]\n  diffora map   -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-out file.html] [-open]\n  diffora view  <PR number or URL> [-C dir] [-remote origin] [-out file.html] [-open] [-edit] [map flags]\n  diffora serve [-addr 127.0.0.1:8080] [-cache dir] [-backend auto|claude|api|openai] [-model name] [-no-route] [-no-trace]\n  diffora stats [-C dir] [-file path] [-json]\n  diffora verify [-C dir] [-file path] [-sites n] [-json]\n  diffora scan  [-C dir] [-file path] [-sites n] [-unresolved] [-from file [-name symbol]]")
 	return 2
 }
 
@@ -535,8 +535,8 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 	dir := fs.String("C", ".", "repo directory")
 	outFile := fs.String("out", stationfile.DefaultFile, "where to write the station file, relative to -C")
 	force := fs.Bool("force", false, "overwrite an existing station file")
-	backend := fs.String("backend", "auto", "auto, claude or api")
-	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+llm.DefaultModel+")")
+	backend := fs.String("backend", "", "auto, claude, api or openai (default: llm.backend in "+config.File+", else auto)")
+	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+llm.DefaultModel+") or the openai backend (no default)")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
 	reviewBackend := fs.String("review-backend", "", "who reviews the draft: auto, codex, same or none (default: review.backend in .diffora/config.yaml, else auto)")
 	reviewModel := fs.String("review-model", "", "model for the reviewer (default: review.model in the config)")
@@ -558,7 +558,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 		fmt.Fprintf(errw, "diffora: %s is not a git repo with at least one commit: %v\n", *dir, err)
 		return 2
 	}
-	b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
+	b, err := pickBackend(*dir, *backend, *model, *claudeBin)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: %v\n", err)
 		return 2
@@ -604,7 +604,7 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 		} else {
 			defer f.Close()
 			logPath = p
-			lg = llm.NewLog(f, os.Getenv("ANTHROPIC_API_KEY"))
+			lg = llm.NewLog(f, os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("OPENAI_API_KEY"))
 			lg.Printf("diffora init: dir=%s backend=%s repo files=%d", *dir, b.Name(), len(files))
 			fmt.Fprintf(errw, "Logging to %s\n", p)
 		}
@@ -675,10 +675,27 @@ func runInit(ctx context.Context, args []string, out, errw io.Writer) int {
 		fmt.Fprintf(out, "The draft still has errors, so it was saved as %s and %s was not written.\nFix it by hand and rename it to %s, or run init again.\n", written, *outFile, *outFile)
 		return 1
 	}
-	if _, isAPI := b.(llm.API); isAPI {
+	if !llm.Explores(b) {
 		fmt.Fprintln(out, "Note: the API backend could not explore the repo, so check the edges (each line names the file it came from).")
 	}
 	return 0
+}
+
+// pickBackend chooses the LLM for a command. The llm section of the repo's config
+// is read only when -backend was not given, so its model is never used with a
+// backend it was not written for.
+func pickBackend(dir, backend, model, claudeBin string) (llm.Model, error) {
+	if backend == "" {
+		cfg, err := config.Load(dir)
+		if err != nil {
+			return nil, err
+		}
+		backend = cfg.Backend
+		if model == "" {
+			model = cfg.Model
+		}
+	}
+	return ai.PickBackend(backend, os.Getenv("ANTHROPIC_API_KEY"), model, claudeBin)
 }
 
 // openLog creates init-<timestamp>.log in the log folder ld, and a
@@ -728,15 +745,15 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 	outFile := fs.String("out", "diffora-map.html", "where to write the page")
 	open := fs.Bool("open", false, "open the page in the default browser")
 	noRoute := fs.Bool("no-route", false, "do not ask an LLM to write the review route; use one stop per station")
-	backend := fs.String("backend", "auto", "how to reach an LLM for the review route: auto, claude or api")
-	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+llm.DefaultModel+")")
+	backend := fs.String("backend", "", "how to reach an LLM for the review route: auto, claude, api or openai (default: llm.backend in "+config.File+", else auto)")
+	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+llm.DefaultModel+") or the openai backend (no default)")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
 	reviewer := fs.Bool("reviewer", false, "show only the review file kept for this commit; never call an LLM")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	f.repair = func(src string, files []string, w io.Writer) (string, string, bool) {
-		b, err := ai.PickBackend(*backend, os.Getenv("ANTHROPIC_API_KEY"), *model, *claudeBin)
+		b, err := pickBackend(*f.dir, *backend, *model, *claudeBin)
 		if err != nil {
 			fmt.Fprintf(w, "diffora: cannot fix it automatically: %v\n", err)
 			return "", "", false
@@ -760,7 +777,7 @@ func runMapPR(args []string, out, errw io.Writer, pr *match.PR) int {
 	}
 	addTour(&rep, *f.dir, *f.head, *reviewer, *noRoute, func() {
 		fmt.Fprintln(errw, stagePrefix+"route")
-		addStories(&rep, *backend, *model, *claudeBin, errw)
+		addStories(&rep, *f.dir, *backend, *model, *claudeBin, errw)
 	}, errw)
 	html, err := page.Render(rep)
 	if err != nil {
@@ -833,11 +850,11 @@ func addTour(rep *match.Report, dir, head string, reviewer, noRoute bool, genera
 
 // addStories asks an LLM to group the change into a review route. Any problem
 // is a note and the page falls back to one stop per station.
-func addStories(rep *match.Report, backend, model, claudeBin string, errw io.Writer) {
+func addStories(rep *match.Report, dir, backend, model, claudeBin string, errw io.Writer) {
 	if rep.Total == 0 || rep.Diffs == nil {
 		return
 	}
-	m, err := ai.PickBackend(backend, os.Getenv("ANTHROPIC_API_KEY"), model, claudeBin)
+	m, err := pickBackend(dir, backend, model, claudeBin)
 	if err != nil {
 		fmt.Fprintf(errw, "diffora: note: no review route (%v); using one stop per station\n", err)
 		return

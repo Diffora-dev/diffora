@@ -31,8 +31,8 @@ diffora init -C /path/to/repo
 | --- | --- | --- |
 | `-out path` | `.diffora/stations.yaml` | Where to write the file, relative to `-C` |
 | `-force` | off | Overwrite an existing station file |
-| `-backend` | `auto` | `auto`, `claude` or `api` |
-| `-model name` | `$DIFFORA_MODEL`, else `claude-sonnet-5-5` | Model for the `api` backend |
+| `-backend` | `llm.backend` in the config, else `auto` | `auto`, `claude`, `api` or `openai` |
+| `-model name` | `$DIFFORA_MODEL`, else `claude-sonnet-5-5` | Model for the `api` backend. The `openai` backend has no default model, so it needs one |
 | `-claude-bin` | `claude` | The Claude Code command |
 | `-no-log` | off | Do not write a run log |
 | `-log-dir path` | `.diffora/logs` | Where to write the run log |
@@ -44,6 +44,16 @@ diffora init -C /path/to/repo
 **Review.** A second agent reviews the draft's stations, edges and coverage, and the drafter applies the fixes. The reviewer should come from a different provider than the drafter, so `auto` uses Codex when `codex login status` says you are logged in, and otherwise falls back to the drafter with a note. `codex` requires Codex and stops before drafting if it is missing or logged out. `same` uses the drafter, and `none` skips the review.
 
 **Backends.** `api` is used when `ANTHROPIC_API_KEY` is set. It cannot explore the repository, so it sends the file tree and key files (README, build files, protos, entry points). `claude` is used when no key is set and `claude` is installed. It runs `claude -p` inside the repository with read-only tools, can read whatever it needs, and usually drafts better. With `auto`, the key decides.
+
+`openai` works with any server that has an OpenAI-compatible chat completions API: OpenAI, Ollama, vLLM or a gateway. `auto` never picks it. Like `api`, it sends the file tree and key files instead of exploring. Give it a model, and set `OPENAI_API_KEY`, `OPENAI_BASE_URL` or both:
+
+```sh
+# OpenAI
+OPENAI_API_KEY=... diffora init -backend openai -model <model>
+
+# Ollama on this machine, with no key
+OPENAI_BASE_URL=http://localhost:11434/v1 diffora init -backend openai -model <model>
+```
 
 ## `diffora check`
 
@@ -171,6 +181,9 @@ Compares the current station file with the draft `init` wrote, and reports how m
 Settings live in `.diffora/config.yaml`. The file is optional, and unknown keys are errors.
 
 ```yaml
+llm:
+  backend: auto          # auto, claude, api or openai
+  model: ""              # model for this backend; empty means its default
 logging:
   enabled: true          # false turns the run log off
   dir: .diffora/logs     # relative paths are from the repo root; "~/" and absolute paths work
@@ -185,7 +198,8 @@ telemetry:
 
 Command-line flags override the file.
 
-- **Run logs.** `init` writes `.diffora/logs/init-<timestamp>.log` with each prompt, each raw reply, timings and every problem the checker found. Logs can contain repository source, so the folder gets a `.gitignore` containing `*`. The API key is replaced with `[redacted]`.
+- **LLM.** `init`, `map` and `view` read the `llm` section when you do not pass `-backend`. `-model` and `DIFFORA_MODEL` override its `model`. `serve` ignores it, because the repositories it opens may not be yours. Keys and the base URL are read only from environment variables, so a repository cannot choose where your key and prompts are sent.
+- **Run logs.** `init` writes `.diffora/logs/init-<timestamp>.log` with each prompt, each raw reply, timings and every problem the checker found. Logs can contain repository source, so the folder gets a `.gitignore` containing `*`. API keys are replaced with `[redacted]`.
 - **Metrics.** `init` saves its draft and one line about the run in `.diffora/metrics/`, a git-ignored folder on your machine. Nothing is sent anywhere.
 - **Telemetry.** Off unless you turn it on. It is limited to counts and timings, and never includes source code, file names, prompts, replies or log contents. Nothing is sent in this version; the key records your choice.
 
@@ -194,4 +208,6 @@ Command-line flags override the file.
 | Variable | Used by | Meaning |
 | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | `init`, `map`, `view`, `serve` | Selects the `api` backend under `-backend auto` |
-| `DIFFORA_MODEL` | `init`, `map` | Default for `-model` |
+| `OPENAI_API_KEY` | `init`, `map`, `view`, `serve` | Key for the `openai` backend. Not needed when `OPENAI_BASE_URL` is a server without keys |
+| `OPENAI_BASE_URL` | `init`, `map`, `view`, `serve` | Server for the `openai` backend, usually ending in `/v1`. Default `https://api.openai.com/v1` |
+| `DIFFORA_MODEL` | `init`, `map`; with the `openai` backend also `view`, `serve` | Default for `-model` |

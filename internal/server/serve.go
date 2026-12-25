@@ -872,8 +872,10 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	fs.SetOutput(errw)
 	addr := fs.String("addr", "127.0.0.1:8080", "address to listen on (local only by default: opening a PR runs your gh login and your LLM)")
 	cache := fs.String("cache", "", "where clones and finished pages are kept (default ~/.diffora/serve)")
-	backend := fs.String("backend", "auto", "how to reach an LLM: auto, claude or api")
-	model := fs.String("model", "", "model for the api backend")
+	// The default is auto, not the llm section of a config file: the repos served
+	// here are other people's, so theirs is not read.
+	backend := fs.String("backend", "auto", "how to reach an LLM: auto, claude, api or openai")
+	model := fs.String("model", "", "model for the api or openai backend")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
 	noRoute := fs.Bool("no-route", false, "do not ask an LLM to write the review route")
 	noTrace := fs.Bool("no-trace", false, "match files to stations only")

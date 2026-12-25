@@ -9,8 +9,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 )
 
 // DefaultModel is used when no model is given.
@@ -33,16 +31,15 @@ func (a API) model() string {
 }
 
 func (a API) Complete(ctx context.Context, req Request) (string, error) {
-	if !req.Explore {
-		return a.send(ctx, req.Prompt, 4096, req.Log)
-	}
-	files, err := repo.Files(req.Dir, "HEAD")
+	prompt, err := req.promptWithContext()
 	if err != nil {
 		return "", err
 	}
-	repoContext := RepoContext(req.Dir, files)
-	req.Log.Block("repo context sent to the API", repoContext)
-	return a.send(ctx, req.Prompt+"\n\n"+repoContext, 8192, req.Log)
+	maxTokens := 4096
+	if req.Explore {
+		maxTokens = 8192
+	}
+	return a.send(ctx, prompt, maxTokens, req.Log)
 }
 
 func (a API) send(ctx context.Context, content string, maxTokens int, lg *Log) (string, error) {

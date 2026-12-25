@@ -33,7 +33,7 @@ Run `diffora view` inside a clone of the PR's repository. The page takes from ha
 You need:
 
 - the [GitHub CLI](https://cli.github.com), signed in (`gh auth login`)
-- [Claude Code](https://claude.com/claude-code), signed in, or `ANTHROPIC_API_KEY` set, to draft a missing station file and write the review
+- [Claude Code](https://claude.com/claude-code), signed in, `ANTHROPIC_API_KEY` set, or an OpenAI-compatible server (`-backend openai`), to draft a missing station file and write the review
 
 For other install options, see the [Quickstart](docs/quickstart.md).
 
@@ -62,7 +62,7 @@ Agents put more code into a pull request than a person can read line by line, an
 
 Have an idea or feedback? [Open an issue](https://github.com/Diffora-dev/diffora/issues/new/choose) or start a [discussion](https://github.com/Diffora-dev/diffora/discussions).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). A new language parser is the easiest place to start: Rust, C#, JavaScript and an OpenAI-compatible backend are open [good first issues](https://github.com/Diffora-dev/diffora/labels/good%20first%20issue). Report security problems privately: [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). A new language parser is the easiest place to start: Rust, C# and JavaScript are open [good first issues](https://github.com/Diffora-dev/diffora/labels/good%20first%20issue). Report security problems privately: [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
