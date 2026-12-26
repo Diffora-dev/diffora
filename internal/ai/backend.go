@@ -53,7 +53,7 @@ func openAI(model string) (llm.Model, error) {
 		return nil, fmt.Errorf("bad OPENAI_BASE_URL: %w", err)
 	}
 	if m.Model == "" {
-		return nil, errors.New("the openai backend needs a model: use -model or set DIFFORA_MODEL")
+		return nil, errors.New("the openai backend needs a model: use -model or set DIFFORA_MODEL (llm.model in .diffora/config.yaml is read only without -backend)")
 	}
 	return m, nil
 }

@@ -61,7 +61,7 @@ func TestInitWithTheOpenAIBackend(t *testing.T) {
 	// -backend beats the config, and the config's model does not follow it.
 	models = nil
 	errw.Reset()
-	if code := run([]string{"init", "-C", dir, "-force", "-review-backend", "none", "-backend", "openai"}, &out, &errw); code != 2 || len(models) != 0 || !strings.Contains(errw.String(), "needs a model") {
+	if code := run([]string{"init", "-C", dir, "-force", "-review-backend", "none", "-backend", "openai"}, &out, &errw); code != 2 || len(models) != 0 || !strings.Contains(errw.String(), "llm.model in .diffora/config.yaml is read only without -backend") {
 		t.Errorf("exit %d, models %v: %s", code, models, errw.String())
 	}
 	if code := run([]string{"init", "-C", dir, "-force", "-review-backend", "none", "-backend", "claude", "-claude-bin", fakeClaude(t, stationFile)}, &out, &errw); len(models) != 0 {

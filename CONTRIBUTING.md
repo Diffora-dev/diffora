@@ -25,9 +25,8 @@ You need:
   Debian/Ubuntu.
 - git.
 - For `view` and `serve`: the [GitHub CLI](https://cli.github.com), logged in.
-- For `init` and the other LLM features: the `claude` CLI, `ANTHROPIC_API_KEY`, or an
-  OpenAI-compatible server.
-  The tests need neither.
+- For `init` and the other LLM features: the `claude` CLI, `ANTHROPIC_API_KEY`
+  or an OpenAI-compatible server. The tests need none of them.
 
 ```sh
 go build -o diffora ./cmd/diffora

@@ -33,7 +33,7 @@ Run `diffora view` inside a clone of the PR's repository. The page takes from ha
 You need:
 
 - the [GitHub CLI](https://cli.github.com), signed in (`gh auth login`)
-- [Claude Code](https://claude.com/claude-code), signed in, `ANTHROPIC_API_KEY` set, or an OpenAI-compatible server (`-backend openai`), to draft a missing station file and write the review
+- an LLM: [Claude Code](https://claude.com/claude-code) signed in, `ANTHROPIC_API_KEY` set, or an OpenAI-compatible server (`-backend openai`), to draft a missing station file and write the review
 
 For other install options, see the [Quickstart](docs/quickstart.md).
 
