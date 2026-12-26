@@ -19,6 +19,9 @@ things.
 
 ### Added
 
+- `-backend openai` works with any OpenAI-compatible server, such as OpenAI,
+  Ollama, vLLM or a gateway. Set `OPENAI_API_KEY` and `OPENAI_BASE_URL`, or pick
+  the backend and model under `llm` in `.diffora/config.yaml`.
 - `map` checks whether the pull request conflicts with the latest base branch
   (git 2.38 or later), and the page shows a banner such as "3 files conflict
   with main (as of abc1234)", or "could not check for conflicts".

@@ -6,6 +6,9 @@
 //	                         # root, "~/" means the home folder
 //	metrics:
 //	  enabled: true          # default true; local only, see package metrics
+//	llm:
+//	  backend: auto          # auto, claude, api or openai; -backend wins
+//	  model: ""              # used with this backend unless a model is given
 //	review:
 //	  backend: auto          # auto (codex if ready), codex, same or none
 //	  model: ""              # reviewer model; empty means the reviewer's default
@@ -20,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
@@ -38,13 +42,16 @@ type Config struct {
 
 	MetricsEnabled bool // local fix-time records; default true
 
+	Backend string // how to reach an LLM: auto, claude, api or openai
+	Model   string // model for Backend; "" means the backend's default
+
 	ReviewBackend string // who reviews the init draft: auto, codex, same or none
 	ReviewModel   string // reviewer model; "" means the reviewer's default
 }
 
 // Default returns the settings used when there is no config file.
 func Default() Config {
-	return Config{LogEnabled: true, LogDir: DefaultLogDir, MetricsEnabled: true, ReviewBackend: "auto"}
+	return Config{LogEnabled: true, LogDir: DefaultLogDir, MetricsEnabled: true, Backend: "auto", ReviewBackend: "auto"}
 }
 
 // Load reads the config of the repo at dir. A missing file gives the defaults.
@@ -82,14 +89,20 @@ func Load(dir string) (Config, error) {
 			}
 			continue
 		}
+		if p.Key == "llm" {
+			if err := loadAgent(p, &c.Backend, &c.Model, "auto", "claude", "api", "openai"); err != nil {
+				return Default(), err
+			}
+			continue
+		}
 		if p.Key == "review" {
-			if err := loadReview(p, &c); err != nil {
+			if err := loadAgent(p, &c.ReviewBackend, &c.ReviewModel, "auto", "codex", "same", "none"); err != nil {
 				return Default(), err
 			}
 			continue
 		}
 		if p.Key != "logging" {
-			return Default(), fmt.Errorf("%s: line %d: unknown key %q (known: logging, metrics, review, telemetry)", File, p.Line, p.Key)
+			return Default(), fmt.Errorf("%s: line %d: unknown key %q (known: llm, logging, metrics, review, telemetry)", File, p.Line, p.Key)
 		}
 		if p.Val.Kind != yamlsubset.Map {
 			return Default(), fmt.Errorf("%s: line %d: logging must contain enabled and/or dir", File, p.Line)
@@ -162,10 +175,10 @@ func enabledValue(q yamlsubset.Pair) (bool, error) {
 	return false, fmt.Errorf("%s: line %d: enabled must be true or false, got %q", File, q.Line, q.Val.Value)
 }
 
-// loadReview reads the review section: backend and model.
-func loadReview(p yamlsubset.Pair, c *Config) error {
+// loadAgent reads a section that picks an LLM: backend, one of known, and model.
+func loadAgent(p yamlsubset.Pair, backend, model *string, known ...string) error {
 	if p.Val.Kind != yamlsubset.Map {
-		return fmt.Errorf("%s: line %d: review must contain backend and/or model", File, p.Line)
+		return fmt.Errorf("%s: line %d: %s must contain backend and/or model", File, p.Line, p.Key)
 	}
 	for _, q := range p.Val.Pairs {
 		if q.Val.Kind != yamlsubset.Scalar {
@@ -173,16 +186,16 @@ func loadReview(p yamlsubset.Pair, c *Config) error {
 		}
 		switch q.Key {
 		case "backend":
-			switch v := strings.ToLower(q.Val.Value); v {
-			case "auto", "codex", "same", "none":
-				c.ReviewBackend = v
-			default:
-				return fmt.Errorf("%s: line %d: backend must be auto, codex, same or none, got %q", File, q.Line, q.Val.Value)
+			v := strings.ToLower(q.Val.Value)
+			if !slices.Contains(known, v) {
+				last := len(known) - 1
+				return fmt.Errorf("%s: line %d: backend must be %s or %s, got %q", File, q.Line, strings.Join(known[:last], ", "), known[last], q.Val.Value)
 			}
+			*backend = v
 		case "model":
-			c.ReviewModel = q.Val.Value
+			*model = q.Val.Value
 		default:
-			return fmt.Errorf("%s: line %d: unknown key %q under review (known: backend, model)", File, q.Line, q.Key)
+			return fmt.Errorf("%s: line %d: unknown key %q under %s (known: backend, model)", File, q.Line, q.Key, p.Key)
 		}
 	}
 	return nil

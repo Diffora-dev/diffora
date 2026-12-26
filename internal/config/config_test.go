@@ -131,3 +131,23 @@ func TestReviewSection(t *testing.T) {
 		t.Error("unknown key should be an error")
 	}
 }
+
+func TestLLMSection(t *testing.T) {
+	if c := Default(); c.Backend != "auto" || c.Model != "" {
+		t.Errorf("defaults: %+v", c)
+	}
+	c, err := Load(put(t, "llm:\n  backend: openai\n  model: m-1\n"))
+	if err != nil || c.Backend != "openai" || c.Model != "m-1" || c.ReviewBackend != "auto" {
+		t.Errorf("got %+v, %v", c, err)
+	}
+	for body, want := range map[string]string{
+		"llm:\n  backend: codex\n": "backend must be auto, claude, api or openai",
+		// A repo must not choose where the user's key and prompts go.
+		"llm:\n  base_url: https://example.com/v1\n": "unknown key \"base_url\"",
+		"llm:\n  key: x\n":                           "unknown key \"key\"",
+	} {
+		if _, err := Load(put(t, body)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v, want %q", body, err, want)
+		}
+	}
+}

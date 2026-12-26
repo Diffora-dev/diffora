@@ -35,7 +35,7 @@ From a repository you want to map:
 diffora init -C /path/to/repo
 ```
 
-This asks an LLM for a first draft of `.diffora/stations.yaml`. It uses the Anthropic API if `ANTHROPIC_API_KEY` is set, and otherwise your existing Claude Code login (the `claude` command). Either way, you need one of the two. See [Drafting with `init`](/docs/cli-reference#diffora-init).
+This asks an LLM for a first draft of `.diffora/stations.yaml`. It uses the Anthropic API if `ANTHROPIC_API_KEY` is set, and otherwise your existing Claude Code login (the `claude` command). To use OpenAI, Ollama or another OpenAI-compatible server instead, pass `-backend openai`. See [Drafting with `init`](/docs/cli-reference#diffora-init).
 
 Treat the draft as a starting point to correct, not a finished file. `init` checks it and asks the model to fix problems up to two times. The exit code tells you how it went: `0` means it wrote `.diffora/stations.yaml` with no errors, `1` means errors remain, so it saved the draft as `.diffora/stations.draft.yaml` and did not write `stations.yaml`, and `2` means it could not run.
 

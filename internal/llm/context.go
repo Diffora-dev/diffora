@@ -100,6 +100,21 @@ func PickKeyFiles(files []string) []string {
 	return picked
 }
 
+// promptWithContext is the prompt for a model that cannot explore the repo: when
+// the request asks to explore, the file tree and key files are added to it.
+func (r Request) promptWithContext() (string, error) {
+	if !r.Explore {
+		return r.Prompt, nil
+	}
+	files, err := repo.Files(r.Dir, "HEAD")
+	if err != nil {
+		return "", err
+	}
+	repoContext := RepoContext(r.Dir, files)
+	r.Log.Block("repo context sent to the API", repoContext)
+	return r.Prompt + "\n\n" + repoContext, nil
+}
+
 // RepoContext builds the text sent to a model that cannot explore the repo.
 func RepoContext(dir string, files []string) string {
 	var b strings.Builder
