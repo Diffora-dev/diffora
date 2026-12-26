@@ -2,10 +2,8 @@
 # The checks a change must pass before it merges. CI, foreman and people all run
 # this one script, so a new check goes here and nowhere else.
 #
-#   scripts/verify.sh              run every check
 #   scripts/verify.sh go web       run only the named groups
 #
-# Groups: go, web, template. CI runs each group as its own job.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -45,6 +43,27 @@ check_template() {
 	fi
 }
 
+check_docker() {
+	step "docker: build the image and start it with nothing configured"
+	unset GH_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
+	trap 'docker compose -p diffora-smoke down -v' EXIT
+	docker compose -p diffora-smoke up -d --build
+	step "docker: GET / at localhost:8080 answers 200"
+	local code=000
+	for _ in $(seq 30); do
+		code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/) && break
+		sleep 1
+	done
+	[ "$code" = 200 ] || { echo "GET /: got $code, want 200" >&2; docker compose -p diffora-smoke logs; return 1; }
+	step "docker: a foreign Host is refused"
+	code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://localhost:8080/)
+	[ "$code" = 421 ] || { echo "foreign Host: got $code, want 421" >&2; return 1; }
+	step "docker: Claude Code runs and serve uses it"
+	docker compose -p diffora-smoke exec -T diffora claude --version
+	docker compose -p diffora-smoke logs | grep -q 'backend="claude CLI"' ||
+		{ echo "serve did not pick Claude Code" >&2; docker compose -p diffora-smoke logs; return 1; }
+}
+
 groups=("$@")
 if [ ${#groups[@]} -eq 0 ]; then
 	groups=(go web template)
@@ -55,8 +74,9 @@ for g in "${groups[@]}"; do
 	go) check_go ;;
 	web) check_web ;;
 	template) check_template ;;
+	docker) check_docker ;;
 	*)
-		echo "verify.sh: unknown group '$g' (expected go, web or template)" >&2
+		echo "verify.sh: unknown group '$g' (expected go, web, template or docker)" >&2
 		exit 2
 		;;
 	esac
