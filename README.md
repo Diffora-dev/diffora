@@ -50,6 +50,7 @@ Agents put more code into a pull request than a person can read line by line, an
 ## Docs
 
 - [Quickstart](docs/quickstart.md)
+- [Self-hosting](docs/self-hosting.md): run it in Docker for your private repositories
 - [Reading a review](docs/reading-a-review.md): the panels, the route and the map
 - [Viewing a pull request](docs/viewing-a-pr.md): local branches, GitHub PRs, `diffora serve`, comments
 - [Station file](docs/station-file.md)
