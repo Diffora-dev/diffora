@@ -41,7 +41,7 @@ body:
     id: backend
     attributes:
       label: LLM backend
-      options: [claude CLI, Anthropic API, Not involved, Not sure]
+      options: [claude CLI, Anthropic API, OpenAI-compatible API, Not involved, Not sure]
   - type: textarea
     id: logs
     attributes:

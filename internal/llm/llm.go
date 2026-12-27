@@ -15,8 +15,21 @@ type Model interface {
 }
 
 func WrittenBy(m Model) string {
-	if a, ok := m.(API); ok {
-		return a.model()
+	switch m := m.(type) {
+	case API:
+		return m.model()
+	case OpenAI:
+		return m.Model
 	}
 	return m.Name()
+}
+
+// Explores reports whether m can read the repo by itself. The API backends
+// cannot; they are sent the file tree and key files instead.
+func Explores(m Model) bool {
+	switch m.(type) {
+	case API, OpenAI:
+		return false
+	}
+	return true
 }

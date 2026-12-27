@@ -11,6 +11,14 @@ things.
 
 ## Unreleased
 
+### Added
+
+- `-backend openai` works with any OpenAI-compatible server, such as OpenAI,
+  Ollama, vLLM or a gateway. Set `OPENAI_API_KEY` and `OPENAI_BASE_URL`, or pick
+  the backend and model under `llm` in `.diffora/config.yaml`.
+- `view` and `serve` read `DIFFORA_MODEL` as the default for `-model`, as `init`
+  and `map` do.
+
 ## [0.2.0] - 2026-12-26
 
 ### Fixed
