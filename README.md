@@ -37,6 +37,15 @@ You need:
 
 For other install options, see the [Quickstart](docs/quickstart.md).
 
+## Run it in Docker, for private repositories
+
+```bash
+git clone https://github.com/Diffora-dev/diffora && cd diffora
+GH_TOKEN=$(gh auth token) ANTHROPIC_API_KEY=sk-ant-… docker compose up
+```
+
+Open http://localhost:8080 and paste a PR link, public or private. With a Claude subscription, pass `CLAUDE_CODE_OAUTH_TOKEN` instead of the API key. See [Self-hosting](docs/self-hosting.md).
+
 ## Why
 
 Agents put more code into a pull request than a person can read line by line, and a diff is a flat list of files in alphabetical order. Diffora shows you where to spend your review time:
@@ -50,6 +59,7 @@ Agents put more code into a pull request than a person can read line by line, an
 ## Docs
 
 - [Quickstart](docs/quickstart.md)
+- [Self-hosting](docs/self-hosting.md): run it in Docker for your private repositories
 - [Reading a review](docs/reading-a-review.md): the panels, the route and the map
 - [Viewing a pull request](docs/viewing-a-pr.md): local branches, GitHub PRs, `diffora serve`, comments
 - [Station file](docs/station-file.md)

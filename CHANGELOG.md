@@ -11,6 +11,16 @@ things.
 
 ## Unreleased
 
+### Added
+
+- `-backend openai` works with any OpenAI-compatible server, such as OpenAI,
+  Ollama, vLLM or a gateway. Set `OPENAI_API_KEY` and `OPENAI_BASE_URL`, or pick
+  the backend and model under `llm` in `.diffora/config.yaml`.
+- `view` and `serve` read `DIFFORA_MODEL` as the default for `-model`, as `init`
+  and `map` do.
+
+## [0.2.0] - 2026-12-26
+
 ### Fixed
 
 - TypeScript imports that only a `.js`, `.jsx`, `.mts` or `.d.ts` file
@@ -19,11 +29,12 @@ things.
 
 ### Added
 
-- `-backend openai` works with any OpenAI-compatible server, such as OpenAI,
-  Ollama, vLLM or a gateway. Set `OPENAI_API_KEY` and `OPENAI_BASE_URL`, or pick
-  the backend and model under `llm` in `.diffora/config.yaml`.
-- `view` and `serve` read `DIFFORA_MODEL` as the default for `-model`, as `init`
-  and `map` do.
+- Self-hosting: `docker compose up` runs Diffora on your own machine and opens
+  pull requests in private repositories. The image is published to
+  `ghcr.io/diffora-dev/diffora` for linux/amd64 and linux/arm64. See
+  [docs/self-hosting.md](docs/self-hosting.md).
+- `serve -private` opens private repositories. Without it, `serve` refuses them
+  as before.
 - `map` checks whether the pull request conflicts with the latest base branch
   (git 2.38 or later), and the page shows a banner such as "3 files conflict
   with main (as of abc1234)", or "could not check for conflicts".
@@ -95,4 +106,5 @@ First tagged release.
 - Docs served at `/docs`, with `/llms.txt` for agents.
 - Homebrew install: `brew install Diffora-dev/tap/diffora`.
 
+[0.2.0]: https://github.com/Diffora-dev/diffora/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Diffora-dev/diffora/releases/tag/v0.1.0

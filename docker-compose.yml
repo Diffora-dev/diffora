@@ -1,0 +1,15 @@
+services:
+  diffora:
+    image: ghcr.io/diffora-dev/diffora:latest
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - diffora-cache:/cache
+    environment:
+      GH_TOKEN:
+      ANTHROPIC_API_KEY:
+      CLAUDE_CODE_OAUTH_TOKEN:
+
+volumes:
+  diffora-cache:

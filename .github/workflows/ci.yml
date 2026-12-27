@@ -34,6 +34,12 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: scripts/verify.sh web
 
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/verify.sh docker
+
   template:
     runs-on: ubuntu-latest
     steps:
