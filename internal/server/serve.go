@@ -875,7 +875,7 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	// The default is auto, not the llm section of a config file: the repos served
 	// here are other people's, so theirs is not read.
 	backend := fs.String("backend", "auto", "how to reach an LLM: auto, claude, api or openai")
-	model := fs.String("model", "", "model for the api or openai backend")
+	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api or openai backend")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
 	noRoute := fs.Bool("no-route", false, "do not ask an LLM to write the review route")
 	noTrace := fs.Bool("no-trace", false, "match files to stations only")

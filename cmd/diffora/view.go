@@ -76,7 +76,7 @@ func runView(args []string, out, errw io.Writer) int {
 	open := fs.Bool("open", false, "open the page in the default browser")
 	noRoute := fs.Bool("no-route", false, "do not ask an LLM to write the review route")
 	backend := fs.String("backend", "", "how to reach an LLM: auto, claude, api or openai (default: llm.backend in .diffora/config.yaml, else auto)")
-	model := fs.String("model", "", "model for the api or openai backend")
+	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api or openai backend")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
 	reviewer := fs.Bool("reviewer", false, "show only the review file kept for this commit; never call an LLM")
 	rescan := fs.Bool("rescan", false, "scan the code again even if a saved result exists")

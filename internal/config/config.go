@@ -43,7 +43,7 @@ type Config struct {
 	MetricsEnabled bool // local fix-time records; default true
 
 	Backend string // how to reach an LLM: auto, claude, api or openai
-	Model   string // model for Backend; "" means the backend's default
+	Model   string // model for Backend; "" means its default, or an error for openai, which has none
 
 	ReviewBackend string // who reviews the init draft: auto, codex, same or none
 	ReviewModel   string // reviewer model; "" means the reviewer's default

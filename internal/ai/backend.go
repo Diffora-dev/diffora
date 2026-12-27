@@ -42,9 +42,6 @@ func PickBackend(name, apiKey, model, claudeBin string) (llm.Model, error) {
 // are never read from .diffora/config.yaml: that file belongs to the repo, and a
 // repo must not be able to send the user's key or prompts to a server it chose.
 func openAI(model string) (llm.Model, error) {
-	if model == "" {
-		model = os.Getenv("DIFFORA_MODEL") // view and serve do not read it into -model
-	}
 	m := llm.OpenAI{Key: os.Getenv("OPENAI_API_KEY"), Model: model, BaseURL: os.Getenv("OPENAI_BASE_URL")}
 	if m.Key == "" && m.BaseURL == "" {
 		return nil, errors.New("the openai backend needs OPENAI_API_KEY to be set, or OPENAI_BASE_URL for a server that needs no key")

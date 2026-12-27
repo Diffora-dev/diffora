@@ -68,3 +68,14 @@ func TestInitWithTheOpenAIBackend(t *testing.T) {
 		t.Errorf("exit %d: -backend claude called the config's backend", code)
 	}
 }
+
+func TestModelDefaultsToTheEnvironment(t *testing.T) {
+	t.Setenv("DIFFORA_MODEL", "from-env")
+	for _, cmd := range []string{"init", "map", "view", "serve"} {
+		var out, errw bytes.Buffer
+		run([]string{cmd, "-h"}, &out, &errw)
+		if s := out.String() + errw.String(); !strings.Contains(s, `(default "from-env")`) {
+			t.Errorf("%s does not read DIFFORA_MODEL into -model:\n%s", cmd, s)
+		}
+	}
+}

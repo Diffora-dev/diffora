@@ -183,7 +183,7 @@ Settings live in `.diffora/config.yaml`. The file is optional, and unknown keys 
 ```yaml
 llm:
   backend: auto          # auto, claude, api or openai
-  model: ""              # model for this backend; empty means its default
+  model: ""              # model for this backend; empty means its default (openai has none, so set one)
 logging:
   enabled: true          # false turns the run log off
   dir: .diffora/logs     # relative paths are from the repo root; "~/" and absolute paths work
@@ -210,4 +210,4 @@ Command-line flags override the file.
 | `ANTHROPIC_API_KEY` | `init`, `map`, `view`, `serve` | Selects the `api` backend under `-backend auto` |
 | `OPENAI_API_KEY` | `init`, `map`, `view`, `serve` | Key for the `openai` backend. Not needed when `OPENAI_BASE_URL` is a server without keys |
 | `OPENAI_BASE_URL` | `init`, `map`, `view`, `serve` | Server for the `openai` backend, usually ending in `/v1`. Default `https://api.openai.com/v1` |
-| `DIFFORA_MODEL` | `init`, `map`; with the `openai` backend also `view`, `serve` | Default for `-model` |
+| `DIFFORA_MODEL` | `init`, `map`, `view`, `serve` | Default for `-model` |
