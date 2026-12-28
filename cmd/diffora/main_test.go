@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
@@ -788,6 +789,23 @@ func TestNoStoriesIsGoneNoRouteReplacesIt(t *testing.T) {
 		run([]string{cmd, "-no-route", "-h"}, &out, &errw)
 		if strings.Contains(errw.String(), "not defined: -no-route") {
 			t.Errorf("%s does not take -no-route: %q", cmd, errw.String())
+		}
+	}
+}
+
+func TestViewAndServeHelpExplainModelAndTracing(t *testing.T) {
+	for _, cmd := range []string{"map", "view", "serve"} {
+		var out, errw bytes.Buffer
+		if code := run([]string{cmd, "-h"}, &out, &errw); code != 2 {
+			t.Errorf("%s -h: exit %d", cmd, code)
+		}
+		for _, want := range []string{
+			"model for the api backend (default " + llm.DefaultModel + ") or the openai backend (no default)",
+			"match files to stations only; do not follow changed lines to the lines they cross",
+		} {
+			if !strings.Contains(errw.String(), want) {
+				t.Errorf("%s -h: missing %q in %q", cmd, want, errw.String())
+			}
 		}
 	}
 }
