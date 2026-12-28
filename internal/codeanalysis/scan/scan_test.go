@@ -97,14 +97,43 @@ edges:
 }
 
 func TestRunReportsStationFileErrors(t *testing.T) {
-	dir := t.TempDir()
-	git(t, dir, "init", "-q", "-b", "main")
-	write(t, dir, ".diffora/stations.yaml", "stations:\n  - {id: a}\n")
-	write(t, dir, "a.ts", "def x\n")
-	git(t, dir, "add", "-A")
-	git(t, dir, "commit", "-q", "-m", "x")
-	if _, err := Run(dir, ".diffora/stations.yaml", fakeParser{}); err == nil || !strings.Contains(err.Error(), "diffora check") {
-		t.Errorf("err = %v", err)
+	for _, tc := range []struct {
+		name, source, prefix, detail string
+	}{
+		{
+			name:   "bad glob",
+			source: "stations:\n  - id: app\n    name: App\n    files:\n      - \"a.ts\"\n      - \"/src/**\"\nedges: []\n",
+			prefix: ".diffora/stations.yaml:6: bad-glob:",
+			detail: "files: \"/src/**\"",
+		},
+		{
+			name:   "multiple errors",
+			source: "stations:\n  - {id: app, name: App, files: [\"a.ts\"]}\nedges: []\ntests: [\"/src/**\"]\nnot_tests: [\"/lib/**\"]\n",
+			prefix: ".diffora/stations.yaml:4: bad-glob:",
+			detail: "1 more error",
+		},
+		{
+			name:   "error without line",
+			source: "stations:\n  - {id: app, name: App, files: [\"a.ts\"]}\n  - {id: other, name: Other, files: [\"a.ts\"]}\nedges: []\n",
+			prefix: ".diffora/stations.yaml: double-claimed-file:",
+			detail: "a.ts is claimed",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			git(t, dir, "init", "-q", "-b", "main")
+			write(t, dir, ".diffora/stations.yaml", tc.source)
+			write(t, dir, "a.ts", "def x\n")
+			git(t, dir, "add", "-A")
+			git(t, dir, "commit", "-q", "-m", "x")
+			_, err := Run(dir, ".diffora/stations.yaml", fakeParser{})
+			if err == nil {
+				t.Fatal("expected a station file error")
+			}
+			if msg := err.Error(); !strings.HasPrefix(msg, tc.prefix) || !strings.Contains(msg, tc.detail) || !strings.Contains(msg, "diffora check") {
+				t.Errorf("error = %q, want prefix %q and details %q and check hint", msg, tc.prefix, tc.detail)
+			}
+		})
 	}
 }
 
