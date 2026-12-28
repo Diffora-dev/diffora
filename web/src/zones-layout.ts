@@ -2,6 +2,8 @@
 // tiles inside them, a tile's files as boxes, and the roads between tiles.
 // No DOM here, so it can be tested with node.
 
+import { UNOWNED_ID } from "./model.ts";
+
 /** The smallest a station tile gets. A tile grows to hold its files; the files never shrink. */
 export const TILE = { w: 300, h: 200 };
 export const GAP = 56; // between tiles in a zone: room for five roads side by side, 12px apart
@@ -86,10 +88,12 @@ function pack<T>(items: T[], size: (t: T) => { w: number; h: number }, cols: num
 }
 
 export function layoutZones(stations: StationIn[]): ZonesLayout {
-  const groups: { name: string; sts: StationIn[]; plans: TilePlan[]; at: { x: number; y: number }[]; w: number; h: number }[] = [];
+  const groups: { unowned: boolean; name: string; sts: StationIn[]; plans: TilePlan[]; at: { x: number; y: number }[]; w: number; h: number }[] = [];
   for (const s of stations) {
-    let g = groups.find((x) => x.name === s.group);
-    if (!g) groups.push((g = { name: s.group, sts: [], plans: [], at: [], w: 0, h: 0 }));
+    // Group names are user-defined, including "Unowned". Only the pseudo-station gets its own area.
+    const unowned = s.id === UNOWNED_ID;
+    let g = groups.find((x) => x.unowned === unowned && x.name === s.group);
+    if (!g) groups.push((g = { unowned, name: s.group, sts: [], plans: [], at: [], w: 0, h: 0 }));
     g.sts.push(s);
   }
   // Each tile is as big as its files need; a zone is as big as its tiles need.

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { UNOWNED_ID } from "../src/model.ts";
 import { BAND, DOT, GAP, LABEL, dotPlan, NAMED, ZPAD, LATTICE, TILE, labelText, labelWidth, layoutTile, layoutZones, leaderPath, placeLabels, roadPath, roundPath, routeRoads, stationColumns, tilePlan, zoneColumns } from "../src/zones-layout.ts";
 
 const st = (group: string, n: number, lit = false) => Array.from({ length: n }, (_, i) => ({ id: `${group}${i}`, group, lit: lit && i === 0 }));
@@ -269,4 +270,15 @@ test("dots: longer roads get more of them, spaced evenly, and none runs faster t
   assert.ok(long.offsets.every((o) => o <= 0));
   assert.equal(dotPlan([[5, 5]]).len, 0, "a road with no length still gets a dot and no NaN");
   assert.ok(Number.isFinite(dotPlan([[5, 5]]).dur));
+});
+
+test("an author group named Unowned stays separate from the unowned files in either order", () => {
+  const owned = st("Unowned", 2);
+  const files = { id: UNOWNED_ID, group: "Unowned", lit: true };
+  for (const input of [[files, ...owned], [...owned, files]]) {
+    const { zones, tiles } = layoutZones(input);
+    assert.equal(zones.length, 2);
+    assert.deepEqual(zones[tiles.get(UNOWNED_ID)!.zone]!.ids, [UNOWNED_ID]);
+    assert.deepEqual(zones[tiles.get(owned[0]!.id)!.zone]!.ids, owned.map((s) => s.id));
+  }
 });
