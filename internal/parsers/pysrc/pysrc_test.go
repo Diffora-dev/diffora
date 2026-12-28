@@ -80,6 +80,36 @@ func TestImports(t *testing.T) {
 	}
 }
 
+func TestParenthesizedAndNestedImports(t *testing.T) {
+	const src = `from m import (
+    a,
+    b as c,
+)
+
+if TYPE_CHECKING:
+    from p.q import R
+
+def f():
+    import lazy.mod
+    return lazy.mod.x()
+`
+	f, err := New().Parse("pkg/nested.py", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []lang.Import{
+		{Module: "m", Line: 1, EndLine: 4, Specs: []lang.Spec{{Imported: "a", Local: "a"}, {Imported: "b", Local: "c"}}},
+		{Module: "p.q", Line: 7, EndLine: 7, Specs: []lang.Spec{{Imported: "R", Local: "R"}}},
+		{Module: "lazy.mod", Line: 10, EndLine: 10, Specs: []lang.Spec{{Imported: "*", Local: "lazy"}}},
+	}
+	if !reflect.DeepEqual(f.Imports, want) {
+		t.Errorf("imports:\n got %+v\nwant %+v", f.Imports, want)
+	}
+	if len(f.Calls) != 1 || f.Calls[0].Callee != "lazy.mod.x" || f.Calls[0].In != "f" {
+		t.Errorf("want one call to lazy.mod.x in f, got %+v", f.Calls)
+	}
+}
+
 func TestFromImportsAreReExports(t *testing.T) {
 	f := parse(t)
 	var got []string
