@@ -13,6 +13,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/gitaccess"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/prurl"
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
 	"github.com/Diffora-dev/diffora/internal/server"
 	"github.com/Diffora-dev/diffora/internal/stationfile"
@@ -76,11 +77,11 @@ func runView(args []string, out, errw io.Writer) int {
 	open := fs.Bool("open", false, "open the page in the default browser")
 	noRoute := fs.Bool("no-route", false, "do not ask an LLM to write the review route")
 	backend := fs.String("backend", "", "how to reach an LLM: auto, claude, api or openai (default: llm.backend in .diffora/config.yaml, else auto)")
-	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api or openai backend")
+	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+llm.DefaultModel+") or the openai backend (no default)")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
 	reviewer := fs.Bool("reviewer", false, "show only the review file kept for this commit; never call an LLM")
 	rescan := fs.Bool("rescan", false, "scan the code again even if a saved result exists")
-	noTrace := fs.Bool("no-trace", false, "match files to stations only")
+	noTrace := fs.Bool("no-trace", false, "match files to stations only; do not follow changed lines to the lines they cross")
 	edit := fs.Bool("edit", false, "serve the page on 127.0.0.1 so you can edit the map from it (give unowned files to a station, and more); saves go to the local station file")
 	if err := fs.Parse(args); err != nil {
 		return 2
