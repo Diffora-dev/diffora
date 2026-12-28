@@ -59,8 +59,23 @@ func Run(dir, stationsFile string, p lang.Parser) (Result, error) {
 		return Result{}, fmt.Errorf("cannot read %s: %w", stationsFile, err)
 	}
 	sres := stations.Check(string(src), files)
-	if sres.Errors() > 0 {
-		return Result{Stations: sres}, fmt.Errorf("%s has %d errors; run `diffora check` to see them", stationsFile, sres.Errors())
+	if count := sres.Errors(); count > 0 {
+		for _, problem := range sres.Problems {
+			if problem.Level != stations.Error {
+				continue
+			}
+			location := stationsFile
+			if problem.Line > 0 {
+				location = fmt.Sprintf("%s:%d", location, problem.Line)
+			}
+			hint := "run `diffora check` to see all"
+			if more := count - 1; more == 1 {
+				hint = "1 more error; " + hint
+			} else if more > 1 {
+				hint = fmt.Sprintf("%d more errors; %s", more, hint)
+			}
+			return Result{Stations: sres}, fmt.Errorf("%s: %s: %s (%s)", location, problem.Code, problem.Msg, hint)
+		}
 	}
 	return Build(files, func(f string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, f)) }, sres, p), nil
 }
