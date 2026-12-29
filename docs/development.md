@@ -27,7 +27,7 @@ Diffora's code is split into 12 stations, and each station owns one folder:
 - `internal/config` (Configuration): reads `.diffora/config.yaml`.
 - `internal/ai` (AI features): the prompts, chat, station drafting and draft metrics. The same station owns `internal/llm`, the one way to call a model, and `internal/route`, the review route and its review file.
 - `internal/stationfile` (Station file checker): reads and checks the station file, with its glob matching and YAML reader.
-- `internal/prcheck` (Pull request analysis): places a PR's changed files on stations, traces the edges they cross and builds the file graph.
+- `internal/prcheck` (Pull request analysis): places a PR's changed files on stations, traces the edges they cross and builds the file graph. `internal/prcheck/review` reviews a PR against the station rules.
 - `internal/codeanalysis` (Code analysis): `scan` and `verify`.
 - `internal/parsers` (Code parsers): one parser per language, and import resolution.
 - `internal/gitaccess` (Git and GitHub access): every call to git and the `gh` tool, and pull request links.

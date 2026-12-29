@@ -354,3 +354,43 @@ func TestClaimGivesUnownedFilesToAStation(t *testing.T) {
 		}
 	}
 }
+
+func TestEditsKeepTheRules(t *testing.T) {
+	const ruled = `stations:
+  - {id: checkout, name: Checkout, files: ["src/checkout/**", "src/pay.py"], rules: [{id: inline, callers: []}]}
+  - id: payments
+    name: Payments
+    group: Shop
+    files: ["src/payments/**"]
+    rules:
+    # who may charge
+    - id: only-checkout
+      callers: [checkout]
+      mode: block
+edges:
+  - {from: checkout, to: payments}
+`
+	out, err := Apply(ruled, Ops{
+		Rename:     []Rename{{"checkout", "Cart"}, {"payments", "Money"}},
+		Regroup:    []Regroup{{"checkout", "Front"}, {"payments", ""}},
+		AddEdge:    []Edge{{From: "payments", To: "checkout"}},
+		Move:       []Move{{Path: "src/pay.py", To: "payments"}},
+		Claim:      []Claim{{Paths: []string{"jobs/**"}, To: "payments"}},
+		AddStation: []Station{{ID: "docs", Name: "Docs", Files: []string{"docs/**"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := stations.Check(out, []string{"src/checkout/a.py", "src/pay.py", "src/payments/b.py", "jobs/c.py", "docs/x.md"})
+	if res.Errors() > 0 {
+		t.Fatalf("%v\n%s", res.Problems, out)
+	}
+	if len(res.Stations) != 3 || len(res.Stations[0].Rules) != 1 || len(res.Stations[1].Rules) != 1 || !res.Stations[1].Rules[0].Block {
+		t.Errorf("rules lost:\n%s", out)
+	}
+	for _, want := range []string{"rules: [{id: inline, callers: []}]", "    rules:\n    # who may charge\n    - id: only-checkout\n      callers: [checkout]\n      mode: block\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}

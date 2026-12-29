@@ -64,6 +64,18 @@ _Avoid_: report, output, snapshot
 
 ### Reviewing
 
+**Rule**:
+Something the station file says must hold for a station, such as which stations may call it. A pull request is judged by the rules on its base branch.
+_Avoid_: policy, check, constraint
+
+**Finding**:
+One thing a review says about a pull request: a broken rule, a question for a person, or a comment.
+_Avoid_: issue, violation, error
+
+**Outcome**:
+What a review decides about a pull request: pass, block or ask.
+_Avoid_: verdict, status, result
+
 **Draft**:
 The map, route, decisions and recommendation of a pull request while its author can still change them. Diffora writes the first draft; a new commit replaces it with a fresh one.
 _Avoid_: first pass, LLM version

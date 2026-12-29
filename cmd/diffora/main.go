@@ -3,6 +3,7 @@
 //	diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api|openai] [-model name] [-no-log] [-log-dir path] [-claude-bin path] [-timeout 30m]
 //	diffora check [-C dir] [-file path] [-sha rev] [-files-from list.txt]
 //	diffora match -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-json]
+//	diffora review -base rev [-head rev] [-C dir] [-file path]
 //	diffora map   -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-out file.html] [-open]
 //	diffora stats [-C dir] [-file path] [-json]
 //	diffora verify [-C dir] [-file path] [-sites n] [-json]
@@ -59,6 +60,8 @@ func run(args []string, out, errw io.Writer) int {
 			return runInit(context.Background(), args[1:], out, errw)
 		case "match":
 			return runMatch(args[1:], out, errw)
+		case "review":
+			return runReview(args[1:], out, errw)
 		case "map":
 			return runMap(args[1:], out, errw)
 		case "view":
@@ -73,7 +76,7 @@ func run(args []string, out, errw io.Writer) int {
 			return runScan(args[1:], out, errw)
 		}
 	}
-	fmt.Fprintln(errw, "usage:\n  diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api|openai] [-model name] [-no-log] [-log-dir path]\n  diffora check [-C dir] [-file path] [-sha rev] [-files-from list.txt]\n  diffora match -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-json]\n  diffora map   -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-out file.html] [-open]\n  diffora view  <PR number or URL> [-C dir] [-remote origin] [-out file.html] [-open] [-edit] [map flags]\n  diffora serve [-addr 127.0.0.1:8080] [-cache dir] [-backend auto|claude|api|openai] [-model name] [-no-route] [-no-trace] [-private]\n  diffora stats [-C dir] [-file path] [-json]\n  diffora verify [-C dir] [-file path] [-sites n] [-json]\n  diffora scan  [-C dir] [-file path] [-sites n] [-unresolved] [-from file [-name symbol]]")
+	fmt.Fprintln(errw, "usage:\n  diffora init  [-C dir] [-out path] [-force] [-backend auto|claude|api|openai] [-model name] [-no-log] [-log-dir path]\n  diffora check [-C dir] [-file path] [-sha rev] [-files-from list.txt]\n  diffora match -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-json]\n  diffora review -base rev [-head rev] [-C dir] [-file path]\n  diffora map   -base rev [-head rev] [-C dir] [-file path] [-stations-rev rev] [-out file.html] [-open]\n  diffora view  <PR number or URL> [-C dir] [-remote origin] [-out file.html] [-open] [-edit] [map flags]\n  diffora serve [-addr 127.0.0.1:8080] [-cache dir] [-backend auto|claude|api|openai] [-model name] [-no-route] [-no-trace] [-private]\n  diffora stats [-C dir] [-file path] [-json]\n  diffora verify [-C dir] [-file path] [-sites n] [-json]\n  diffora scan  [-C dir] [-file path] [-sites n] [-unresolved] [-from file [-name symbol]]")
 	return 2
 }
 

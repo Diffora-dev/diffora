@@ -42,8 +42,17 @@ type Station struct {
 	// station with files they are libraries the station is built on (such as
 	// winston for logging); they draw no line and just count as claimed.
 	Packages []string
+	Rules    []Rule
 	Line     int
 	pats     []*glob.Pattern
+}
+
+// Rule is something that must hold for a station: which stations may call it.
+type Rule struct {
+	ID      string
+	Callers []string // station ids; empty means no other station may call
+	Block   bool     // break the build, not only report
+	Line    int
 }
 
 // Edge is a line between two stations.
@@ -76,6 +85,11 @@ func (r Result) IsTest(path string, builtin func(string) bool) bool {
 
 // Errors counts problems with level Error.
 func (r Result) Errors() int { return r.count(Error) }
+
+// FirstError is the first problem with level Error. Call it only when Errors is not 0.
+func (r Result) FirstError() Problem {
+	return r.Problems[0] // finish sorts errors first
+}
 
 // Warnings counts problems with level Warning.
 func (r Result) Warnings() int { return r.count(Warning) }
@@ -117,7 +131,14 @@ const (
 var slugRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 type checker struct {
-	res Result
+	res       Result
+	ruleLists []ruleNode
+}
+
+// ruleNode is one station's rules list, checked once every station id is known.
+type ruleNode struct {
+	station int
+	n       *yamlsubset.Node
 }
 
 func (c *checker) add(l Level, code string, line int, format string, args ...any) {
@@ -145,6 +166,7 @@ func Check(src string, files []string) Result {
 	c.keys(root, "the file", "stations", "edges", "hide", "tests", "not_tests")
 
 	stations := c.stations(root)
+	c.rules(stations)
 	c.edges(root, stations)
 	c.hide(root)
 	if files != nil {
@@ -245,7 +267,7 @@ func (c *checker) stations(root *yamlsubset.Node) map[string]bool {
 			c.add(Error, "bad-shape", it.Line, "each station must be a mapping with id, name and optional files")
 			continue
 		}
-		c.keys(it, "a station", "id", "name", "group", "files", "packages")
+		c.keys(it, "a station", "id", "name", "group", "files", "packages", "rules")
 		st := Station{Line: it.Line}
 
 		if v, ok := c.scalar(it.Get("id"), "id"); !ok || v == "" {
@@ -308,12 +330,66 @@ func (c *checker) stations(root *yamlsubset.Node) map[string]bool {
 			}
 		}
 
+		if rn := it.Get("rules"); rn != nil {
+			c.ruleLists = append(c.ruleLists, ruleNode{len(c.res.Stations), rn})
+		}
+
 		if st.ID != "" && slugRE.MatchString(st.ID) {
 			ids[st.ID] = true
 		}
 		c.res.Stations = append(c.res.Stations, st)
 	}
 	return ids
+}
+
+func (c *checker) rules(stationIDs map[string]bool) {
+	seen := map[string]bool{}
+	for _, l := range c.ruleLists {
+		for _, it := range c.list(l.n, "rules") {
+			if it.Kind != yamlsubset.Map {
+				c.add(Error, "bad-shape", it.Line, "each rule must be a mapping like {id: only-checkout, callers: [checkout]}")
+				continue
+			}
+			c.keys(it, "a rule", "id", "callers", "mode")
+			r := Rule{Line: it.Line}
+			if v, ok := c.scalar(it.Get("id"), "id"); !ok || v == "" {
+				if it.Get("id") == nil || ok {
+					c.add(Error, "missing-field", it.Line, "rule is missing \"id\"")
+				}
+			} else {
+				r.ID = v
+				switch {
+				case !slugRE.MatchString(v) || len(v) > maxID:
+					c.add(Error, "bad-slug", it.Line, "rule id %q must be lowercase letters, digits and \"-\", start with a letter or digit, and be at most %d characters", v, maxID)
+				case seen[v]:
+					c.add(Error, "duplicate-id", it.Line, "id %q is used by more than one rule", v)
+				}
+				seen[v] = true
+			}
+			cn := it.Get("callers")
+			if cn == nil {
+				c.add(Error, "missing-field", it.Line, "rule %q is missing \"callers\" (use \"callers: []\" for none)", r.ID)
+			} else {
+				for _, ci := range c.list(cn, "callers") {
+					if v, ok := c.scalar(ci, "callers entry"); ok {
+						if !stationIDs[v] {
+							c.add(Error, "unresolved-ref", ci.Line, "rule %q names %q, which is not a station", r.ID, v)
+						}
+						r.Callers = append(r.Callers, v)
+					}
+				}
+			}
+			if mn := it.Get("mode"); mn != nil {
+				if v, ok := c.scalar(mn, "mode"); ok {
+					if v != "report" && v != "block" {
+						c.add(Error, "bad-rule", mn.Line, "mode %q must be report or block", v)
+					}
+					r.Block = v == "block"
+				}
+			}
+			c.res.Stations[l.station].Rules = append(c.res.Stations[l.station].Rules, r)
+		}
+	}
 }
 
 func (c *checker) edges(root *yamlsubset.Node, ids map[string]bool) {

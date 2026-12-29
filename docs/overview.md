@@ -48,3 +48,4 @@ Open any public GitHub pull request by swapping `github.com` for the Diffora add
 | `diffora init` | Drafts the station file for a repository with an LLM |
 | `diffora check` | Validates the station file against the repository's files |
 | `diffora match` | Lists a PR's changed files and the part that owns each |
+| `diffora review` | Checks a PR against the rules in the station file: pass, block or ask |

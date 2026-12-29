@@ -41,6 +41,7 @@ edges:
   - {from: ai, to: prcheck, label: groups diff by station}
   - {from: ai, to: analysis, label: verifies draft edges}
   - {from: prcheck, to: parsers, label: reads symbols}
+  - {from: prcheck, to: analysis, label: scans for review}
   - {from: prcheck, to: stationfile, label: reads station globs}
   - {from: prcheck, to: git, label: reads changed files}
   - {from: analysis, to: parsers, label: parses source files}

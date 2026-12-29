@@ -52,6 +52,7 @@ hide: [".github/**", "docs/**"]             # not part of the system
 | `group` | no | Zone name, up to 28 characters. Stations with the same group are drawn together in one colored zone. Zones run left to right in order of first appearance in the file. Case counts, so spell each group the same everywhere |
 | `packages` | no | Package names as the code imports them: npm (`pg`), Go import paths (`database/sql`), Python modules (`boto3`) or Java packages (`com.stripe`); in Python and Java, "under" means after a `.`. On an outside station (no `files`) they stand for that service, for example `[pg, drizzle-orm/node-postgres]`: `diffora verify` matches them against the code's imports to confirm a line to that station. A name matches itself and anything under it (`pg` matches `pg/lib/x`). Without `packages`, an outside station is matched by name: its id must appear as a whole word in the package name (`sqs` in `@aws-sdk/client-sqs`), and the result says so. On a station with `files` they are libraries the station is built on (`winston` for logging, `react-email` for notifications): no line is drawn, and the packages stop appearing in the list of outside packages nobody claims |
 | `files` | no | A list of globs. A station with `files` is inside the repo. A station without `files` is outside it (an external service, a database) |
+| `rules` | no | A list of rules for `diffora review`. Each is `{id, callers, mode}`: `id` is a slug unique among all rules, `callers` lists the station ids that may call this station (`[]` for none), and `mode` is `report` (the default) or `block` |
 
 Nothing else.
 
@@ -125,11 +126,12 @@ Each step adds to one problem list and keeps going, so a run shows everything th
 | `bad-packages` | error | A `packages` entry that is empty or has spaces |
 | `bad-glob` | error | A glob that is empty, starts or ends with `/`, or uses `**` inside a segment |
 | `bad-slug` | error | Station id not in the allowed format |
-| `duplicate-id` | error | Two stations share an id |
-| `unresolved-ref` | error | An edge names a station that does not exist |
+| `duplicate-id` | error | Two stations, or two rules, share an id |
+| `unresolved-ref` | error | An edge or a rule names a station that does not exist |
 | `self-loop` | error | An edge from a station to itself |
 | `bad-edge` | error | An edge missing `from` or `to`, or with an empty or too-long label |
 | `bad-prov` | error | A `prov` that is not `code`, `asserted` or `inferred` |
+| `bad-rule` | error | A rule `mode` that is not `report` or `block` |
 | `double-claimed-file` | error | A file matches more than one station, or a station and `hide` |
 | `empty-station` | error | A station's globs match no files |
 | `unowned-file` | warning | A file matches no station and no `hide` |
