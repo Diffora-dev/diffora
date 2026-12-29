@@ -19,6 +19,36 @@ https://www.diffora.dev/Diffora-dev/diffora/pull/60
 
 If it's useful, a ⭐ helps other reviewers find it.
 
+## Link every pull request to its map
+
+Add this as `.github/workflows/pr-link.yml` in a public repository. Each new pull request gets one comment with its map link, edited in place when the workflow runs again. It checks out no code and can only write pull request comments.
+
+```yaml
+name: pr-link
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comment the Diffora link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR" --edit-last --create-if-none \
+            --body "View this PR as a map: https://www.diffora.dev/${GH_REPO}/pull/${PR}"
+```
+
+The map needs a station file in your repository. See [Link every pull request to its map](docs/quickstart.md#link-every-pull-request-to-its-map) for what the page shows without one and how to add it.
+
 ## Run it locally
 
 ```bash
