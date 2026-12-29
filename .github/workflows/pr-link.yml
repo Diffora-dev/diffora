@@ -19,4 +19,4 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           gh pr comment "$PR" --edit-last --create-if-none \
-            --body "🗺️ Review this PR on Diffora: https://diffora.dev/${GH_REPO}/pull/${PR}"
+            --body "View this PR as a map: https://www.diffora.dev/${GH_REPO}/pull/${PR}"
