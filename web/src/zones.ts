@@ -452,7 +452,7 @@ export function createZones(container: HTMLElement, o: ZonesOpts): MapView {
   let carry: { paths: string[]; x: number; y: number; on: boolean; ghost?: HTMLElement; at: AssignTarget | null } | null = null;
   const paintDrop = (at: AssignTarget | null): void => {
     for (const [id, g] of tileEls) g.classList.toggle("drop", !!at?.station && at.station === id);
-    for (const { g, z } of zoneEls) g.classList.toggle("drop", !!at?.zone && at.zone === z.name);
+    for (const { g, z } of zoneEls) g.classList.toggle("drop", !!at?.zone && z.hue !== unZone && at.zone === z.name);
   };
   const endCarry = (): void => {
     carry?.ghost?.remove();

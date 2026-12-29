@@ -282,6 +282,9 @@ func (c *checker) stations(root *yamlsubset.Node) map[string]bool {
 					c.add(Error, "bad-group", gn.Line, "group %q is longer than %d characters", v, maxGroup)
 				default:
 					st.Group = v
+					if strings.EqualFold(strings.TrimSpace(v), "Unowned") {
+						c.add(Warning, "reserved-group", gn.Line, "group %q matches the reserved Unowned area name; pick another name to avoid confusion", v)
+					}
 				}
 			}
 		}
