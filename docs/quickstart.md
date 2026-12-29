@@ -41,7 +41,7 @@ jobs:
 
 When a pull request is opened or reopened, it posts one comment, `View this PR as a map: https://www.diffora.dev/<owner>/<repo>/pull/<n>`, and edits that comment instead of adding another when it runs again. It checks out no code and can only write pull request comments, so it is safe on pull requests from forks. Diffora runs this same workflow on its own pull requests. The link works for public repositories only.
 
-Without a station file (`.diffora/stations.yaml`), Diffora cannot draw the map yet. The page says `No station file (.diffora/stations.yaml) for this PR; running diffora init on the latest commit first` and asks an LLM to draft one. If that fails, the page stops with `init did not produce a usable station file` and shows no map.
+If the repository has no station file (`.diffora/stations.yaml`), the page stays on **Preparing...** for a few minutes while Diffora asks an LLM to draft one. Do not count on that draft: when it fails, the page stops with `init did not produce a usable station file (exit 2), so the PR page cannot be built` and shows no map. Nothing is written to your repository either way.
 
 To get a reliable map, commit a station file:
 

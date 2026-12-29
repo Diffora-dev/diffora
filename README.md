@@ -47,7 +47,7 @@ jobs:
             --body "View this PR as a map: https://www.diffora.dev/${GH_REPO}/pull/${PR}"
 ```
 
-The map needs a station file in your repository. See [Link every pull request to its map](docs/quickstart.md#link-every-pull-request-to-its-map) for what the page shows without one and how to add it.
+Without a station file in your repository, the page may show no map. See [Link every pull request to its map](docs/quickstart.md#link-every-pull-request-to-its-map) for what the page shows without one and how to add it.
 
 ## Run it locally
 
