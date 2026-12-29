@@ -140,17 +140,21 @@ diffora review -base origin/main -head HEAD
 | `checked` | The ids of the rules that were judged in full, sorted. A rule with something the review could not read is left out, even if it has a finding |
 | `limits` | What the review cannot see |
 
-When the review cannot follow an import that a rule covers, it asks. It does not ask yet about files it cannot parse. If all the rules it concerns are on `report`, the question shows in `wouldBe` and not in `outcome`. A station file on the base with errors always asks. A block wins over a question, and the result lists both.
+When the review cannot read or follow something that a rule covers, it asks. If all the rules it concerns are on `report`, the question shows in `wouldBe` and not in `outcome`. A station file on the base with errors always asks. A block wins over a question, and the result lists both.
 
 It asks about these, when a file is not allowed to call a station with a `callers` rule:
 
+- A changed code file with no parser or with syntax errors, a script with a `#!` line that it cannot parse, or a build with no parser.
 - A new import that leads to no file in the repo, or to a package that no `package.json` or `go.mod` lists.
 - A new import by a name that is worked out when the code runs: `import(name)`, `require(name)`, `eval`, `importlib`, `import_string`, `sys.path`, `Class.forName`, `//go:linkname`.
+- A change to `imports` in a `package.json`, to `paths` or `baseUrl` in a `tsconfig.json`, or to the package a `tsconfig` or `jsconfig` extends.
+- A submodule, or a symlink that leads out of the repo or to a station with rules.
+- A file, function or class that moves out of a station with rules.
 - An old call whose function or class gets a new name in the same pull request.
 
 A call the base branch already had is a `comment`. If the PR takes one such call away and adds another like it, it may only have moved one, so that is an `ask`. So is an old call in a file that moved to a folder no station owns.
 
-Tracing shows that a forbidden call exists; it cannot show that none does. These gaps are left open, and `limits` names them: calls on variables or fields, code started as another process or by a build tool, a call that an allowed station makes for someone else, ruled code that is copied or moved elsewhere, a changed import map, and code in links, submodules and files Diffora cannot parse.
+Tracing shows that a forbidden call exists; it cannot show that none does. These gaps are left open, and `limits` names them: calls on variables or fields, code started as another process or by a build tool, a call that an allowed station makes for someone else, ruled code that is copied elsewhere or rewritten as it moves, and code in files Diffora does not know as code.
 
 If `-base` has no station file but `-head` does, there are no rules to check yet: the PR passes, with a note on stderr. If neither has one, the review cannot start: exit code `2`.
 

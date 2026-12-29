@@ -128,12 +128,43 @@ func TestReviewBaseRuleJudgesAPRThatDeletesIt(t *testing.T) {
 	}
 }
 
+func TestReviewAsksWhenItCannotRead(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"no parser in the ruled station":     {"src/payments/hook.js": "export const x = 1\n"},
+		"no parser, same language elsewhere": {"src/billing/hook.js": "export const x = 1\n"},
+		"syntax error":                       {"src/billing/run.ts": "export function bill( {{{\n"},
+	} {
+		// A question about a rule on report holds nothing up.
+		for file, want := range map[string]string{ruledFile: "pass", blocking: "ask"} {
+			base := baseRepo()
+			base[stationPath] = file
+			dir := reviewRepo(t, base)
+			commit(t, dir, files)
+			r, code := reviewPR(t, dir)
+			if code != map[string]int{"pass": 0, "ask": 3}[want] || r.Outcome != want || r.WouldBe != "ask" || len(r.Findings) != 1 ||
+				r.Findings[0].Result != "ask" || r.Findings[0].File == "" || len(r.Checked) != 0 {
+				t.Errorf("%s: exit %d %+v", name, code, r)
+			}
+		}
+	}
+}
+
 func TestReviewAsksWhenTheBaseStationFileIsBroken(t *testing.T) {
 	base := baseRepo()
 	base[".diffora/stations.yaml"] = strings.Replace(ruledFile, "[checkout]}", "[chekout]}", 1)
 	dir := reviewRepo(t, base)
 	commit(t, dir, map[string]string{"src/billing/run.ts": callFromBilling})
 	if r, code := reviewPR(t, dir); code != 3 || r.Outcome != "ask" {
+		t.Errorf("exit %d %+v", code, r)
+	}
+}
+
+func TestReviewBlockWinsOverAsk(t *testing.T) {
+	base := baseRepo()
+	base[".diffora/stations.yaml"] = blocking
+	dir := reviewRepo(t, base)
+	commit(t, dir, map[string]string{"src/billing/run.ts": callFromBilling, "src/payments/hook.js": "x\n"})
+	if r, code := reviewPR(t, dir); code != 1 || r.Outcome != "block" || len(r.Findings) != 2 {
 		t.Errorf("exit %d %+v", code, r)
 	}
 }

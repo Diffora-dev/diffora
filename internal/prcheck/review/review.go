@@ -5,7 +5,6 @@ package review
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -28,7 +27,7 @@ const (
 const traceLimit = "Call tracing follows imports. It cannot follow calls made on variables or fields, so it cannot prove there are no other calls."
 
 // openLimit names the gaps that are left open on purpose.
-const openLimit = "Not seen: code started as another process or by a build tool, a call an allowed station makes for someone else, ruled code copied elsewhere or rewritten as it moves, code moved out of a station, a changed import map, and code in links, submodules and files Diffora cannot parse."
+const openLimit = "Not seen: code started as another process or by a build tool, a call an allowed station makes for someone else, ruled code copied elsewhere or rewritten as it moves, and code in files Diffora does not know as code."
 
 // Finding is one thing the review has to say.
 type Finding struct {
@@ -175,9 +174,6 @@ func (r *Result) check(dir, fork string, sres stations.Result, changes []repo.Ch
 	if err == nil {
 		moved, err = renames(dir, r.Base, r.Head)
 	}
-	if err == nil && is.ix == nil {
-		err = errors.New("this build of diffora has no parser")
-	}
 	if err != nil {
 		var all []ruleOn
 		for _, s := range sres.Stations {
@@ -185,12 +181,18 @@ func (r *Result) check(dir, fork string, sres stations.Result, changes []repo.Ch
 				all = append(all, ruleOn{s.ID, rule})
 			}
 		}
-		r.unchecked(all, "", 0, "could not read the code: "+err.Error(), "Run the review again once the cause is fixed, or have a person read the change.")
+		r.askFor(all, "", 0, "could not read the code: "+err.Error(), "Run the review again once the cause is fixed, or have a person read the change.")
 		return
 	}
 	p := &pullRequest{dir: dir, base: r.Base, fork: fork, head: r.Head, was: was, is: is, changes: changes, moved: moved, changed: map[string]bool{}}
 	for _, c := range changes {
 		p.changed[c.Path] = true
+	}
+	r.unreadable(p)
+	r.movedOut(p)
+	r.resolution(p)
+	if is.ix == nil {
+		return
 	}
 	for _, s := range sres.Stations {
 		for _, rule := range s.Rules {

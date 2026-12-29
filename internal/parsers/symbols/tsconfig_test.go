@@ -9,7 +9,7 @@ import (
 
 func TestStripJSONC(t *testing.T) {
 	in := "{\n // Next comment\n \"a\": \"x // not a comment\", /* block */\n \"b\": [1, 2,],\n}\n"
-	got := string(stripJSONC([]byte(in)))
+	got := string(StripJSONC([]byte(in)))
 	if strings.Contains(got, "Next comment") || strings.Contains(got, "block") || strings.Contains(got, ",]") || strings.Contains(got, ",\n}") {
 		t.Errorf("not cleaned: %q", got)
 	}
