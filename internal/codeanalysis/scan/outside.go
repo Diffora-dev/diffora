@@ -220,3 +220,10 @@ func OutsideFor(sts []stations.Station, from, spec string) []string {
 	}
 	return ids
 }
+
+// NodeBuiltin reports whether a module specifier names a module Node ships with.
+func NodeBuiltin(spec string) bool {
+	name, node := strings.CutPrefix(spec, "node:")
+	root, _, _ := strings.Cut(name, "/")
+	return node || nodeBuiltins[root]
+}

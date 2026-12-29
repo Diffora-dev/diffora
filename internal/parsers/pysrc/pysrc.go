@@ -44,17 +44,22 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 	defer tree.Close()
 	root := tree.RootNode()
 	treeutil.Walk(root, func(n *sitter.Node) {
+		if loadsCode(n, src) {
+			fi.Loads = append(fi.Loads, lang.Load{Text: treeutil.Snippet(n, src), Line: treeutil.Line(n)})
+		}
 		switch n.Type() {
 		case "import_statement":
-			fi.Imports = append(fi.Imports, readImport(n, src)...)
+			for _, im := range readImport(n, src) {
+				fi.Imports = append(fi.Imports, forTypes(im, n, src))
+			}
 		case "import_from_statement":
-			im := readFrom(n, src)
+			im := forTypes(readFrom(n, src), n, src)
 			fi.Imports = append(fi.Imports, im)
 			for _, s := range im.Specs {
-				fi.Exports = append(fi.Exports, lang.Export{Name: s.Local, Original: s.Imported, Module: im.Module, Line: im.Line, EndLine: im.EndLine})
+				fi.Exports = append(fi.Exports, lang.Export{Name: s.Local, Original: s.Imported, Module: im.Module, Line: im.Line, EndLine: im.EndLine, TypeOnly: im.TypeOnly})
 			}
 			if hasWildcard(n) {
-				fi.Exports = append(fi.Exports, lang.Export{Name: "*", Original: "*", Module: im.Module, Line: im.Line, EndLine: im.EndLine})
+				fi.Exports = append(fi.Exports, lang.Export{Name: "*", Original: "*", Module: im.Module, Line: im.Line, EndLine: im.EndLine, TypeOnly: im.TypeOnly})
 			}
 		case "function_definition":
 			if name := treeutil.Field(n, "name", src); name != "" {
@@ -99,6 +104,49 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 	fi.Refs = treeutil.Refs(root, src, fi.Imports, refNodes)
 	return fi, nil
 }
+
+// forTypes marks an import that sits under `if TYPE_CHECKING:`, which never runs.
+func forTypes(im lang.Import, n *sitter.Node, src []byte) lang.Import {
+	for p := n.Parent(); p != nil; n, p = p, p.Parent() {
+		if p.Type() != "if_statement" || !treeutil.IsField(p, "consequence", n) {
+			continue
+		}
+		if c := treeutil.Field(p, "condition", src); c == "TYPE_CHECKING" || c == "typing.TYPE_CHECKING" {
+			im.TypeOnly = true
+			for _, s := range im.Specs {
+				im.Types = append(im.Types, s.Local)
+			}
+			break
+		}
+	}
+	return im
+}
+
+// loadsCode reports whether n loads code by a name no import statement shows, or
+// changes where imports are looked up.
+func loadsCode(n *sitter.Node, src []byte) bool {
+	switch n.Type() {
+	case "import_statement":
+		for _, im := range readImport(n, src) {
+			if loaders[im.Module] {
+				return true
+			}
+		}
+	case "import_from_statement":
+		im := readFrom(n, src)
+		return loaders[im.Module] && !(len(im.Specs) == 1 && (im.Specs[0].Imported == "metadata" || im.Specs[0].Imported == "resources"))
+	case "attribute":
+		s := n.Content(src)
+		return s == "sys.path" || s == "sys.modules" || s == "sys.meta_path"
+	case "call":
+		s := treeutil.Field(n, "function", src)
+		last := s[strings.LastIndexByte(s, '.')+1:]
+		return s == "__import__" || s == "exec" || s == "eval" || last == "import_module" || last == "import_string"
+	}
+	return false
+}
+
+var loaders = map[string]bool{"importlib": true, "importlib.util": true, "importlib.machinery": true, "runpy": true, "imp": true}
 
 // readImport reads `import a, b.c as d`: one Import per module named.
 func readImport(n *sitter.Node, src []byte) []lang.Import {

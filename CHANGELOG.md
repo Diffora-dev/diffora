@@ -19,6 +19,14 @@ things.
 - `view` and `serve` read `DIFFORA_MODEL` as the default for `-model`, as `init`
   and `map` do.
 
+### Fixed
+
+- A file name with a line break no longer shifts the text of the files read
+  after it, in every command that reads files from git.
+- A comment after the module path in `go.mod` (`module ex.com/a // note`) no
+  longer hides the Go imports inside that repository from `map`, `match`, `scan`
+  and `verify`.
+
 ## [0.2.0] - 2026-12-26
 
 ### Fixed

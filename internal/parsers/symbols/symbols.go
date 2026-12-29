@@ -151,6 +151,36 @@ func (ix *Index) ResolveModule(from, spec string) (string, Kind) {
 	return "", Unresolved
 }
 
+// Targets lists every repo file that import im, seen in file from, can reach: all
+// files of a Go package or a Java wildcard, and the submodules a Python import names.
+func (ix *Index) Targets(from string, im lang.Import) []string {
+	if path.Ext(from) == ".py" {
+		var subs []string
+		for _, s := range im.Specs {
+			if s.Imported == "*" {
+				continue
+			}
+			if to, kind := ix.resolvePython(from, pySubmodule(im.Module, s.Imported)); kind == Internal {
+				subs = append(subs, to)
+			}
+		}
+		if len(subs) > 0 {
+			return subs
+		}
+	}
+	if pkg, star := strings.CutSuffix(im.Module, ".*"); star && path.Ext(from) == ".java" && len(ix.tabs.javaByPkg[pkg]) > 0 {
+		return ix.tabs.javaByPkg[pkg]
+	}
+	to, kind := ix.ResolveModule(from, im.Module)
+	if kind != Internal {
+		return nil
+	}
+	if path.Ext(from) == ".go" {
+		return ix.goPackageFiles(to)
+	}
+	return []string{to}
+}
+
 // Target is where a symbol is defined.
 type Target struct {
 	File   string
@@ -328,28 +358,54 @@ func (ix *Index) ResolveRefs(p string) []Resolved {
 	for _, c := range f.Calls {
 		called[c.Root] = true
 	}
-	first := map[string]lang.Ref{}
+	first := map[string][]lang.Ref{}
 	for _, r := range f.Refs {
-		if _, seen := first[r.Name]; !seen {
-			first[r.Name] = r
+		if !called[r.Name] && first[r.Name] == nil {
+			first[r.Name] = []lang.Ref{r}
 		}
 	}
+	return ix.resolveRefs(p, f, first)
+}
+
+// ResolveMentions traces every mention of an imported name in file p, but for
+// those that ResolveCalls covers.
+func (ix *Index) ResolveMentions(p string) []Resolved {
+	f, ok := ix.files[p]
+	if !ok {
+		return nil
+	}
+	type at struct {
+		name string
+		line int
+	}
+	called := map[at]bool{}
+	for _, c := range f.Calls {
+		called[at{c.Root, c.Line}] = true
+	}
+	all := map[string][]lang.Ref{}
+	for _, r := range f.Refs {
+		if !called[at{r.Name, r.Line}] {
+			all[r.Name] = append(all[r.Name], r)
+		}
+	}
+	return ix.resolveRefs(p, f, all)
+}
+
+func (ix *Index) resolveRefs(p string, f *lang.File, refs map[string][]lang.Ref) []Resolved {
 	var out []Resolved
 	for _, im := range f.Imports {
 		for _, s := range im.Specs {
 			name := ix.boundName(p, im, s)
-			r, ok := first[name]
-			if !ok || called[name] {
-				continue
-			}
-			use := Resolved{From: p, Call: lang.Call{Callee: name, Name: name, Root: name, Line: r.Line, In: r.In}, Module: im.Module, Symbol: s.Imported}
-			res := ix.resolveName(use, s.Imported, "")
-			if r.Member != "" {
-				if m := ix.resolveName(use, s.Imported, name+"."+r.Member); m.Found {
-					res = m
+			for _, r := range refs[name] {
+				use := Resolved{From: p, Call: lang.Call{Callee: name, Name: name, Root: name, Line: r.Line, In: r.In}, Module: im.Module, Symbol: s.Imported}
+				res := ix.resolveName(use, s.Imported, "")
+				if r.Member != "" {
+					if m := ix.resolveName(use, s.Imported, name+"."+r.Member); m.Found {
+						res = m
+					}
 				}
+				out = append(out, res)
 			}
-			out = append(out, res)
 		}
 	}
 	return out

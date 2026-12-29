@@ -45,6 +45,10 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 	root := tree.RootNode()
 	treeutil.Walk(root, func(n *sitter.Node) {
 		switch n.Type() {
+		case "comment":
+			if strings.HasPrefix(n.Content(src), "//go:linkname") {
+				fi.Loads = append(fi.Loads, lang.Load{Text: treeutil.Snippet(n, src), Line: treeutil.Line(n)})
+			}
 		case "package_clause":
 			for i := 0; i < int(n.NamedChildCount()); i++ {
 				if c := n.NamedChild(i); c.Type() == "package_identifier" {
@@ -54,6 +58,9 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 		case "import_spec":
 			if im, ok := readImport(n, src); ok {
 				fi.Imports = append(fi.Imports, im)
+				if im.Module == "plugin" {
+					fi.Loads = append(fi.Loads, lang.Load{Text: treeutil.Snippet(n, src), Line: im.Line})
+				}
 			}
 		case "function_declaration":
 			if name := treeutil.Field(n, "name", src); name != "" {

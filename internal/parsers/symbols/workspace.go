@@ -182,6 +182,7 @@ func (w Workspace) Lookup(spec string) (Package, string, bool) {
 // goModulePath reads the module path from the `module` line of a go.mod.
 func goModulePath(b []byte) string {
 	for _, line := range strings.Split(string(b), "\n") {
+		line, _, _ = strings.Cut(line, "//")
 		line = strings.TrimSpace(line)
 		if rest, ok := strings.CutPrefix(line, "module"); ok && (rest == "" || rest[0] == ' ' || rest[0] == '\t') {
 			return strings.Trim(strings.TrimSpace(rest), "\"`")
