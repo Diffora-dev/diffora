@@ -48,7 +48,7 @@ The JSON lists every station (touched or not, with its `group`), the edges, and 
 diffora review -base origin/main -head HEAD
 ```
 
-Prints JSON. Exit code `0` is pass, `1` block, `3` ask a person, `2` could not start. For each finding with `result: block`, do what `clears` says. Do not edit the rules to get a pass: they are read from the base branch, so an edit in the pull request changes nothing. See [`diffora review`](/docs/cli-reference#diffora-review).
+Prints JSON. Exit code `0` is pass, `1` block, `3` ask a person, `2` could not start. For each finding with `result: block`, do what `clears` says. Do not edit the rules to get a pass: they are read from the base branch, and editing them makes the review ask a person. See [`diffora review`](/docs/cli-reference#diffora-review).
 
 ### Build a review page
 

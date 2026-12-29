@@ -136,7 +136,7 @@ diffora review -base origin/main -head HEAD
 | `wouldBe` | The outcome if every rule were on `block` |
 | `findings[].id` | The same for the same problem on a later commit, even if the line moved |
 | `findings[].result` | `block`; `ask`; or `comment`, for a problem the base branch already had |
-| `findings[].mode` | The rule's setting. On a question about several rules, `block` if any of them is. Missing on a question about errors in the base station file, which always counts |
+| `findings[].mode` | The rule's setting. On a question about several rules, `block` if any of them is. Missing on a question about the station file, which always counts |
 | `checked` | The ids of the rules that were judged in full, sorted. A rule with something the review could not read is left out, even if it has a finding |
 | `limits` | What the review cannot see |
 
@@ -156,7 +156,17 @@ A call the base branch already had is a `comment`. If the PR takes one such call
 
 Tracing shows that a forbidden call exists; it cannot show that none does. These gaps are left open, and `limits` names them: calls on variables or fields, code started as another process or by a build tool, a call that an allowed station makes for someone else, ruled code that is copied elsewhere or rewritten as it moves, and code in files Diffora does not know as code.
 
-If `-base` has no station file but `-head` does, there are no rules to check yet: the PR passes, with a note on stderr. If neither has one, the review cannot start: exit code `2`.
+The review also asks when the PR itself changes something in the station file that could loosen a review. The finding shows the old and new value.
+
+- A rule added, edited or removed, `mode` included.
+- A station's `files` changed, a new station that takes files, or a station removed or given a new `id`.
+- The `packages` of an outside station changed.
+- The `hide`, `tests` or `not_tests` list changed.
+- The station file added, deleted or left with errors.
+
+Comments, spacing, order, station names, groups and edges do not ask. The PR's change is what differs between the commit it forked from and `-head`, so a rule changed on `-base` since then does not ask.
+
+If `-base` has no station file but `-head` does, there are no rules to check yet: a PR that adds the file asks, with a note on stderr. If neither has one, the review cannot start: exit code `2`.
 
 ## `diffora map`
 

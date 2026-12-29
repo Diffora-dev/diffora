@@ -15,8 +15,8 @@ things.
 
 - A station can carry `rules` that say which stations may call it, and
   `diffora review -base <rev>` checks a pull request against them: pass, block or
-  ask, as JSON. Rules report by default. It also asks
-  about code it cannot follow. Older versions refuse a station file
+  ask, as JSON. Rules report by default. A PR that changes the rules or file ownership asks, and so does
+  code the review cannot follow. Older versions refuse a station file
   that has rules.
 - `-backend openai` works with any OpenAI-compatible server, such as OpenAI,
   Ollama, vLLM or a gateway. Set `OPENAI_API_KEY` and `OPENAI_BASE_URL`, or pick
