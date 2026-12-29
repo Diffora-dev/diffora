@@ -180,6 +180,39 @@ Comments, spacing, order, station names, groups and edges do not ask. The PR's c
 
 If `-base` has no station file but `-head` does, there are no rules to check yet: a PR that adds the file asks, with a note on stderr. If neither has one, the review cannot start: exit code `2`.
 
+## `diffora suggest`
+
+Proposes [rules](/docs/station-file#rules) for the station file, so you do not start from an empty list. It prints them and changes nothing: you paste the ones you want.
+
+```sh
+diffora suggest -findings past-review-comments.txt
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-rev rev` | `HEAD` | Commit whose station file and code are read |
+| `-findings file` | none | A text file of past review findings, in any layout. Diffora does not fetch them |
+| `-backend name`, `-model name`, `-claude-bin path` | as for `review` | How to reach a model |
+
+It scans the code, then sends one request to a model with no tools: the station file, the files of each station, the traced calls between stations and your findings. All of it is fenced off as data. A request over 300,000 bytes is not sent.
+
+```text
+# station payments: add after line 6
+    rules:
+      # only-checkout (who may call): payments takes money
+      # evidence: call src/checkout/buy.ts:3 uses charge from src/payments/charge.ts
+      - {id: only-checkout, callers: [checkout], mode: report}
+```
+
+Each suggestion names its station and kind, gives the exact rule and its evidence, and is report-only. A station written on one line is printed as a whole replacement line. Code checks every suggestion before it is printed, and says on stderr what it left out:
+
+- A station, file or call that does not exist, or a quote that is not word for word in your findings (20 characters or more, spacing aside), drops the suggestion.
+- A "who may call" rule gets every station that calls it today added to `callers`, so the code you have now does not break it. If a file no station owns calls it, the rule is dropped.
+- The pasted file must pass `diffora check`.
+- At most 8 are kept.
+
+Evidence shows that what the model cited exists, not that the rule is a good one: read each before you paste it. Exit code `0` means it could say (even with nothing to suggest), `1` it could not (station file errors, no usable model answer), `2` bad usage. A build with no parser suggests only plain-word rules.
+
 ## `diffora map`
 
 Builds the review page for a branch. It also checks whether the branch conflicts with the tip of `-base`; that needs git 2.38 or later, else the page says "could not check for conflicts". It takes the same flags as `match` (except `-json`), plus:

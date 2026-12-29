@@ -49,3 +49,4 @@ Open any public GitHub pull request by swapping `github.com` for the Diffora add
 | `diffora check` | Validates the station file against the repository's files |
 | `diffora match` | Lists a PR's changed files and the part that owns each |
 | `diffora review` | Checks a PR against the rules in the station file: pass, block or ask |
+| `diffora suggest` | Proposes rules for the station file to paste in |

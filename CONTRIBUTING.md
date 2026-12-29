@@ -86,7 +86,7 @@ own one folder. Put new code in the folder of the station it belongs to.
 | Configuration | `internal/config` | Reads `.diffora/config.yaml`. |
 | AI features | `internal/ai`, `internal/llm`, `internal/route` | Every prompt, the one way to call a model (`internal/llm`), drafting the station file, the review route, chat and draft metrics. |
 | Station file checker | `internal/stationfile` | Reads and checks the station file, with its glob matching and YAML reader. |
-| Pull request analysis | `internal/prcheck` | Places a PR's changed files on stations, traces the edges they cross, builds the file graph and reviews a PR against the station rules. |
+| Pull request analysis | `internal/prcheck` | Places a PR's changed files on stations, traces the edges they cross, builds the file graph, reviews a PR against the station rules and suggests rules. |
 | Code analysis | `internal/codeanalysis` | `scan` and `verify`: compares the station file with what the code does. |
 | Code parsers | `internal/parsers` | One parser per language, and import resolution. |
 | Git and GitHub access | `internal/gitaccess` | Every call to git and the `gh` tool, and pull request links. |
