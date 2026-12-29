@@ -14,6 +14,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/parsers"
 	"github.com/Diffora-dev/diffora/internal/parsers/lang"
 	"github.com/Diffora-dev/diffora/internal/parsers/symbols"
+	"github.com/Diffora-dev/diffora/internal/route"
 )
 
 // interpreters maps the program on a script's first line to a language.
@@ -42,7 +43,7 @@ func script(src []byte) string {
 	return "?"
 }
 
-const maxReplyText = 600 // characters kept of a text the PR wrote
+const maxReplyText = 600 // characters kept of a text the PR or a model wrote
 
 const checkByHand = "Have a person check the file's calls."
 
@@ -95,7 +96,7 @@ func (r *Result) unreadable(p *pullRequest) {
 		}
 		for _, t := range p.concerned(c.Path) {
 			own := slices.Contains(p.is.owners(c.Path), t.station)
-			if own && (p.is.ix == nil || p.is.langs[t.station][l]) {
+			if own && t.rule.Must == "" && (p.is.ix == nil || p.is.langs[t.station][l]) {
 				rules = append(rules, t)
 			}
 		}
@@ -258,7 +259,7 @@ func (r *Result) resolution(p *pullRequest) {
 		var rules []ruleOn
 		for _, s := range p.is.sres.Stations {
 			for _, rule := range s.Rules {
-				if s.Outside || p.is.langs[s.ID]["js"] {
+				if rule.Must == "" && (s.Outside || p.is.langs[s.ID]["js"]) {
 					rules = append(rules, ruleOn{s.ID, rule})
 				}
 			}
@@ -339,4 +340,4 @@ func oneLine(s string) string {
 	}, strings.Join(strings.Fields(s), " "))
 }
 
-func clip(s string) string { return fmt.Sprintf("%.*s", maxReplyText, s) }
+func clip(s string) string { return route.Clip(strings.TrimSpace(s), maxReplyText) }

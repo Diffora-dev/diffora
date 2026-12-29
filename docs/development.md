@@ -17,7 +17,7 @@ The map page's source is in `web/`. After changing it, run `npm run build` there
 
 ## Code layout
 
-Diffora's code is split into 12 stations, and each station owns one folder:
+Diffora's code is split into 12 stations, and most stations own one folder:
 
 - `cmd/diffora` (Command line): the `diffora` command and its subcommands.
 - `internal/server` (Local server): `diffora serve` and `view -edit`, comments, the PR cache and saved station file edits (`internal/server/stationedit`).

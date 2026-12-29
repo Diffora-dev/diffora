@@ -73,8 +73,8 @@ please run them before opening a pull request.
 
 ## Where code lives
 
-Diffora's own station file splits the code into 12 stations. Each station owns
-one folder. Put new code in the folder of the station it belongs to.
+Diffora's own station file splits the code into 12 stations. Most stations
+own one folder. Put new code in the folder of the station it belongs to.
 
 | Station | Folder | What it does |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ one folder. Put new code in the folder of the station it belongs to.
 | Documentation | `docs` | These docs, embedded by `docs.go` and rendered by `docs/mdhtml`. |
 | Home page | `internal/home` | The page where you paste a pull request link. |
 | Configuration | `internal/config` | Reads `.diffora/config.yaml`. |
-| AI features | `internal/ai` | Every model call: drafting the station file, prompts, review stories, tours, chat and draft metrics. |
+| AI features | `internal/ai`, `internal/llm`, `internal/route` | Every prompt, the one way to call a model (`internal/llm`), drafting the station file, the review route, chat and draft metrics. |
 | Station file checker | `internal/stationfile` | Reads and checks the station file, with its glob matching and YAML reader. |
 | Pull request analysis | `internal/prcheck` | Places a PR's changed files on stations, traces the edges they cross, builds the file graph and reviews a PR against the station rules. |
 | Code analysis | `internal/codeanalysis` | `scan` and `verify`: compares the station file with what the code does. |

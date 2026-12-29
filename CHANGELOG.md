@@ -18,6 +18,8 @@ things.
   ask, as JSON. Rules report by default. A PR that changes the rules or file ownership asks, and so does
   code the review cannot follow. Older versions refuse a station file
   that has rules.
+- A rule can also be written in plain words (`must: "..."`). `diffora review`
+  asks a model about it and checks the line it cites.
 - `-backend openai` works with any OpenAI-compatible server, such as OpenAI,
   Ollama, vLLM or a gateway. Set `OPENAI_API_KEY` and `OPENAI_BASE_URL`, or pick
   the backend and model under `llm` in `.diffora/config.yaml`.

@@ -47,9 +47,11 @@ type Station struct {
 	pats     []*glob.Pattern
 }
 
-// Rule is something that must hold for a station: which stations may call it.
+// Rule is something that must hold for a station. It either says in plain
+// words what must hold (Must, judged by a model), or which stations may call it.
 type Rule struct {
 	ID      string
+	Must    string
 	Callers []string // station ids; empty means no other station may call
 	Block   bool     // break the build, not only report
 	Line    int
@@ -350,7 +352,7 @@ func (c *checker) rules(stationIDs map[string]bool) {
 				c.add(Error, "bad-shape", it.Line, "each rule must be a mapping like {id: only-checkout, callers: [checkout]}")
 				continue
 			}
-			c.keys(it, "a rule", "id", "callers", "mode")
+			c.keys(it, "a rule", "id", "must", "callers", "mode")
 			r := Rule{Line: it.Line}
 			if v, ok := c.scalar(it.Get("id"), "id"); !ok || v == "" {
 				if it.Get("id") == nil || ok {
@@ -367,9 +369,19 @@ func (c *checker) rules(stationIDs map[string]bool) {
 				seen[v] = true
 			}
 			cn := it.Get("callers")
-			if cn == nil {
-				c.add(Error, "missing-field", it.Line, "rule %q is missing \"callers\" (use \"callers: []\" for none)", r.ID)
-			} else {
+			if mn := it.Get("must"); mn != nil {
+				if v, ok := c.scalar(mn, "must"); ok {
+					if r.Must = strings.TrimSpace(v); r.Must == "" {
+						c.add(Error, "bad-rule", mn.Line, "rule %q: \"must\" is empty; say in plain words what must hold", r.ID)
+					}
+				}
+				if cn != nil {
+					c.add(Error, "bad-rule", it.Line, "rule %q has both \"must\" and \"callers\"; write two rules", r.ID)
+				}
+			} else if cn == nil {
+				c.add(Error, "missing-field", it.Line, "rule %q is missing \"callers\" (use \"callers: []\" for none) or \"must\"", r.ID)
+			}
+			if cn != nil {
 				for _, ci := range c.list(cn, "callers") {
 					if v, ok := c.scalar(ci, "callers entry"); ok {
 						if !stationIDs[v] {
