@@ -196,6 +196,14 @@ func TestGoPackageNameCanDifferFromTheFolder(t *testing.T) {
 	}
 }
 
+func TestGoModuleLineMayEndInAComment(t *testing.T) {
+	ix := index([]lang.File{{Path: "pkg/util/a.go", Package: "util"}, {Path: "cmd/main.go", Package: "main"}},
+		map[string]string{"go.mod": "module github.com/acme/app // the app\n"})
+	if to, kind := ix.ResolveModule("cmd/main.go", "github.com/acme/app/pkg/util"); kind != Internal || to != "pkg/util/a.go" {
+		t.Errorf("an import of this repo: %s %s", kind, to)
+	}
+}
+
 func TestCrossStationUsesAcrossLanguages(t *testing.T) {
 	files := []lang.File{
 		{Path: "lib/a/core.py", Defs: []lang.Def{{Name: "run", Kind: "function", StartLine: 1, EndLine: 4}}},
