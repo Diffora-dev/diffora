@@ -97,6 +97,8 @@ On a PR, a changed file that matches nothing is shown on the map as **Unowned**,
 
 ## Comments
 
+Station files use YAML syntax. Quote globs beginning with `*`, such as `"**/*.go"`, because YAML treats an unquoted leading asterisk as an alias. Aliases and multiple documents are not supported. YAML block scalars are accepted as text.
+
 YAML `#` comments are allowed. A guess by the LLM draft is marked `# TODO(confirm): <question>` on the line above. The checker reports how many `TODO(confirm)` marks remain, so a developer knows what is still unchecked.
 
 ## Parsing steps
@@ -115,7 +117,7 @@ Each step adds to one problem list and keeps going, so a run shows everything th
 
 | Code | Level | Meaning |
 | --- | --- | --- |
-| `bad-yaml` | error | The file is not valid in the supported YAML subset (tabs, anchors, unclosed brackets, bad indentation, nested list items such as `- - x`, an unquoted block value holding `: ` or ending in `:`, a `\u` without four hex digits that name a character) |
+| `bad-yaml` | error | Invalid YAML, unsupported aliases, or multiple documents |
 | `duplicate-key` | error | A key appears twice in the same mapping |
 | `bad-shape` | error | A value has the wrong type, such as a station that is not a mapping, or an empty `files` list |
 | `missing-field` | error | A required key is missing (`stations`, `edges`, or a station's `id` or `name`) |

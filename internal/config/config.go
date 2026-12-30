@@ -26,7 +26,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
+	"github.com/Diffora-dev/diffora/internal/stationfile/yamlparse"
 )
 
 // File is the config path relative to the repo root.
@@ -65,14 +65,14 @@ func Load(dir string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	root, errs := yamlsubset.Parse(string(b))
+	root, errs := yamlparse.Parse(string(b))
 	if len(errs) > 0 {
 		return Default(), fmt.Errorf("%s: %v", File, errs[0])
 	}
-	if root == nil || (root.Kind == yamlsubset.Map && len(root.Pairs) == 0) {
+	if root == nil || (root.Kind == yamlparse.Map && len(root.Pairs) == 0) {
 		return c, nil
 	}
-	if root.Kind != yamlsubset.Map {
+	if root.Kind != yamlparse.Map {
 		return Default(), fmt.Errorf("%s: line %d: expected keys such as logging:", File, root.Line)
 	}
 	for _, p := range root.Pairs {
@@ -104,11 +104,11 @@ func Load(dir string) (Config, error) {
 		if p.Key != "logging" {
 			return Default(), fmt.Errorf("%s: line %d: unknown key %q (known: llm, logging, metrics, review, telemetry)", File, p.Line, p.Key)
 		}
-		if p.Val.Kind != yamlsubset.Map {
+		if p.Val.Kind != yamlparse.Map {
 			return Default(), fmt.Errorf("%s: line %d: logging must contain enabled and/or dir", File, p.Line)
 		}
 		for _, q := range p.Val.Pairs {
-			if q.Val.Kind != yamlsubset.Scalar {
+			if q.Val.Kind != yamlparse.Scalar {
 				return Default(), fmt.Errorf("%s: line %d: %s must be a single value", File, q.Line, q.Key)
 			}
 			switch q.Key {
@@ -146,8 +146,8 @@ func (c Config) ResolveLogDir(repoDir string) (string, error) {
 }
 
 // loadEnabled reads a section whose only key is enabled: true|false.
-func loadEnabled(p yamlsubset.Pair, dst *bool) error {
-	if p.Val.Kind != yamlsubset.Map {
+func loadEnabled(p yamlparse.Pair, dst *bool) error {
+	if p.Val.Kind != yamlparse.Map {
 		return fmt.Errorf("%s: line %d: %s must contain enabled", File, p.Line, p.Key)
 	}
 	for _, q := range p.Val.Pairs {
@@ -162,8 +162,8 @@ func loadEnabled(p yamlsubset.Pair, dst *bool) error {
 	return nil
 }
 
-func enabledValue(q yamlsubset.Pair) (bool, error) {
-	if q.Val.Kind != yamlsubset.Scalar {
+func enabledValue(q yamlparse.Pair) (bool, error) {
+	if q.Val.Kind != yamlparse.Scalar {
 		return false, fmt.Errorf("%s: line %d: enabled must be true or false", File, q.Line)
 	}
 	switch strings.ToLower(q.Val.Value) {
@@ -176,12 +176,12 @@ func enabledValue(q yamlsubset.Pair) (bool, error) {
 }
 
 // loadAgent reads a section that picks an LLM: backend, one of known, and model.
-func loadAgent(p yamlsubset.Pair, backend, model *string, known ...string) error {
-	if p.Val.Kind != yamlsubset.Map {
+func loadAgent(p yamlparse.Pair, backend, model *string, known ...string) error {
+	if p.Val.Kind != yamlparse.Map {
 		return fmt.Errorf("%s: line %d: %s must contain backend and/or model", File, p.Line, p.Key)
 	}
 	for _, q := range p.Val.Pairs {
-		if q.Val.Kind != yamlsubset.Scalar {
+		if q.Val.Kind != yamlparse.Scalar {
 			return fmt.Errorf("%s: line %d: %s must be a single value", File, q.Line, q.Key)
 		}
 		switch q.Key {

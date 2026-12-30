@@ -12,7 +12,7 @@ import (
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
 	"github.com/Diffora-dev/diffora/internal/prcheck/match"
-	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
+	"github.com/Diffora-dev/diffora/internal/stationfile/yamlparse"
 )
 
 // Dir is where review files live, relative to the repo.
@@ -131,11 +131,11 @@ func Read(path string, rep match.Report) (Loaded, error) {
 		return Loaded{}, err
 	}
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
-	root, errs := yamlsubset.Parse(text)
+	root, errs := yamlparse.Parse(text)
 	if len(errs) > 0 {
 		return Loaded{}, fmt.Errorf("%s: %s", filepath.Base(path), errs[0])
 	}
-	if root == nil || root.Kind != yamlsubset.Map {
+	if root == nil || root.Kind != yamlparse.Map {
 		return Loaded{}, errors.New("the review file is not a mapping")
 	}
 	m := toAny(root).(map[string]any)
@@ -158,15 +158,15 @@ func Read(path string, rep match.Report) (Loaded, error) {
 
 func str(v any) string { s, _ := v.(string); return s }
 
-func toAny(n *yamlsubset.Node) any {
+func toAny(n *yamlparse.Node) any {
 	switch n.Kind {
-	case yamlsubset.Map:
+	case yamlparse.Map:
 		m := map[string]any{}
 		for _, p := range n.Pairs {
 			m[p.Key] = toAny(p.Val)
 		}
 		return m
-	case yamlsubset.Seq:
+	case yamlparse.Seq:
 		out := make([]any, 0, len(n.Items))
 		for _, it := range n.Items {
 			out = append(out, toAny(it))

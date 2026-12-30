@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Diffora-dev/diffora/internal/stationfile/glob"
-	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
+	"github.com/Diffora-dev/diffora/internal/stationfile/yamlparse"
 )
 
 // Level is the severity of a problem.
@@ -140,7 +140,7 @@ type checker struct {
 // ruleNode is one station's rules list, checked once every station id is known.
 type ruleNode struct {
 	station int
-	n       *yamlsubset.Node
+	n       *yamlparse.Node
 }
 
 func (c *checker) add(l Level, code string, line int, format string, args ...any) {
@@ -153,14 +153,14 @@ func Check(src string, files []string) Result {
 	c := &checker{}
 	c.res.TodoCount = strings.Count(src, "TODO(confirm")
 
-	root, errs := yamlsubset.Parse(src)
+	root, errs := yamlparse.Parse(src)
 	for _, e := range errs {
 		c.add(Error, e.Code, e.Line, "%s", e.Msg)
 	}
 	if root == nil || hasCode(errs, "bad-yaml") {
 		return c.finish()
 	}
-	if root.Kind != yamlsubset.Map {
+	if root.Kind != yamlparse.Map {
 		c.add(Error, "bad-shape", root.Line, "the file must be a mapping with stations, edges and hide")
 		return c.finish()
 	}
@@ -179,7 +179,7 @@ func Check(src string, files []string) Result {
 	return c.finish()
 }
 
-func hasCode(errs []yamlsubset.Error, code string) bool {
+func hasCode(errs []yamlparse.Error, code string) bool {
 	for _, e := range errs {
 		if e.Code == code {
 			return true
@@ -200,7 +200,7 @@ func (c *checker) finish() Result {
 }
 
 // keys reports keys that are not in the allowed list.
-func (c *checker) keys(m *yamlsubset.Node, where string, allowed ...string) {
+func (c *checker) keys(m *yamlparse.Node, where string, allowed ...string) {
 	for _, p := range m.Pairs {
 		ok := false
 		for _, a := range allowed {
@@ -215,29 +215,29 @@ func (c *checker) keys(m *yamlsubset.Node, where string, allowed ...string) {
 }
 
 // list returns the items of a sequence. An empty value counts as an empty list.
-func (c *checker) list(n *yamlsubset.Node, what string) []*yamlsubset.Node {
+func (c *checker) list(n *yamlparse.Node, what string) []*yamlparse.Node {
 	switch {
-	case n.Kind == yamlsubset.Seq:
+	case n.Kind == yamlparse.Seq:
 		return n.Items
-	case n.Kind == yamlsubset.Scalar && n.Value == "":
+	case n.Kind == yamlparse.Scalar && n.Value == "":
 		return nil
 	}
 	c.add(Error, "bad-shape", n.Line, "%s must be a list", what)
 	return nil
 }
 
-func (c *checker) scalar(n *yamlsubset.Node, what string) (string, bool) {
+func (c *checker) scalar(n *yamlparse.Node, what string) (string, bool) {
 	if n == nil {
 		return "", false
 	}
-	if n.Kind != yamlsubset.Scalar {
+	if n.Kind != yamlparse.Scalar {
 		c.add(Error, "bad-shape", n.Line, "%s must be plain text", what)
 		return "", false
 	}
 	return n.Value, true
 }
 
-func (c *checker) globs(n *yamlsubset.Node, what string) (out []string, pats []*glob.Pattern) {
+func (c *checker) globs(n *yamlparse.Node, what string) (out []string, pats []*glob.Pattern) {
 	for _, it := range c.list(n, what) {
 		v, ok := c.scalar(it, what+" entry")
 		if !ok {
@@ -253,7 +253,7 @@ func (c *checker) globs(n *yamlsubset.Node, what string) (out []string, pats []*
 	return out, pats
 }
 
-func (c *checker) stations(root *yamlsubset.Node) map[string]bool {
+func (c *checker) stations(root *yamlparse.Node) map[string]bool {
 	ids := map[string]bool{}
 	sn := root.Get("stations")
 	if sn == nil {
@@ -261,11 +261,11 @@ func (c *checker) stations(root *yamlsubset.Node) map[string]bool {
 		return ids
 	}
 	items := c.list(sn, "stations")
-	if len(items) == 0 && sn.Kind == yamlsubset.Seq || sn.Kind == yamlsubset.Scalar && sn.Value == "" {
+	if len(items) == 0 && sn.Kind == yamlparse.Seq || sn.Kind == yamlparse.Scalar && sn.Value == "" {
 		c.add(Error, "bad-shape", sn.Line, "stations is empty; a map needs at least one station")
 	}
 	for _, it := range items {
-		if it.Kind != yamlsubset.Map {
+		if it.Kind != yamlparse.Map {
 			c.add(Error, "bad-shape", it.Line, "each station must be a mapping with id, name and optional files")
 			continue
 		}
@@ -312,7 +312,7 @@ func (c *checker) stations(root *yamlsubset.Node) map[string]bool {
 
 		if fn := it.Get("files"); fn != nil {
 			st.Files, st.pats = c.globs(fn, "files")
-			if fn.Kind == yamlsubset.Seq && len(fn.Items) == 0 || fn.Kind == yamlsubset.Scalar && fn.Value == "" {
+			if fn.Kind == yamlparse.Seq && len(fn.Items) == 0 || fn.Kind == yamlparse.Scalar && fn.Value == "" {
 				c.add(Error, "bad-shape", fn.Line, "station %q has an empty files list; omit files for a station outside the repo", st.ID)
 			}
 		} else {
@@ -348,7 +348,7 @@ func (c *checker) rules(stationIDs map[string]bool) {
 	seen := map[string]bool{}
 	for _, l := range c.ruleLists {
 		for _, it := range c.list(l.n, "rules") {
-			if it.Kind != yamlsubset.Map {
+			if it.Kind != yamlparse.Map {
 				c.add(Error, "bad-shape", it.Line, "each rule must be a mapping like {id: only-checkout, callers: [checkout]}")
 				continue
 			}
@@ -404,7 +404,7 @@ func (c *checker) rules(stationIDs map[string]bool) {
 	}
 }
 
-func (c *checker) edges(root *yamlsubset.Node, ids map[string]bool) {
+func (c *checker) edges(root *yamlparse.Node, ids map[string]bool) {
 	en := root.Get("edges")
 	if en == nil {
 		c.add(Error, "missing-field", 1, "missing required key \"edges\" (use \"edges: []\" for none)")
@@ -413,7 +413,7 @@ func (c *checker) edges(root *yamlsubset.Node, ids map[string]bool) {
 	type pair struct{ from, to string }
 	seen := map[pair]Edge{}
 	for _, it := range c.list(en, "edges") {
-		if it.Kind != yamlsubset.Map {
+		if it.Kind != yamlparse.Map {
 			c.add(Error, "bad-edge", it.Line, "each edge must be a mapping like {from: a, to: b, label: text}")
 			continue
 		}
@@ -492,7 +492,7 @@ func (c *checker) edges(root *yamlsubset.Node, ids map[string]bool) {
 	}
 }
 
-func (c *checker) hide(root *yamlsubset.Node) {
+func (c *checker) hide(root *yamlparse.Node) {
 	if hn := root.Get("hide"); hn != nil {
 		c.res.Hide, c.res.hide = c.globs(hn, "hide")
 	}

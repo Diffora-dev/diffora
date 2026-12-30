@@ -21,7 +21,6 @@ Ideas that are not built. None of them has a date.
 
 ## Internals
 
-- Replace the YAML subset parser in `internal/stationfile/yamlsubset` with `gopkg.in/yaml.v3`.
 
 ## Telemetry
 

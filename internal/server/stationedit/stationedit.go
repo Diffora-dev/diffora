@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Diffora-dev/diffora/internal/stationfile/yamlsubset"
+	"github.com/Diffora-dev/diffora/internal/stationfile/yamlparse"
 )
 
 // Ops is one edit session's worth of changes.
@@ -179,7 +179,7 @@ func get(line string, fs []field, key string) (string, bool) {
 }
 
 func unquote(v string) string {
-	if n, errs := yamlsubset.Parse("v: " + v); len(errs) == 0 && n.Get("v") != nil && n.Get("v").Kind == yamlsubset.Scalar {
+	if n, errs := yamlparse.Parse("v: " + v); len(errs) == 0 && n.Get("v") != nil && n.Get("v").Kind == yamlparse.Scalar {
 		return n.Get("v").Value
 	}
 	return strings.TrimSpace(v)
@@ -214,7 +214,7 @@ var (
 )
 
 func valueSpan(l string, from int) (int, int) {
-	end := len(strings.TrimRight(yamlsubset.StripComment(l), " \t"))
+	end := len(strings.TrimRight(yamlparse.StripComment(l), " \t"))
 	for from < end && l[from] == ' ' {
 		from++
 	}
@@ -331,13 +331,13 @@ func dropStationField(lines []string, id, key string) ([]string, error) {
 }
 
 func listItems(lines []string, s span) ([]string, bool) {
-	n, errs := yamlsubset.Parse("files: " + lines[s.line][s.start:s.end])
-	if len(errs) > 0 || n.Get("files") == nil || n.Get("files").Kind != yamlsubset.Seq {
+	n, errs := yamlparse.Parse("files: " + lines[s.line][s.start:s.end])
+	if len(errs) > 0 || n.Get("files") == nil || n.Get("files").Kind != yamlparse.Seq {
 		return nil, false
 	}
 	var items []string
 	for _, it := range n.Get("files").Items {
-		if it.Kind != yamlsubset.Scalar {
+		if it.Kind != yamlparse.Scalar {
 			return nil, false
 		}
 		items = append(items, it.Value)
@@ -524,7 +524,7 @@ func moveFile(lines []string, m Move) ([]string, error) {
 		if !ok {
 			sep := strings.NewReplacer(",", " ", "[", " ", "]", " ", `"`, " ", "'", " ")
 			for _, l := range lines[e.first : e.last+1] {
-				if slices.Contains(strings.Fields(sep.Replace(yamlsubset.StripComment(l))), m.Path) {
+				if slices.Contains(strings.Fields(sep.Replace(yamlparse.StripComment(l))), m.Path) {
 					return nil, handEdit(e.id)
 				}
 			}
