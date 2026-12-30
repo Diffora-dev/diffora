@@ -17,6 +17,7 @@ Flags go after the command. Most commands share these:
 | --- | --- | --- | --- |
 | `check` | No errors (warnings are fine) | Errors found | Could not run |
 | `init` | A clean draft was written | Errors remain in the file it wrote | Could not run |
+| `review` | Pass | Block | Could not start. `3` means ask a person |
 | Other commands | Success | | Could not run, or bad usage |
 
 ## `diffora init`
@@ -90,6 +91,68 @@ diffora match -base origin/main -head my-branch -json
 | `-no-trace` | off | Match files to stations only; do not trace changed lines |
 
 If no files changed, nothing is printed to stdout and the exit code is 0. If the station file has errors, the command stops and points you to `check`. `-json` prints every station (touched or not, with its `group`), the edges, and the unowned files.
+
+## `diffora review`
+
+Checks a pull request against the [rules](/docs/station-file#rules) on its base branch and prints the result as JSON.
+
+```sh
+diffora review -base origin/main -head HEAD
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-base rev` | required | The branch or commit the PR merges into. The PR is judged by this commit's station file, never by its own |
+| `-head rev` | `HEAD` | The PR's last commit |
+
+```json
+{
+  "version": 1,
+  "base": "1f0c...",
+  "head": "9ab2...",
+  "outcome": "pass",
+  "wouldBe": "block",
+  "findings": [
+    {
+      "id": "5d0e1c9a7b32",
+      "result": "block",
+      "rule": "only-checkout",
+      "mode": "report",
+      "station": "payments",
+      "file": "src/billing/run.ts",
+      "line": 3,
+      "proof": "src/billing/run.ts:3 (station billing) uses charge from src/payments/charge.ts. Rule only-checkout lets only checkout call payments.",
+      "clears": "Remove the call, or make it from checkout."
+    }
+  ],
+  "checked": ["only-checkout"],
+  "limits": ["Call tracing follows imports. ..."]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `outcome` | `pass`, `block` or `ask`. It matches the exit code. A rule on `report` never holds it, not even with a question |
+| `wouldBe` | The outcome if every rule were on `block` |
+| `findings[].id` | The same for the same problem on a later commit, even if the line moved |
+| `findings[].result` | `block`; `ask`; or `comment`, for a problem the base branch already had |
+| `findings[].mode` | The rule's setting. On a question about several rules, `block` if any of them is. Missing on a question about errors in the base station file, which always counts |
+| `checked` | The ids of the rules that were judged in full, sorted. A rule with something the review could not read is left out, even if it has a finding |
+| `limits` | What the review cannot see |
+
+When the review cannot follow an import that a rule covers, it asks. It does not ask yet about files it cannot parse. If all the rules it concerns are on `report`, the question shows in `wouldBe` and not in `outcome`. A station file on the base with errors always asks. A block wins over a question, and the result lists both.
+
+It asks about these, when a file is not allowed to call a station with a `callers` rule:
+
+- A new import that leads to no file in the repo, or to a package that no `package.json` or `go.mod` lists.
+- A new import by a name that is worked out when the code runs: `import(name)`, `require(name)`, `eval`, `importlib`, `import_string`, `sys.path`, `Class.forName`, `//go:linkname`.
+- An old call whose function or class gets a new name in the same pull request.
+
+A call the base branch already had is a `comment`. If the PR takes one such call away and adds another like it, it may only have moved one, so that is an `ask`. So is an old call in a file that moved to a folder no station owns.
+
+Tracing shows that a forbidden call exists; it cannot show that none does. These gaps are left open, and `limits` names them: calls on variables or fields, code started as another process or by a build tool, a call that an allowed station makes for someone else, ruled code that is copied or moved elsewhere, a changed import map, and code in links, submodules and files Diffora cannot parse.
+
+If `-base` has no station file but `-head` does, there are no rules to check yet: the PR passes, with a note on stderr. If neither has one, the review cannot start: exit code `2`.
 
 ## `diffora map`
 

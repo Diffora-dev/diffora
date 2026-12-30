@@ -42,6 +42,30 @@ The file is plain YAML and strict: an unknown key, a duplicate id or a name that
 | `group` | no | The zone name, up to 28 characters. Stations with the same group are drawn together. Zones run left to right in order of first appearance. Spelling and case must match everywhere |
 | `files` | no | A list of globs. A station with `files` is inside the repo. A station without `files` is outside it, such as an external service or a database |
 | `packages` | no | Package names. On an outside station they identify that service, so `diffora verify` can confirm a line to it from the code's imports. On a station with `files` they are libraries the station is built on |
+| `rules` | no | Things [`diffora review`](/docs/cli-reference#diffora-review) checks on every pull request. See [Rules](#rules) |
+
+## Rules
+
+A rule says what must hold for a station. So far there is one kind: which stations may call it.
+
+```yaml
+  - id: payments
+    name: Payments
+    files: ["src/payments/**"]
+    rules:
+      - {id: only-checkout, callers: [checkout], mode: block}
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `id` | yes | A slug like a station id, unique among all rules in the file |
+| `callers` | yes | Ids of the stations that may call this one. `[]` means no other station may. A station may always call itself |
+| `mode` | no | `report` (the default) or `block`. A rule on `report` is listed but never holds a pull request, not even with a question |
+
+- A call from a file that no station owns, hidden files included, breaks the rule. Test files do not count, unless code that is not a test imports them. Stories and the config files of vitest, jest, playwright and cypress do not make a test count, but a call in one of those files does.
+- An import counts as a call even when nothing it brings in is used. An import of types alone does not: `import type`, names from a `.d.ts` file with no code beside it, and a Python import under `if TYPE_CHECKING:`.
+- On an outside station, a call is an import of one of its `packages`. Modules that ship with Node, such as `child_process`, can be listed too. List the packages: without them an outside station is matched by name, which is easier to get past.
+- A Diffora without rules refuses a station file that has them, so upgrade every copy that reads the file before adding one.
 
 ## Globs
 
@@ -96,11 +120,12 @@ YAML `#` comments are allowed. A guess in an LLM draft is marked `# TODO(confirm
 | `bad-packages` | error | A `packages` entry that is empty or has spaces |
 | `bad-glob` | error | A glob that is empty, starts or ends with `/`, or uses `**` inside a segment |
 | `bad-slug` | error | A station id not in the allowed format |
-| `duplicate-id` | error | Two stations share an id |
-| `unresolved-ref` | error | An edge names a station that does not exist |
+| `duplicate-id` | error | Two stations, or two rules, share an id |
+| `unresolved-ref` | error | An edge or a rule names a station that does not exist |
 | `self-loop` | error | An edge from a station to itself |
 | `bad-edge` | error | An edge missing `from` or `to`, or with an empty or too-long label |
 | `bad-prov` | error | A `prov` that is not `code`, `asserted` or `inferred` |
+| `bad-rule` | error | A rule `mode` that is not `report` or `block` |
 | `double-claimed-file` | error | A file matches more than one station, or a station and `hide` |
 | `empty-station` | error | A station's globs match no files |
 | `unowned-file` | warning | A file matches no station and no `hide` |
