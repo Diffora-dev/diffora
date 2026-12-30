@@ -148,8 +148,9 @@ func TestReviewNeverReadsThePRsStationFile(t *testing.T) {
 	commit(t, dir, map[string]string{".diffora/stations.yaml": strings.Replace(ruledFile, "[checkout]}", "[checkout], mode: block}", 1),
 		"src/billing/run.ts": callFromBilling})
 	write(t, dir, ".diffora/stations.yaml", ruledFile) // nor the one on disk
+	// The one finding is the question about the new file, not a broken rule.
 	r, code := reviewPR(t, dir)
-	if code != 0 || r.WouldBe != "pass" || len(r.Findings) != 0 {
+	if code != 3 || r.WouldBe != "ask" || len(r.Findings) != 1 || r.Findings[0].Result != "ask" {
 		t.Errorf("exit %d %+v", code, r)
 	}
 }

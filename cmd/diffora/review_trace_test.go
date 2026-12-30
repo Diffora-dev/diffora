@@ -168,3 +168,19 @@ func TestReviewBlockWinsOverAsk(t *testing.T) {
 		t.Errorf("exit %d %+v", code, r)
 	}
 }
+
+// A PR cannot get past a rule by editing it: the base's rule still blocks, and
+// the edit is still asked about.
+func TestReviewBrokenAndChangedRuleBlocks(t *testing.T) {
+	base := baseRepo()
+	base[stationPath] = blocking
+	dir := reviewRepo(t, base)
+	commit(t, dir, map[string]string{
+		"src/billing/run.ts": callFromBilling,
+		stationPath:          strings.Replace(ruledFile, "callers: [checkout]", "callers: [checkout, billing]", 1),
+	})
+	r, code := reviewPR(t, dir)
+	if code != 1 || r.Outcome != "block" || len(r.Findings) != 2 || r.Findings[0].Result != "ask" || r.Findings[1].Result != "block" {
+		t.Errorf("exit %d %+v", code, r)
+	}
+}

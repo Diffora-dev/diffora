@@ -142,6 +142,7 @@ func Run(dir, base, head, file string) (r Result, note string, err error) {
 	if err != nil {
 		return r, "", err
 	}
+	r.stationFile(dir, fork, file)
 	src, err := repo.Show(dir, r.Base, file)
 	if err != nil {
 		if _, herr := repo.Show(dir, r.Head, file); herr != nil {
