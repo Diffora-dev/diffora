@@ -33,6 +33,7 @@ Typical fixes:
 | `unresolved-ref` | Make the edge's `from` or `to` match a station `id` |
 | `unowned-file` | Add the path to a station's `files`, or to `hide` if it is not part of the system |
 | `similar-group` | Spell the `group` the same way on every station |
+| `reserved-group` | Rename the `group` so it does not match the reserved `Unowned` area name |
 
 ### Find which stations a change touches
 
