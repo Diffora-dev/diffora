@@ -12,4 +12,9 @@ func TestReviewWithoutAParserAsks(t *testing.T) {
 			t.Errorf("%s: exit %d %+v", file, code, r)
 		}
 	}
+	dir := reviewRepo(t, baseRepo())
+	commit(t, dir, map[string]string{"src/billing/README.md": "changed\n"})
+	if r, code := reviewPR(t, dir); code != 0 || r.Outcome != "pass" {
+		t.Errorf("docs outside the ruled station: exit %d %+v", code, r)
+	}
 }

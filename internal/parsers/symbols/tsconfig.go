@@ -15,8 +15,8 @@ type tsConfig struct {
 	baseURL  string              // folder bare imports resolve against, "" when unset
 }
 
-// stripJSONC removes comments and trailing commas, which tsconfig files allow.
-func stripJSONC(b []byte) []byte {
+// StripJSONC removes comments and trailing commas, which tsconfig files allow.
+func StripJSONC(b []byte) []byte {
 	var out []byte
 	inStr := false
 	for i := 0; i < len(b); i++ {
@@ -80,7 +80,7 @@ func loadTSConfig(file string, read func(string) ([]byte, error), exists func(st
 			Paths   map[string][]string `json:"paths"`
 		} `json:"compilerOptions"`
 	}
-	if json.Unmarshal(stripJSONC(b), &raw) != nil {
+	if json.Unmarshal(StripJSONC(b), &raw) != nil {
 		return tsConfig{}, false
 	}
 	dir := path.Dir(file)

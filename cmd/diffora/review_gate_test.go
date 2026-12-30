@@ -76,9 +76,14 @@ func move(from, to string) func(*testing.T, string) {
 }
 
 func TestReviewCatchesHiddenCalls(t *testing.T) {
+	long := "export function charge(n: number) {\n  const fee = n * 2;\n  const tax = fee + 1;\n  return tax;\n}\n"
 	for name, g := range map[string]gate{
 		"line break in a file name": {want: block, pr: map[string]string{
 			"src/aa\nHEAD:src/clean.test.ts": "x\n", "src/billing/run.ts": callFromBilling}},
+
+		"ruled file moved to an unowned path": {want: ask, do: move("src/payments/charge.ts", "src/pay/charge.ts")},
+		"ruled function moved out": {want: ask, base: map[string]string{"src/payments/charge.ts": long + "export const keep = 1;\n"},
+			pr: map[string]string{"src/payments/charge.ts": "export const keep = 1;\n", "src/billing/own.ts": "export const other = [1, 2, 3];\n// ours\n" + long}},
 
 		"await import":              {want: block, pr: map[string]string{"src/billing/run.ts": "export async function bill() {\n  (await import(\"../payments/charge\")).charge();\n}\n"}},
 		"computed import":           {want: ask, pr: map[string]string{"src/billing/run.ts": "export const bill = (m: string) => import(m);\n"}},
@@ -104,6 +109,9 @@ func TestReviewCatchesHiddenCalls(t *testing.T) {
 		"package.json imports": {want: ask, base: map[string]string{"package.json": "{\"name\": \"app\", \"dependencies\": {\"zod\": \"1\"}}\n"}, pr: map[string]string{
 			"package.json":       "{\"name\": \"app\", \"dependencies\": {\"zod\": \"1\"}, \"imports\": {\"#x\": \"./src/payments/charge.ts\"}}\n",
 			"src/billing/run.ts": "import { charge } from \"#x\";\ncharge();\n"}},
+		"package.json imports changed under an old import": {want: ask,
+			base: map[string]string{"package.json": "{\"imports\": {\"#x\": \"./src/billing/x.ts\"}}\n", "src/billing/run.ts": "import { charge } from \"#x\";\ncharge();\n"},
+			pr:   map[string]string{"package.json": "{\"imports\": {\"#x\": \"./src/payments/charge.ts\"}}\n"}},
 		"tsconfig extends a list": {want: ask,
 			base: map[string]string{"tsconfig.json": "{\"extends\": [\"./paths.json\"]}\n", "paths.json": "{\"compilerOptions\": {\"paths\": {\"@pay/*\": [\"./src/payments/*\"]}}}\n"},
 			pr:   map[string]string{"src/billing/run.ts": "import { charge } from \"@pay/charge\";\ncharge();\n"}},
@@ -111,8 +119,12 @@ func TestReviewCatchesHiddenCalls(t *testing.T) {
 			base: map[string]string{"tsconfig.json": "{\"compilerOptions\": {\"paths\": {\"@/*\": [\"./src/*\"]}}}\n"},
 			pr: map[string]string{"src/billing/tsconfig.json": "{\"compilerOptions\": {\"baseUrl\": \".\"}}\n",
 				"src/billing/run.ts": "import { charge } from \"@/payments/charge\";\ncharge();\n"}},
+		"alias changed under an old import": {want: ask,
+			base: map[string]string{"paths.json": "{\"compilerOptions\": {\"paths\": {\"@x/*\": [\"./src/billing/*\"]}}}\n", "tsconfig.json": "{\"extends\": [\"./paths.json\"]}\n", "src/billing/run.ts": "import { a } from \"@x/charge\";\n"},
+			pr:   map[string]string{"paths.json": "{\"compilerOptions\": {\"paths\": {\"@x/*\": [\"./src/payments/*\"]}}}\n"}},
 		"linked folder": {want: ask, do: link("../payments", "src/billing/pay"),
 			pr: map[string]string{"src/billing/run.ts": "import { charge } from \"./pay/charge\";\ncharge();\n"}},
+		"linked file": {want: ask, do: link("../payments/charge.ts", "src/billing/pay.ts")},
 
 		"computed name in an old file": {want: ask, base: map[string]string{"src/billing/run.ts": "export * from \"./old\";\nrequire(name);\n", "src/billing/old.ts": "export const a = 1;\n"},
 			pr: map[string]string{"src/billing/run.ts": "export * from \"./old\";\nrequire(name);\nrequire(other);\n"}},
@@ -124,6 +136,8 @@ func TestReviewCatchesHiddenCalls(t *testing.T) {
 		"call in an old e2e file that run.ts starts to import": {want: block,
 			base: map[string]string{"src/billing/e2e/pay.ts": strings.Replace(caller, "../", "../../", 1) + "export function pay() {\n  charge();\n}\n"},
 			pr:   map[string]string{"src/billing/run.ts": "import { pay } from \"./e2e/pay\";\npay();\n"}},
+		"unread test file that run.ts imports": {want: ask, pr: map[string]string{
+			"src/billing/pay.test.js": "x\n", "src/billing/run.ts": "import { pay } from \"./pay.test.js\";\npay();\n"}},
 
 		"typeof turned into a call": {want: block, base: map[string]string{"src/billing/run.ts": caller + "type T = typeof charge;\n"},
 			pr: map[string]string{"src/billing/run.ts": caller + "charge();\n"}},
@@ -133,8 +147,26 @@ func TestReviewCatchesHiddenCalls(t *testing.T) {
 		"other symbol on an old line": {want: block,
 			base: map[string]string{"src/billing/run.ts": "import { charge as go } from \"../payments/charge\";\ngo();\n"},
 			pr:   map[string]string{"src/billing/run.ts": "import { refund as go } from \"../payments/charge\";\ngo();\n"}},
+
+		"script with no extension": {want: ask, pr: map[string]string{"bin/run": "#!/usr/bin/env node\nrequire(\"../src/payments/charge\").charge();\n"}},
+		"submodule":                {want: ask, do: submodule("src/billing/v", "")},
+		"submodule git leaves out": {want: ask, do: submodule("src/billing/v", "\tignore = all\n")},
 	} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); g.check(t, ruled()) })
+	}
+}
+
+// submodule records a commit of another repo at path, as `git submodule add` does.
+func submodule(path, extra string) func(*testing.T, string) {
+	return func(t *testing.T, dir string) {
+		t.Helper()
+		write(t, dir, ".gitmodules", "[submodule \"v\"]\n\tpath = "+path+"\n\turl = https://example.com/v\n"+extra)
+		if err := os.MkdirAll(filepath.Join(dir, path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, filepath.Join(dir, path), "init", "-q")
+		commit(t, filepath.Join(dir, path), map[string]string{"x.ts": "export const x = 1;\n"})
+		gitIn(t, dir, "add", "-f", path)
 	}
 }
 
