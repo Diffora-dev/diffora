@@ -19,9 +19,6 @@ Ideas that are not built. None of them has a date.
 - Running `diffora serve` for other people: its own credentials, quotas and a queue for the LLM work.
 - Self-hosted shared links: colleagues open a review from your Docker setup, sign in with GitHub, and comment as themselves.
 
-## Internals
-
-
 ## Telemetry
 
 - Sending the opt-in usage analytics. The `telemetry` config key exists, but nothing is sent.
