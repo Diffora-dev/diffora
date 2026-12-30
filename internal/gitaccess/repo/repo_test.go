@@ -73,7 +73,7 @@ func TestDiffLinesAndReadFiles(t *testing.T) {
 		}
 	}
 
-	blobs, err := ReadFiles(dir, "main", []string{"a.ts", "with space/b.ts", "missing.ts", "gone.ts"})
+	blobs, err := ReadFiles(dir, "main", []string{"a.ts", "aa\nmain:gone.ts", "with space/b.ts", "missing.ts", "gone.ts"})
 	if err != nil {
 		t.Fatal(err)
 	}

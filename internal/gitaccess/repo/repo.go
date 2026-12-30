@@ -56,8 +56,9 @@ type Change struct {
 
 // Changes lists the files a PR changed: the diff from the merge base of base
 // and head to head, like `git diff base...head`.
-func Changes(dir, base, head string) ([]Change, error) {
-	out, err := Git(dir, "diff", "--name-status", "-z", "--no-renames", base+"..."+head)
+// flags are passed on to git diff.
+func Changes(dir, base, head string, flags ...string) ([]Change, error) {
+	out, err := Git(dir, append(append([]string{"diff", "--name-status", "-z", "--no-renames"}, flags...), base+"..."+head)...)
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +135,16 @@ func DiffLines(dir, base, head string) (map[string][]Range, error) {
 // ReadFiles returns the content of many files at a commit with one git
 // process. Files that do not exist at rev are left out.
 func ReadFiles(dir, rev string, paths []string) (map[string][]byte, error) {
+	// A batch request is one line, so a path with a line break is read by itself.
+	out := make(map[string][]byte, len(paths))
+	var batch []string
+	for _, p := range paths {
+		if !strings.Contains(p, "\n") {
+			batch = append(batch, p)
+		} else if b, err := Git(dir, "cat-file", "blob", rev+":"+p); err == nil {
+			out[p] = b
+		}
+	}
 	cmd := exec.Command("git", "-C", dir, "cat-file", "--batch")
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -150,15 +161,14 @@ func ReadFiles(dir, rev string, paths []string) (map[string][]byte, error) {
 	}
 	go func() {
 		w := bufio.NewWriter(in)
-		for _, p := range paths {
+		for _, p := range batch {
 			fmt.Fprintf(w, "%s:%s\n", rev, p)
 		}
 		w.Flush()
 		in.Close()
 	}()
-	out := make(map[string][]byte, len(paths))
 	r := bufio.NewReaderSize(stdout, 1<<20)
-	for _, p := range paths {
+	for _, p := range batch {
 		header, err := r.ReadString('\n')
 		if err != nil {
 			cmd.Wait()

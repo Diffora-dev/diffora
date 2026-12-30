@@ -99,7 +99,7 @@ def f():
 	}
 	want := []lang.Import{
 		{Module: "m", Line: 1, EndLine: 4, Specs: []lang.Spec{{Imported: "a", Local: "a"}, {Imported: "b", Local: "c"}}},
-		{Module: "p.q", Line: 7, EndLine: 7, Specs: []lang.Spec{{Imported: "R", Local: "R"}}},
+		{Module: "p.q", Line: 7, EndLine: 7, Specs: []lang.Spec{{Imported: "R", Local: "R"}}, Types: []string{"R"}, TypeOnly: true},
 		{Module: "lazy.mod", Line: 10, EndLine: 10, Specs: []lang.Spec{{Imported: "*", Local: "lazy"}}},
 	}
 	if !reflect.DeepEqual(f.Imports, want) {

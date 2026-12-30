@@ -56,6 +56,12 @@ func Def(name, kind string, n *sitter.Node) lang.Def {
 	return lang.Def{Name: name, Kind: kind, StartLine: int(n.StartPoint().Row) + 1, EndLine: int(n.EndPoint().Row) + 1}
 }
 
+// Snippet is the text of n on one line, cut short.
+func Snippet(n *sitter.Node, src []byte) string {
+	s := []rune(strings.Join(strings.Fields(n.Content(src)), " "))
+	return string(s[:min(len(s), 80)])
+}
+
 // Line is the 1-based line n starts on.
 func Line(n *sitter.Node) int { return int(n.StartPoint().Row) + 1 }
 

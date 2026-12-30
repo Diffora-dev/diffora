@@ -16,6 +16,18 @@ type Import struct {
 	// the import list spans several lines.
 	EndLine int
 	Alias   bool
+	// Types are the local names imported for their type alone (`import type`).
+	Types []string
+	// TypeOnly is set when nothing of the import is left at run time.
+	TypeOnly bool
+}
+
+// Load is code a file reaches without an import statement: `require("m")`, or a
+// class written with its full name. Module is empty when the code computes the
+// name. Text is what the file says. Only `diffora review` reads these.
+type Load struct {
+	Module, Text string
+	Line         int
 }
 
 // Export is a re-export (`export { a } from "m"`, `export * from "m"`), a local
@@ -27,6 +39,7 @@ type Export struct {
 	Module   string
 	Line     int
 	EndLine  int // last line of a re-export statement, which may span several
+	TypeOnly bool
 }
 
 // Def is a function, method, class or function-valued constant.
@@ -35,6 +48,7 @@ type Def struct {
 	Kind      string // function, method, class, const-function
 	StartLine int
 	EndLine   int
+	Erased    bool // an interface or a type alias, which is gone at run time
 }
 
 // Call is one call site.
@@ -68,6 +82,7 @@ type File struct {
 	Defs       []Def
 	Calls      []Call
 	Refs       []Ref
+	Loads      []Load
 	HasError   bool     // the grammar reported syntax errors
 	ErrorSpots []string // where, as "line:col  text" (for diagnostics)
 	Trivial    map[int]bool

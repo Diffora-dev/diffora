@@ -18,6 +18,7 @@
 package javasrc
 
 import (
+	"regexp"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -51,6 +52,12 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 	root := tree.RootNode()
 	treeutil.Walk(root, func(n *sitter.Node) {
 		switch n.Type() {
+		case "field_access", "scoped_type_identifier":
+			if p := n.Parent(); p.Type() != n.Type() {
+				if m := fullName.FindString(n.Content(src)); m != "" {
+					fi.Loads = append(fi.Loads, lang.Load{Module: m, Text: m, Line: treeutil.Line(n)})
+				}
+			}
 		case "package_declaration":
 			for i := 0; i < int(n.NamedChildCount()); i++ {
 				if c := n.NamedChild(i); c.Type() == "scoped_identifier" || c.Type() == "identifier" {
@@ -79,6 +86,9 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 			if name == "" {
 				return
 			}
+			if name == "forName" && !strings.HasSuffix(treeutil.Field(n, "object", src), "Charset") || name == "loadClass" {
+				fi.Loads = append(fi.Loads, lang.Load{Text: treeutil.Snippet(n, src), Line: treeutil.Line(n)})
+			}
 			c := lang.Call{Name: name, Callee: name, Root: name, Line: treeutil.Line(n), EndLine: treeutil.EndLine(n), In: enclosingDef(n, src)}
 			if obj != nil {
 				_, root, ok := treeutil.Callee(obj, src, callNodes)
@@ -102,6 +112,9 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 	fi.Refs = treeutil.Refs(root, src, fi.Imports, refNodes)
 	return fi, nil
 }
+
+// fullName is a class written with its package: com.foo.Baz.
+var fullName = regexp.MustCompile(`^[a-z_][\w$]*(\s*\.\s*[a-z_][\w$]*)*\s*\.\s*[A-Z][\w$]*`)
 
 func readImport(n *sitter.Node, src []byte) (lang.Import, bool) {
 	im := lang.Import{Line: treeutil.Line(n), EndLine: treeutil.EndLine(n)}

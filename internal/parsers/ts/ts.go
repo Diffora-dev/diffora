@@ -78,12 +78,21 @@ func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 			}
 		case "interface_declaration", "type_alias_declaration", "enum_declaration":
 			if name := treeutil.Field(n, "name", src); name != "" {
-				fi.Defs = append(fi.Defs, treeutil.Def(name, "type", n))
+				d := treeutil.Def(name, "type", n)
+				d.Erased = n.Type() != "enum_declaration"
+				fi.Defs = append(fi.Defs, d)
+			}
+		case "identifier", "property_identifier":
+			if ld, ok := readRequire(n, src); ok {
+				fi.Loads = append(fi.Loads, ld)
 			}
 		case "call_expression", "new_expression":
 			if mod, ok := dynamicImport(n, src); ok {
-				fi.Imports = append(fi.Imports, lang.Import{Module: mod, Line: int(n.StartPoint().Row) + 1, EndLine: int(n.EndPoint().Row) + 1})
+				fi.Imports = append(fi.Imports, lang.Import{Module: mod, Line: int(n.StartPoint().Row) + 1, EndLine: int(n.EndPoint().Row) + 1, TypeOnly: inType(n)})
 				break
+			}
+			if computed(n, src) {
+				fi.Loads = append(fi.Loads, lang.Load{Text: treeutil.Snippet(n, src), Line: treeutil.Line(n)})
 			}
 			fnField := "function"
 			if n.Type() == "new_expression" {
@@ -157,6 +166,9 @@ func readImport(n *sitter.Node, src []byte) lang.Import {
 				loc = a
 			}
 			im.Specs = append(im.Specs, lang.Spec{Imported: imp, Local: loc})
+			if hasType(c) {
+				im.Types = append(im.Types, loc)
+			}
 		case "namespace_import", "import_require_clause":
 			if c.Type() == "import_require_clause" {
 				im.Module = unquote(treeutil.Field(c, "source", src))
@@ -175,12 +187,97 @@ func readImport(n *sitter.Node, src []byte) lang.Import {
 			}
 		}
 	})
+	if hasType(n) {
+		im.Types = nil
+		for _, s := range im.Specs {
+			im.Types = append(im.Types, s.Local)
+		}
+	}
+	im.TypeOnly = len(im.Specs) > 0 && len(im.Types) == len(im.Specs)
 	return im
 }
 
+// hasType reports whether n itself says `type`, as in `import type` and `{ type A }`.
+func hasType(n *sitter.Node) bool {
+	for i := 0; i < int(n.ChildCount()); i++ {
+		if n.Child(i).Type() == "type" {
+			return true
+		}
+	}
+	return false
+}
+
+// inType reports whether n is part of a type, as in `let m: typeof import("m")`.
+func inType(n *sitter.Node) bool {
+	for p := n.Parent(); p != nil && !strings.HasSuffix(p.Type(), "_statement"); p = p.Parent() {
+		if strings.HasPrefix(p.Type(), "type_") {
+			return p.Type() != "type_assertion"
+		}
+	}
+	return false
+}
+
+var globals = map[string]bool{"globalThis": true, "global": true, "window": true, "self": true}
+
+// readRequire reads one mention of require or eval. Naming a variable or a parameter
+// `require` loads nothing, and neither does `require.main`.
+func readRequire(n *sitter.Node, src []byte) (lang.Load, bool) {
+	name := n.Content(src)
+	if name == "eval" || strings.Contains(name, `\u`) { // an escape can spell any name
+		p := n.Parent()
+		return lang.Load{Text: treeutil.Snippet(p, src), Line: treeutil.Line(n)}, n.Type() == "identifier" || globals[treeutil.Field(p, "object", src)]
+	}
+	if name != "require" {
+		return lang.Load{}, false
+	}
+	at := n
+	p := n.Parent()
+	if p.Type() == "member_expression" && treeutil.IsField(p, "property", n) {
+		at, p = p, p.Parent()
+	} else if n.Type() == "property_identifier" {
+		return lang.Load{}, false
+	}
+	switch {
+	case p.Type() == "member_expression" && treeutil.Field(p, "property", src) == "main",
+		p.Type() == "variable_declarator" && treeutil.IsField(p, "name", at),
+		p.Type() == "required_parameter", p.Type() == "formal_parameters":
+		return lang.Load{}, false
+	case p.Type() == "call_expression" && treeutil.IsField(p, "function", at):
+		mod, _ := onlyString(p, src)
+		return lang.Load{Module: mod, Text: treeutil.Snippet(p, src), Line: treeutil.Line(p)}, true
+	}
+	return lang.Load{Text: treeutil.Snippet(p, src), Line: treeutil.Line(n)}, true
+}
+
+// computed reports whether a call loads code whose name or text is worked out at
+// run time.
+func computed(n *sitter.Node, src []byte) bool {
+	f := n.ChildByFieldName("function")
+	if f == nil {
+		return treeutil.Field(n, "constructor", src) == "Function"
+	}
+	switch s := f.Content(src); s {
+	case "import":
+		return true
+	case "createRequire":
+		p := n.Parent()
+		return p.Type() != "variable_declarator" || treeutil.Field(p, "name", src) != "require"
+	default:
+		return s == "Function" || strings.HasPrefix(s, "import.meta.glob")
+	}
+}
+
 func dynamicImport(n *sitter.Node, src []byte) (string, bool) {
-	f, args := n.ChildByFieldName("function"), n.ChildByFieldName("arguments")
-	if f == nil || f.Type() != "import" || args == nil {
+	if f := n.ChildByFieldName("function"); f == nil || f.Type() != "import" {
+		return "", false
+	}
+	return onlyString(n, src)
+}
+
+// onlyString is the first argument of a call, when it is a fixed string.
+func onlyString(call *sitter.Node, src []byte) (string, bool) {
+	args := call.ChildByFieldName("arguments")
+	if args == nil {
 		return "", false
 	}
 	for i := 0; i < int(args.NamedChildCount()); i++ {
@@ -215,12 +312,12 @@ func readExport(n *sitter.Node, src []byte) []lang.Export {
 			if a := treeutil.Field(c, "alias", src); a != "" {
 				name = a
 			}
-			out = append(out, lang.Export{Name: name, Original: orig, Module: mod, Line: line, EndLine: end})
+			out = append(out, lang.Export{Name: name, Original: orig, Module: mod, Line: line, EndLine: end, TypeOnly: hasType(n) || hasType(c)})
 		}
 	})
 	if !hasClause && mod != "" {
 		// `export * from "m"` or `export * as ns from "m"`
-		out = append(out, lang.Export{Name: "*", Original: "*", Module: mod, Line: line, EndLine: end})
+		out = append(out, lang.Export{Name: "*", Original: "*", Module: mod, Line: line, EndLine: end, TypeOnly: hasType(n)})
 	}
 	if isDefaultExport(n) && mod == "" {
 		if name := defaultName(n, src); name != "" {

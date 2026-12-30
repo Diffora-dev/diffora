@@ -55,7 +55,7 @@ import type { T } from "./types"
 		{Module: "./ns", Specs: []lang.Spec{{Imported: "*", Local: "ns"}}, Line: 4, EndLine: 4},
 		{Module: "./both", Specs: []lang.Spec{{Imported: "default", Local: "Def"}, {Imported: "x", Local: "x"}}, Line: 5, EndLine: 5},
 		{Module: "./side", Line: 6, EndLine: 6},
-		{Module: "./types", Specs: []lang.Spec{{Imported: "T", Local: "T"}}, Line: 7, EndLine: 7},
+		{Module: "./types", Specs: []lang.Spec{{Imported: "T", Local: "T"}}, Line: 7, EndLine: 7, Types: []string{"T"}, TypeOnly: true},
 	}
 	if got := parse(t, "a.ts", src).Imports; !reflect.DeepEqual(got, want) {
 		t.Fatalf("imports:\n got %+v\nwant %+v", got, want)
@@ -116,8 +116,8 @@ export default () => 2
 		{Name: "arrow", Kind: "const-function", StartLine: 8, EndLine: 8},
 		{Name: "fn", Kind: "const-function", StartLine: 9, EndLine: 9},
 		{Name: "table", Kind: "const", StartLine: 10, EndLine: 10},
-		{Name: "I", Kind: "type", StartLine: 11, EndLine: 11},
-		{Name: "T", Kind: "type", StartLine: 12, EndLine: 12},
+		{Name: "I", Kind: "type", StartLine: 11, EndLine: 11, Erased: true},
+		{Name: "T", Kind: "type", StartLine: 12, EndLine: 12, Erased: true},
 		{Name: "E", Kind: "type", StartLine: 13, EndLine: 13},
 		{Name: "default", Kind: "function", StartLine: 14, EndLine: 14},
 	}
