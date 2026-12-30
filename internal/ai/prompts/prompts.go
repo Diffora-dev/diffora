@@ -25,3 +25,8 @@ var PRChat string
 //
 //go:embed review-rule.md
 var ReviewRule string
+
+// SuggestRules proposes station rules for a maintainer to pick from (`diffora suggest`).
+//
+//go:embed suggest-rules.md
+var SuggestRules string

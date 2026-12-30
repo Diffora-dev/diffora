@@ -20,6 +20,8 @@ things.
   that has rules.
 - A rule can also be written in plain words (`must: "..."`). `diffora review`
   asks a model about it and checks the line it cites.
+- `diffora suggest` proposes rules from the code and from past review findings.
+  It prints them and changes nothing.
 - `-backend openai` works with any OpenAI-compatible server, such as OpenAI,
   Ollama, vLLM or a gateway. Set `OPENAI_API_KEY` and `OPENAI_BASE_URL`, or pick
   the backend and model under `llm` in `.diffora/config.yaml`.

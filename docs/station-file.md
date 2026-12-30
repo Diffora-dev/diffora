@@ -46,7 +46,7 @@ The file is plain YAML and strict: an unknown key, a duplicate id or a name that
 
 ## Rules
 
-A rule says what must hold for a station. There are two kinds. One says which stations may call it, and is checked by code (`callers`). The other says it in plain words, and is judged by a model (`must`):
+[`diffora suggest`](/docs/cli-reference#diffora-suggest) proposes some to start from. A rule says what must hold for a station. There are two kinds. One says which stations may call it, and is checked by code (`callers`). The other says it in plain words, and is judged by a model (`must`):
 
 ```yaml
   - id: payments

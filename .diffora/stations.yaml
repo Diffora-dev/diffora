@@ -44,7 +44,7 @@ edges:
   - {from: prcheck, to: analysis, label: scans for review}
   - {from: prcheck, to: stationfile, label: reads station globs}
   - {from: prcheck, to: git, label: reads changed files}
-  - {from: prcheck, to: ai, label: judges plain-word rules}
+  - {from: prcheck, to: ai, label: judges and suggests rules}
   - {from: analysis, to: parsers, label: parses source files}
   - {from: analysis, to: stationfile, label: checks the station file}
   - {from: analysis, to: git, label: lists tracked files}
