@@ -104,6 +104,18 @@ diffora review -base origin/main -head HEAD
 | --- | --- | --- |
 | `-base rev` | required | The branch or commit the PR merges into. The PR is judged by this commit's station file, never by its own |
 | `-head rev` | `HEAD` | The PR's last commit |
+| `-backend name` | `auto` | How to reach a model for `must` rules: `auto`, `claude`, `api` or `openai`. Unlike `map`, the `llm` section of `.diffora/config.yaml` is not read, so a pull request cannot choose its own judge |
+| `-model name` | `DIFFORA_MODEL` | As for `map` |
+| `-claude-bin path` | `claude` | As for `map` |
+| `-timeout duration` | `12m` | Time limit for all of the model's answers together. Rules it leaves unjudged count as could not be checked |
+
+**Plain-word rules.** For each `must` rule on a station the pull request touches, one request goes to the model, which gets no tools. It holds the rule, the diff and full text of every changed file, and the lines elsewhere that call into them. Files the base station file hides are named but not sent, and `limits` lists them. If such a file is also in the station, the rule counts as could not be checked: `ask`. The pull request's text is fenced off as data. A repo with only `callers` rules never calls a model.
+
+- Nothing is cut. A request over 300,000 bytes is not sent, and the rule counts as could not be checked: `ask`.
+- A changed file with a zero byte in it, or a submodule or symlink in the station, cannot be shown, so the rule could not be checked: `ask`. Images, fonts and archives are skipped and listed in `limits`.
+- A model that fails or replies with something unreadable is tried once more, then `ask`. A model that is unsure, or that cites no line, or a file or line the head does not have, gives `ask`.
+- The diff decides whether a problem is new. On a line the PR added or changed it is a `block`. On an old line it is a `comment`, unless the PR changed the same function (the whole file, outside a function) or the model says the PR caused it or does not say: then `ask`. A line the PR only moved or re-indented is also `ask`.
+- A rule has at most one finding per file. Its `id` comes from the rule and the file.
 
 ```json
 {

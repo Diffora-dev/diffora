@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Diffora-dev/diffora/internal/gitaccess/repo"
+	"github.com/Diffora-dev/diffora/internal/llm"
 	"github.com/Diffora-dev/diffora/internal/stationfile/stations"
 )
 
@@ -116,8 +118,10 @@ func (r *Result) decide() {
 // Run reviews base...head in the repo at dir. The rules and the station file
 // come from base alone, never from the PR or the working tree. An error means
 // the review could not start; anything that goes wrong later is an ask.
-// note is something the caller should tell the user, or "".
-func Run(dir, base, head, file string) (r Result, note string, err error) {
+// note is something the caller should tell the user, or "". pick is called for
+// a model only when a plain-word rule has to be judged; limit is the time all
+// its answers together may take.
+func Run(dir, base, head, file string, limit time.Duration, pick func() (llm.Model, error)) (r Result, note string, err error) {
 	r = Result{Version: Version, Findings: []Finding{}, Checked: []string{}, Limits: []string{traceLimit, openLimit}, unread: map[string]bool{}}
 	for _, rev := range []struct {
 		name string
@@ -158,14 +162,14 @@ func Run(dir, base, head, file string) (r Result, note string, err error) {
 		r.ask(file, p.Line, fmt.Sprintf("the base branch's station file has errors, so its rules cannot be trusted: %s: %s", p.Code, p.Msg),
 			"Fix the station file on the base branch; `diffora check` lists every error.")
 	case len(changes) > 0 && slices.ContainsFunc(sres.Stations, func(s stations.Station) bool { return len(s.Rules) > 0 }):
-		r.check(dir, fork, sres, changes)
+		r.check(dir, fork, sres, changes, limit, pick)
 	}
 	r.decide()
 	return r, "", nil
 }
 
 // check adds the findings of the rules in sres for the PR's changes.
-func (r *Result) check(dir, fork string, sres stations.Result, changes []repo.Change) {
+func (r *Result) check(dir, fork string, sres stations.Result, changes []repo.Change, limit time.Duration, pick func() (llm.Model, error)) {
 	is, err := readCode(dir, r.Head, sres)
 	var was *code
 	if err == nil {
@@ -192,12 +196,15 @@ func (r *Result) check(dir, fork string, sres stations.Result, changes []repo.Ch
 	r.unreadable(p)
 	r.movedOut(p)
 	r.resolution(p)
+	r.judge(p, limit, pick)
 	if is.ix == nil {
 		return
 	}
 	for _, s := range sres.Stations {
 		for _, rule := range s.Rules {
-			r.Checked = append(r.Checked, rule.ID)
+			if rule.Must == "" {
+				r.Checked = append(r.Checked, rule.ID)
+			}
 		}
 	}
 	r.compare(p)

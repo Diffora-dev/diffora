@@ -20,3 +20,8 @@ var ReviewRoute string
 //
 //go:embed pr-chat.md
 var PRChat string
+
+// ReviewRule asks whether a PR breaks one plain-word station rule (`diffora review`).
+//
+//go:embed review-rule.md
+var ReviewRule string

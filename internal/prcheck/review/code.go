@@ -442,7 +442,7 @@ func (c *code) against(p, l string, outside bool) []ruleOn {
 			continue
 		}
 		for _, rule := range s.Rules {
-			if !allowed(rule, s.ID, from) {
+			if rule.Must == "" && !allowed(rule, s.ID, from) {
 				out = append(out, ruleOn{s.ID, rule})
 			}
 		}
@@ -531,7 +531,7 @@ func (c *code) forbidden() (calls []call, doubts []doubt) {
 		from := c.owners(p)
 		add := func(station string, u call) (broken bool) {
 			for _, rule := range byID[station].Rules {
-				if !allowed(rule, station, from) {
+				if rule.Must == "" && !allowed(rule, station, from) {
 					u.rule, u.station, u.from, u.file = rule, station, from, p
 					calls = append(calls, u)
 					broken = true

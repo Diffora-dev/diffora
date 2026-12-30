@@ -141,6 +141,9 @@ func ruleText(rule stations.Rule) string {
 	var parts []string
 	for i := range v.NumField() {
 		name, val := strings.ToLower(v.Type().Field(i).Name), v.Field(i).Interface()
+		if val == "" || name == "callers" && rule.Must != "" {
+			continue // a field the rule's kind does not use
+		}
 		switch name {
 		case "id", "line":
 			continue

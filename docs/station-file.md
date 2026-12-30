@@ -46,26 +46,33 @@ The file is plain YAML and strict: an unknown key, a duplicate id or a name that
 
 ## Rules
 
-A rule says what must hold for a station. So far there is one kind: which stations may call it.
+A rule says what must hold for a station. There are two kinds. One says which stations may call it, and is checked by code (`callers`). The other says it in plain words, and is judged by a model (`must`):
 
 ```yaml
   - id: payments
     name: Payments
     files: ["src/payments/**"]
     rules:
-      - {id: only-checkout, callers: [checkout], mode: block}
+      - {id: only-checkout, callers: [checkout]}                          # who may call; reports
+      - {id: idempotency, must: "every charge has an idempotency key", mode: block}   # plain words
 ```
 
 | Field | Required | Rule |
 | --- | --- | --- |
 | `id` | yes | A slug like a station id, unique among all rules in the file |
-| `callers` | yes | Ids of the stations that may call this one. `[]` means no other station may. A station may always call itself |
+| `callers` | one of the two | Ids of the stations that may call this one. `[]` means no other station may. A station may always call itself |
+| `must` | one of the two | One sentence saying what must hold. Put it in double quotes if it has a comma or a colon. It must fit on one line |
 | `mode` | no | `report` (the default) or `block`. A rule on `report` is listed but never holds a pull request, not even with a question |
+
+For `callers` rules:
 
 - A call from a file that no station owns, hidden files included, breaks the rule. Test files do not count, unless code that is not a test imports them. Stories and the config files of vitest, jest, playwright and cypress do not make a test count, but a call in one of those files does.
 - An import counts as a call even when nothing it brings in is used. An import of types alone does not: `import type`, names from a `.d.ts` file with no code beside it, and a Python import under `if TYPE_CHECKING:`.
 - On an outside station, a call is an import of one of its `packages`. Modules that ship with Node, such as `child_process`, can be listed too. List the packages: without them an outside station is matched by name, which is easier to get past.
-- A Diffora without rules refuses a station file that has them, so upgrade every copy that reads the file before adding one.
+
+A `must` rule is judged when a pull request changes a file of its station. On an outside station, that is a changed file that imports one of its `packages`; an outside station with no `packages` is judged on every pull request.
+
+- A Diffora older than a rule kind refuses a station file that has it, so upgrade every copy that reads the file before adding one.
 
 ## Globs
 
@@ -125,7 +132,7 @@ YAML `#` comments are allowed. A guess in an LLM draft is marked `# TODO(confirm
 | `self-loop` | error | An edge from a station to itself |
 | `bad-edge` | error | An edge missing `from` or `to`, or with an empty or too-long label |
 | `bad-prov` | error | A `prov` that is not `code`, `asserted` or `inferred` |
-| `bad-rule` | error | A rule `mode` that is not `report` or `block` |
+| `bad-rule` | error | A rule `mode` that is not `report` or `block`, an empty `must`, or a rule with both `must` and `callers` |
 | `double-claimed-file` | error | A file matches more than one station, or a station and `hide` |
 | `empty-station` | error | A station's globs match no files |
 | `unowned-file` | warning | A file matches no station and no `hide` |

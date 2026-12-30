@@ -35,7 +35,7 @@ const (
 // BuildPrompt writes the request: the instructions, the changed files by
 // station, and as much of each diff as fits. Code files come before tests and
 // small diffs before big ones, so the budget goes where it says most.
-func BuildPrompt(rep match.Report) string { return buildPrompt(rep, newNonce()) }
+func BuildPrompt(rep match.Report) string { return buildPrompt(rep, NewNonce()) }
 
 func buildPrompt(rep match.Report, nonce string) string { return Prompt + prContext(rep, nonce) }
 
@@ -43,11 +43,11 @@ func buildPrompt(rep match.Report, nonce string) string { return Prompt + prCont
 // the changed files by station, the connections the change crosses, the changed
 // functions and as much of each diff as fits. Other prompts about the same PR
 // (the reviewer chat) reuse it.
-func Context(rep match.Report) string { return prContext(rep, newNonce()) }
+func Context(rep match.Report) string { return prContext(rep, NewNonce()) }
 
-// newNonce marks the diff fences of one request; the PR author cannot guess it,
+// NewNonce marks the fences of one request; the PR author cannot guess it,
 // so a diff line cannot close its fence early.
-func newNonce() string {
+func NewNonce() string {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		panic(err) // crypto/rand does not fail on supported platforms
@@ -182,7 +182,7 @@ type Route struct {
 // or line that does not exist falls back to the file), and the verdict must be
 // one of the three. It returns nil when nothing usable is there.
 func ParseReview(reply string, rep match.Report) *match.Review {
-	raw, err := extractJSON(reply)
+	raw, err := ExtractJSON(reply)
 	if err != nil {
 		return nil
 	}
@@ -214,15 +214,15 @@ func ParseReview(reply string, rep match.Report) *match.Review {
 	for _, f := range changed(rep) {
 		files[f.path] = true
 	}
-	rv := &match.Review{Summary: clip(strings.TrimSpace(got.Summary), 500)}
+	rv := &match.Review{Summary: Clip(strings.TrimSpace(got.Summary), 500)}
 	for _, g := range got.Risks {
-		r := match.Risk{Title: clip(strings.TrimSpace(g.Title), 90), Text: clip(strings.TrimSpace(g.Text), 300)}
+		r := match.Risk{Title: Clip(strings.TrimSpace(g.Title), 90), Text: Clip(strings.TrimSpace(g.Text), 300)}
 		var ok bool
 		r.Path, r.Name, r.Line, r.At, ok = pin(g.At, rep, files)
 		if r.Title == "" || r.Text == "" || !ok {
 			continue
 		}
-		r.Source = clip(strings.TrimSpace(g.Source), 120)
+		r.Source = Clip(strings.TrimSpace(g.Source), 120)
 		if r.Source == "" {
 			r.Source = "diff of " + r.Path
 		}
@@ -232,18 +232,18 @@ func ParseReview(reply string, rep match.Report) *match.Review {
 		}
 	}
 	for _, k := range got.KeyChanges {
-		if k = clip(strings.TrimSpace(k), 140); k != "" && len(rv.KeyChanges) < maxKeyChanges {
+		if k = Clip(strings.TrimSpace(k), 140); k != "" && len(rv.KeyChanges) < maxKeyChanges {
 			rv.KeyChanges = append(rv.KeyChanges, k)
 		}
 	}
 	for _, g := range got.Decisions {
-		d := match.Decision{Question: clip(strings.TrimSpace(g.Question), 120), Context: clip(strings.TrimSpace(g.Context), 300)}
+		d := match.Decision{Question: Clip(strings.TrimSpace(g.Question), 120), Context: Clip(strings.TrimSpace(g.Context), 300)}
 		var ok bool
 		d.Path, d.Name, d.Line, d.At, ok = pin(g.At, rep, files)
 		if d.Question == "" || !ok {
 			continue
 		}
-		d.Source = clip(strings.TrimSpace(g.Source), 120)
+		d.Source = Clip(strings.TrimSpace(g.Source), 120)
 		if d.Source == "" {
 			d.Source = "diff of " + d.Path
 		}
@@ -254,9 +254,9 @@ func ParseReview(reply string, rep match.Report) *match.Review {
 	}
 	if g := got.Rec; g != nil {
 		v := strings.ToLower(strings.TrimSpace(g.Verdict))
-		reason := clip(strings.TrimSpace(g.Reason), 300)
+		reason := Clip(strings.TrimSpace(g.Reason), 300)
 		if (v == "approve" || v == "discuss" || v == "changes") && reason != "" {
-			src := clip(strings.TrimSpace(g.Source), 120)
+			src := Clip(strings.TrimSpace(g.Source), 120)
 			if src == "" {
 				src = "the whole diff"
 			}
@@ -319,7 +319,7 @@ func addedLine(rep match.Report, path string, line int) bool {
 }
 
 func Parse(reply string, rep match.Report) ([]Stop, error) {
-	raw, err := extractJSON(reply)
+	raw, err := ExtractJSON(reply)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +351,7 @@ func Parse(reply string, rep match.Report) ([]Stop, error) {
 	seen := map[string]bool{}
 	var out []match.Story
 	for _, g := range got.Stories {
-		st := match.Story{Title: clip(strings.TrimSpace(g.Title), 90), Why: clip(strings.TrimSpace(g.Why), 300)}
+		st := match.Story{Title: Clip(strings.TrimSpace(g.Title), 90), Why: Clip(strings.TrimSpace(g.Why), 300)}
 		stSeen := map[string]bool{}
 		for _, p := range g.Files {
 			id, ok := owner[p]
@@ -417,7 +417,8 @@ func ParseSaved(raw string, rep match.Report) (Route, error) {
 	return res, err
 }
 
-func extractJSON(reply string) (string, error) {
+// ExtractJSON is the JSON object in a model's reply, without the prose around it.
+func ExtractJSON(reply string) (string, error) {
 	t := strings.TrimSpace(reply)
 	if i := strings.Index(t, "{"); i >= 0 {
 		if j := strings.LastIndex(t, "}"); j > i {
@@ -427,7 +428,8 @@ func extractJSON(reply string) (string, error) {
 	return "", errors.New("the reply had no JSON in it")
 }
 
-func clip(s string, n int) string {
+// Clip cuts s to n characters.
+func Clip(s string, n int) string {
 	r := []rune(s)
 	if len(r) <= n {
 		return s

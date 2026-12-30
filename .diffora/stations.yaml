@@ -1,7 +1,7 @@
 stations:
   - {id: cli,        name: "Command line",           group: App,      files: ["cmd/diffora/**"]}
   - {id: server,     name: "Local server",           group: App,      files: ["internal/server/**"]}
-  - {id: review,     name: "Review page",            group: App,      files: ["web/**"], packages: ["esbuild", "typescript"]}
+  - {id: review,     name: "Review page",            group: App,      files: ["web/*", "web/src/**", "web/test/**", "web/page/*.go", "web/testdata/**"], packages: ["esbuild", "typescript"]}
   - {id: docs,       name: Documentation,            group: App,      files: ["docs/**"]}
   - {id: home,       name: "Home page",              group: App,      files: ["internal/home/**"]}
   - {id: config,     name: Configuration,            group: Core,     files: ["internal/config/**"]}
@@ -44,6 +44,7 @@ edges:
   - {from: prcheck, to: analysis, label: scans for review}
   - {from: prcheck, to: stationfile, label: reads station globs}
   - {from: prcheck, to: git, label: reads changed files}
+  - {from: prcheck, to: ai, label: judges plain-word rules}
   - {from: analysis, to: parsers, label: parses source files}
   - {from: analysis, to: stationfile, label: checks the station file}
   - {from: analysis, to: git, label: lists tracked files}
@@ -55,4 +56,4 @@ edges:
   - {from: ai, to: codex, label: runs codex, prov: inferred}
   - {from: ai, to: anthropic, label: calls messages API, prov: inferred}
 
-hide: [".diffora/**", ".github/**", ".claude/**", ".agents/**", "site/**", "scripts/**", "packaging/**", "*.md", "go.mod", "go.sum", "LICENSE", "NOTICE", ".gitignore"]
+hide: ["web/dist/**", "web/page/template.html", ".diffora/**", ".github/**", ".claude/**", ".agents/**", "site/**", "scripts/**", "packaging/**", "*.md", "go.mod", "go.sum", "LICENSE", "NOTICE", ".gitignore"]
