@@ -62,14 +62,14 @@ A mutation that makes `Apply` return an error (for example, the field splitter i
 | Check | Covers |
 | --- | --- |
 | `FuzzSavedEditKeepsOwnership` | `internal/server/stationedit/stationedit.go`: `Apply`, `fields`, `get`, `unquote`, `stationAt`, `setStationField`, `setEdgeLabel`, `removeEdge`, `addEdge`, `moveFile`, `claimFiles`, `OKClaimPath`, `dropItem`, `quote` |
-| (as the save gate) | `internal/stationfile/stations/check.go` `Check` (in particular `double-claimed-file` and the other error codes), `internal/stationfile/yamlsubset` |
+| (as the save gate) | `internal/stationfile/stations/check.go` `Check` (in particular `double-claimed-file` and the other error codes), `internal/stationfile/yamlparse` |
 | (as the oracle) | `internal/prcheck/match/match.go` `Match`, `internal/stationfile/glob/glob.go` `Compile`/`Match` |
 | (reproduced, not called) | `internal/server/stationsave.go` `editStationFile`: Apply → Check → write only with no errors |
 
 **Sync commit: `3b578f88cc5dd21e622058c5c0545380a15af8c8`.** At this commit the test was confirmed to describe the code above. To see whether it needs another look:
 
 ```bash
-git log --oneline 3b578f88cc5dd21e622058c5c0545380a15af8c8..HEAD -- internal/server/stationedit internal/stationfile/stations/check.go internal/prcheck/match/match.go internal/stationfile/glob internal/server/stationsave.go internal/stationfile/yamlsubset
+git log --oneline 3b578f88cc5dd21e622058c5c0545380a15af8c8..HEAD -- internal/server/stationedit internal/stationfile/stations/check.go internal/prcheck/match/match.go internal/stationfile/glob internal/server/stationsave.go internal/stationfile/yamlparse
 ```
 
 If that lists commits, read their diffs against the "How it is checked" and "Reading a failure" sections: new edit kinds, a changed order in `Apply`, new checker errors, or changed placement rules need the generator or `expected` updated. Move the sync commit forward, in this file, only after you have confirmed the test describes the code at the new commit and the 60 s run passes.
