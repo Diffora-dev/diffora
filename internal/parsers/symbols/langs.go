@@ -9,7 +9,7 @@ import (
 )
 
 // Everything in this file is how one import specifier becomes a repo file for
-// Python, Java and Go. TypeScript's rules are in symbols.go and tsconfig.go.
+// Python, Java, Go and C#. TypeScript's rules are in symbols.go and tsconfig.go.
 //
 // Each language answers three questions the same way:
 //   - Internal: a file (or, for Go, a folder's file) in this repo defines it.
@@ -19,19 +19,23 @@ import (
 // langTables is what the resolvers look names up in. It is built once, from
 // the parsed files.
 type langTables struct {
-	pyMods    map[string]string   // dotted module name -> file
-	pyTop     map[string]bool     // first segment of every Python module in the repo
-	javaTypes map[string]string   // full class name (pkg.Outer.Inner) -> file
-	javaPkgs  map[string]bool     // every declared package
-	javaByPkg map[string][]string // package -> the files that declare top-level types in it
-	goDirs    map[string][]string // folder -> its non-test .go files
+	pyMods        map[string]string   // dotted module name -> file
+	pyTop         map[string]bool     // first segment of every Python module in the repo
+	javaTypes     map[string]string   // full class name (pkg.Outer.Inner) -> file
+	javaPkgs      map[string]bool     // every declared package
+	javaByPkg     map[string][]string // package -> the files that declare top-level types in it
+	goDirs        map[string][]string // folder -> its non-test .go files
+	csTypes       map[string][]string // full C# type name -> defining files
+	csByNamespace map[string][]string // namespace -> files declaring types directly in it
+	csTop         map[string]bool     // first segment of each declared C# namespace
 }
 
 func (ix *Index) buildTables() {
 	t := &langTables{
 		pyMods: map[string]string{}, pyTop: map[string]bool{},
 		javaTypes: map[string]string{}, javaPkgs: map[string]bool{}, javaByPkg: map[string][]string{},
-		goDirs: map[string][]string{},
+		goDirs:  map[string][]string{},
+		csTypes: map[string][]string{}, csByNamespace: map[string][]string{}, csTop: map[string]bool{},
 	}
 	paths := ix.Paths()
 	sort.Strings(paths)
@@ -106,6 +110,24 @@ func (ix *Index) buildTables() {
 			}
 			if top {
 				t.javaByPkg[f.Package] = append(t.javaByPkg[f.Package], p)
+			}
+		case ".cs":
+			f := ix.files[p]
+			some := false
+			for _, d := range f.Defs {
+				if d.Kind != "class" && d.Kind != "type" {
+					continue
+				}
+				full := csQualified(f.Package, d.Name)
+				// Duplicate declarations, even in the same file, may be
+				// partial or differently-parameterized types. Do not guess.
+				t.csTypes[full] = append(t.csTypes[full], p)
+				some = true
+			}
+			if some && f.Package != "" {
+				t.csByNamespace[f.Package] = append(t.csByNamespace[f.Package], p)
+				root, _, _ := strings.Cut(f.Package, ".")
+				t.csTop[root] = true
 			}
 		case ".go":
 			if !strings.HasSuffix(p, "_test.go") {

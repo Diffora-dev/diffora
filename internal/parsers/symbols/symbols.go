@@ -23,7 +23,7 @@ type Index struct {
 	assets map[string]bool // repo files that are not parsed: JSON, styles, images, declaration files
 	ws     Workspace
 	owner  func(path string) string
-	tabs   *langTables // lookup tables for the Python, Java and Go resolvers
+	tabs   *langTables // lookup tables for Python, Java, Go and C#
 	tests  func(string) bool
 }
 
@@ -112,6 +112,8 @@ func (ix *Index) ResolveModule(from, spec string) (string, Kind) {
 		return ix.resolvePython(from, spec)
 	case ".java":
 		return ix.resolveJava(from, spec)
+	case ".cs":
+		return ix.resolveCS(spec)
 	case ".go":
 		return ix.resolveGo(from, spec)
 	}
@@ -154,6 +156,9 @@ func (ix *Index) ResolveModule(from, spec string) (string, Kind) {
 // Targets lists every repo file that import im, seen in file from, can reach: all
 // files of a Go package or a Java wildcard, and the submodules a Python import names.
 func (ix *Index) Targets(from string, im lang.Import) []string {
+	if path.Ext(from) == ".cs" && len(ix.tabs.csTypes[im.Module]) == 0 {
+		return ix.tabs.csByNamespace[im.Module]
+	}
 	if path.Ext(from) == ".py" {
 		var subs []string
 		for _, s := range im.Specs {
@@ -312,6 +317,9 @@ func (ix *Index) ResolveCalls(p string) []Resolved {
 	if !ok {
 		return nil
 	}
+	if path.Ext(p) == ".cs" {
+		return ix.csCalls(p, f)
+	}
 	locals := map[string]localImport{}
 	for _, im := range f.Imports {
 		for _, s := range im.Specs {
@@ -458,6 +466,15 @@ func IsTest(p string) bool {
 		if strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.py") || base == "conftest.py" {
 			return true
 		}
+	case ".cs":
+		if strings.HasSuffix(base, "Tests.cs") {
+			return true
+		}
+		for _, seg := range strings.Split(path.Dir(p), "/") {
+			if strings.HasSuffix(seg, ".Tests") {
+				return true
+			}
+		}
 	case ".java":
 		name := strings.TrimSuffix(base, ".java")
 		if strings.HasSuffix(name, "Test") || strings.HasSuffix(name, "Tests") || strings.HasSuffix(name, "IT") ||
@@ -516,6 +533,18 @@ func (ix *Index) CrossImports() []Use {
 	return ix.groupUses(func(p, from string, add func(string, Site)) {
 		f, _ := ix.File(p)
 		for _, im := range f.Imports {
+			if path.Ext(p) == ".cs" {
+				// A namespace may include more than one station. Record
+				// each imported station, not an arbitrary first file.
+				seen := map[string]bool{}
+				for _, target := range ix.Targets(p, im) {
+					if to := ix.Owner(target); to != "" && to != from && !seen[to] {
+						add(to, Site{File: p, Line: im.Line, Callee: im.Module, To: target})
+						seen[to] = true
+					}
+				}
+				continue
+			}
 			target, kind := ix.ResolveModule(p, im.Module)
 			if kind != Internal {
 				continue

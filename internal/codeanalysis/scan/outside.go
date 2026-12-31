@@ -66,6 +66,13 @@ func packageOf(from, spec string) (importedPackage, bool) {
 	case ".py":
 		root, _, _ := strings.Cut(spec, ".")
 		return importedPackage{root: root, sep: ".", guess: root}, true
+	case ".cs":
+		// Namespace names do not reliably map to NuGet package IDs.
+		// Preserve the namespace for explicit outside-station matches.
+		if spec == "System" || strings.HasPrefix(spec, "System.") {
+			return importedPackage{sep: "."}, true
+		}
+		return importedPackage{root: spec, sep: ".", guess: spec}, true
 	case ".java":
 		parts := strings.Split(spec, ".")
 		if parts[0] == "java" || parts[0] == "javax" {

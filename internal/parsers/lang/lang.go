@@ -49,6 +49,7 @@ type Def struct {
 	StartLine int
 	EndLine   int
 	Erased    bool // an interface or a type alias, which is gone at run time
+	Static    bool `json:",omitempty"` // a C# method declared static, callable by its type name
 }
 
 // Call is one call site.
@@ -58,8 +59,9 @@ type Call struct {
 	Root   string // first identifier in the callee
 	Line   int
 	// EndLine is where the call expression ends; 0 means it is on one line.
-	EndLine int
-	In      string // enclosing definition, "" at module level
+	EndLine     int
+	In          string // enclosing definition, "" at module level
+	Constructor bool   `json:",omitempty"` // a C# object creation, rather than a method invocation
 }
 
 // Ref is one mention of an imported name outside the import statement: a call
@@ -76,7 +78,7 @@ type Ref struct {
 // File is everything found in one source file. Path is relative to the repo root.
 type File struct {
 	Path       string
-	Package    string // declared package: Java's `package a.b`, Go's `package x`; empty for languages without one
+	Package    string // declared package: Java's `package a.b`, Go's `package x`, or C# namespace
 	Imports    []Import
 	Exports    []Export
 	Defs       []Def

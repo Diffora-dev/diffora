@@ -13,6 +13,9 @@ things.
 
 ### Added
 
+- `scan` traces C# static methods and named constructor calls across stations
+  using namespace declarations, ordinary, aliased and static using directives.
+  Calls that need type inference or ambiguous type names are left untraced.
 - A station can carry `rules` that say which stations may call it, and
   `diffora review -base <rev>` checks a pull request against them: pass, block or
   ask, as JSON. Rules report by default. A PR that changes the rules or file ownership asks, and so does
