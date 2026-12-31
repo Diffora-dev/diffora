@@ -116,7 +116,16 @@ func (ix *Index) ResolveModule(from, spec string) (string, Kind) {
 		return ix.resolveGo(from, spec)
 	}
 	if strings.HasPrefix(spec, ".") {
-		if f, ok := ix.resolveFile(path.Join(path.Dir(from), spec)); ok {
+		target := path.Join(path.Dir(from), spec)
+		// An explicit JavaScript import selects the runtime file even
+		// when a TypeScript source with the same stem is also tracked.
+		switch path.Ext(from) {
+		case ".js", ".jsx", ".mjs":
+			if _, ok := ix.files[target]; ok {
+				return target, Internal
+			}
+		}
+		if f, ok := ix.resolveFile(target); ok {
 			return f, Internal
 		}
 		return "", Unresolved

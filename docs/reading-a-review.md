@@ -26,7 +26,7 @@ To skip the LLM-written route, add the `-no-route` flag to `diffora view`, `diff
 
 Click any file to open its code, with the changed lines marked. Through `diffora serve` the code view opens any file in the PR's head commit, not only the changed ones. A saved page only has the files it embeds, which are the changed files and the ones around them.
 
-For a file, the panel also lists **callers** (files that call it) and **callees** (files it calls), so you can see what a change could affect without searching. Call tracing works for TypeScript, Python, Java and Go. It follows calls through imports, and cannot follow a call on a variable or field (`repo.save(x)`), because that needs a type checker. A missing caller does not prove there is none.
+For a file, the panel also lists **callers** (files that call it) and **callees** (files it calls), so you can see what a change could affect without searching. Call tracing works for TypeScript, JavaScript (ES modules), Python, Java and Go. It follows calls through imports, and cannot follow a call on a variable or field (`repo.save(x)`), because that needs a type checker. A missing caller does not prove there is none.
 
 ## The map
 
