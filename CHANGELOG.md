@@ -32,6 +32,11 @@ things.
 - `view` and `serve` read `DIFFORA_MODEL` as the default for `-model`, as `init`
   and `map` do.
 
+### Changed
+
+- Station files use yaml.v3. Quote globs beginning with `*`, such as
+  `"**/*.go"`; an unquoted leading asterisk denotes a YAML alias.
+
 ### Fixed
 
 - A file name with a line break no longer shifts the text of the files read

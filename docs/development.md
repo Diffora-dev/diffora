@@ -38,7 +38,7 @@ Diffora's supported interface is the command line and the station file format. G
 
 ## Notes
 
-- The one third-party dependency is [go-tree-sitter](https://github.com/smacker/go-tree-sitter). The station file is read by a small strict YAML parser in `internal/stationfile/yamlsubset`, which supports only the subset the format needs.
+- Language parsing uses [go-tree-sitter](https://github.com/smacker/go-tree-sitter). Station files are read with yaml.v3 through `internal/stationfile/yamlparse`, which preserves source lines for validation.
 - The drafting prompt used by `init` is `internal/ai/prompts/station-draft.md`. `docs/draft-station-file-prompt.md` is the same prompt for running by hand in Claude Code.
 - PR links are read by `internal/gitaccess/prurl`. The home page repeats the same rules in its script for live feedback, and the server checks again.
 - GitHub comments are handled in `internal/server/comments.go` and rendered by `web/src/markdown.ts`.
