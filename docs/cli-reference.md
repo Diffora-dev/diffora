@@ -281,6 +281,15 @@ diffora scan -C path/to/repo -from apps/x/route.ts -name sendEmail
 | Python | `.py` | Relative imports; absolute names from the repo root, `src/` and each top-level package's folder; `from pkg import module`; names a package's `__init__.py` re-exports |
 | Java | `.java` | The full class name against each file's `package` line; static and wildcard imports; classes in the same package |
 | Go | `.go` | The import path against the module path in `go.mod`; a package is a folder, so a name can come from any file in it |
+| C# | `.cs` | Namespace and type declarations, namespace and alias usings, static usings and same-namespace types; traces statically named methods and constructors |
+
+C# support is syntax-based. It handles a single block or file-scoped namespace
+per file, and skips test files named `*Tests.cs` or under a `*.Tests` folder.
+Global using directives are read in their own file, not propagated across a
+project. Multiple or mixed namespace scopes, project references and NuGet package
+resolution, instance calls needing type inference, explicit `global::` qualification, and exact overload selection
+are not supported yet. Ambiguous type names are left untraced.
+
 
 ## `diffora verify`
 

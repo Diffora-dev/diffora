@@ -228,14 +228,14 @@ func (c *code) findLive() {
 		todo = todo[:len(todo)-1]
 		for _, ref := range c.references(p) {
 			targets := c.ix.Targets(p, ref.Import)
-			if len(targets) > 1 && path.Ext(p) == ".java" {
-				continue // `import a.b.*` brings in only the classes the code names, found below
+			if len(targets) > 1 && (path.Ext(p) == ".java" || path.Ext(p) == ".cs") {
+				continue // namespace imports reach only the classes the code names, found below
 			}
 			for _, to := range targets {
 				mark(to)
 			}
 		}
-		if path.Ext(p) == ".java" { // a class of the same package needs no import
+		if path.Ext(p) == ".java" || path.Ext(p) == ".cs" { // same-package or namespace calls need no import
 			for _, u := range c.ix.ResolveCalls(p) {
 				if u.Found {
 					mark(u.To)
