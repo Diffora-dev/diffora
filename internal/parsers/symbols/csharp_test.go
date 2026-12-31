@@ -87,6 +87,28 @@ func TestCSharpNamespaceResolution(t *testing.T) {
 	}
 }
 
+func TestCSharpImportsExcludeChildNamespaces(t *testing.T) {
+	const from = "app/Program.cs"
+	ix := NewIndex([]lang.File{
+		{Path: from, Imports: []lang.Import{{Module: "Shop"}, {Module: "Shop.Core"}}},
+		{Path: "lib/Order.cs", Package: "Shop.Core", Defs: []lang.Def{{Name: "Order", Kind: "class"}}},
+		{Path: "child/Receipt.cs", Package: "Shop.Core.Child", Defs: []lang.Def{{Name: "Receipt", Kind: "class"}}},
+	}, Workspace{}, dirOf)
+
+	uses := ix.CrossImports()
+	if len(uses) != 1 || uses[0].From != "app" || uses[0].To != "lib" {
+		t.Errorf("cross-station imports = %+v, want only app -> lib", uses)
+	} else if sites := uses[0].Sites; len(sites) != 1 || sites[0].Callee != "Shop.Core" {
+		t.Errorf("import sites = %+v, want only Shop.Core", sites)
+	}
+	if file, kind := ix.ResolveModule(from, "Shop"); file != "" || kind != Unresolved {
+		t.Errorf("parent namespace without a declaring file = %q, %s; want unresolved", file, kind)
+	}
+	if got := ix.Targets(from, lang.Import{Module: "Shop.Core.Child"}); !slices.Equal(got, []string{"child/Receipt.cs"}) {
+		t.Errorf("explicit child namespace targets = %v, want child/Receipt.cs", got)
+	}
+}
+
 func TestCSharpTestFiles(t *testing.T) {
 	for _, tc := range []struct {
 		p    string

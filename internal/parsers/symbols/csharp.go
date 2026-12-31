@@ -18,10 +18,8 @@ func (ix *Index) resolveCS(spec string) (string, Kind) {
 	if files := ix.tabs.csByNamespace[spec]; len(files) != 0 {
 		return files[0], Internal
 	}
-	for ns := range ix.tabs.csByNamespace {
-		if ns != "" && strings.HasPrefix(spec, ns+".") {
-			return "", Unresolved
-		}
+	if root, _, _ := strings.Cut(spec, "."); ix.tabs.csTop[root] {
+		return "", Unresolved
 	}
 	return "", External
 }

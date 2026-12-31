@@ -26,7 +26,8 @@ type langTables struct {
 	javaByPkg     map[string][]string // package -> the files that declare top-level types in it
 	goDirs        map[string][]string // folder -> its non-test .go files
 	csTypes       map[string][]string // full C# type name -> defining files
-	csByNamespace map[string][]string // namespace -> files
+	csByNamespace map[string][]string // namespace -> files declaring types directly in it
+	csTop         map[string]bool     // first segment of each declared C# namespace
 }
 
 func (ix *Index) buildTables() {
@@ -34,7 +35,7 @@ func (ix *Index) buildTables() {
 		pyMods: map[string]string{}, pyTop: map[string]bool{},
 		javaTypes: map[string]string{}, javaPkgs: map[string]bool{}, javaByPkg: map[string][]string{},
 		goDirs:  map[string][]string{},
-		csTypes: map[string][]string{}, csByNamespace: map[string][]string{},
+		csTypes: map[string][]string{}, csByNamespace: map[string][]string{}, csTop: map[string]bool{},
 	}
 	paths := ix.Paths()
 	sort.Strings(paths)
@@ -124,14 +125,9 @@ func (ix *Index) buildTables() {
 				some = true
 			}
 			if some && f.Package != "" {
-				for ns := f.Package; ; {
-					t.csByNamespace[ns] = append(t.csByNamespace[ns], p)
-					i := strings.LastIndexByte(ns, '.')
-					if i < 0 {
-						break
-					}
-					ns = ns[:i]
-				}
+				t.csByNamespace[f.Package] = append(t.csByNamespace[f.Package], p)
+				root, _, _ := strings.Cut(f.Package, ".")
+				t.csTop[root] = true
 			}
 		case ".go":
 			if !strings.HasSuffix(p, "_test.go") {
