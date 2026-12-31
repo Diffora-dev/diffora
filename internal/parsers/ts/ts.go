@@ -1,14 +1,16 @@
 //go:build !notreesitter
 
-// Package ts reads TypeScript and TSX files with tree-sitter. It needs cgo, so
+// Package ts reads TypeScript and JavaScript files with tree-sitter. It needs cgo, so
 // building diffora needs a C compiler. The rest of diffora only sees the
 // lang.File values this package returns.
 package ts
 
 import (
+	"path"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
+	"github.com/smacker/go-tree-sitter/javascript"
 	"github.com/smacker/go-tree-sitter/typescript/tsx"
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
 
@@ -16,21 +18,34 @@ import (
 	"github.com/Diffora-dev/diffora/internal/parsers/treeutil"
 )
 
-// Parser implements lang.Parser for .ts and .tsx files.
+// Parser implements lang.Parser for TypeScript and JavaScript.
 type Parser struct{}
 
-// New returns a TypeScript parser.
+// New returns a TypeScript and JavaScript parser.
 func New() Parser { return Parser{} }
 
-// Handles reports whether path is a TypeScript source file (declaration files excluded).
-func (Parser) Handles(path string) bool {
-	return (strings.HasSuffix(path, ".ts") || strings.HasSuffix(path, ".tsx")) && !strings.HasSuffix(path, ".d.ts")
+// Handles reports whether path is a supported source file (declaration files excluded).
+func (Parser) Handles(rel string) bool {
+	if isJavaScript(rel) {
+		return true
+	}
+	return (strings.HasSuffix(rel, ".ts") || strings.HasSuffix(rel, ".tsx")) && !strings.HasSuffix(rel, ".d.ts")
 }
 
-// Parse reads one TypeScript or TSX file.
+func isJavaScript(rel string) bool {
+	switch path.Ext(rel) {
+	case ".js", ".mjs", ".jsx":
+		return true
+	}
+	return false
+}
+
+// Parse reads one TypeScript or JavaScript file.
 func (Parser) Parse(rel string, src []byte) (lang.File, error) {
 	grammar := typescript.GetLanguage()
-	if strings.HasSuffix(rel, ".tsx") {
+	if isJavaScript(rel) {
+		grammar = javascript.GetLanguage()
+	} else if strings.HasSuffix(rel, ".tsx") {
 		grammar = tsx.GetLanguage()
 	}
 	fi, tree, err := treeutil.Parse(rel, src, grammar)
@@ -328,7 +343,7 @@ func readExport(n *sitter.Node, src []byte) []lang.Export {
 		if name := treeutil.Field(decl, "name", src); name != "" {
 			out = append(out, lang.Export{Name: name, Original: name, Line: line})
 		}
-		if decl.Type() == "lexical_declaration" {
+		if decl.Type() == "lexical_declaration" || decl.Type() == "variable_declaration" {
 			for i := 0; i < int(decl.NamedChildCount()); i++ {
 				if v := decl.NamedChild(i); v.Type() == "variable_declarator" {
 					if name := treeutil.Field(v, "name", src); name != "" {

@@ -77,3 +77,20 @@ func TestResolveExtraExtensions(t *testing.T) {
 	}
 	wantResolved(t, ix, want)
 }
+
+func TestJavaScriptRelativeImports(t *testing.T) {
+	ix := resolveIndex(nil, nil, "src/main.js", "src/lib.js", "src/lib.ts", "src/lib.jsx", "src/lib.mjs", "src/main.ts")
+	for _, ext := range []string{".js", ".jsx", ".mjs"} {
+		if f, k := ix.ResolveModule("src/main.js", "./lib"+ext); k != Internal || f != "src/lib"+ext {
+			t.Errorf("%s resolved to %s (%s)", ext, f, k)
+		}
+	}
+	if f, _ := ix.ResolveModule("src/main.ts", "./lib.js"); f != "src/lib.ts" {
+		t.Errorf("TypeScript resolved to %s", f)
+	}
+	for _, p := range []string{"main.test.js", "main.spec.jsx", "__tests__/entry.mjs"} {
+		if !IsTest(p) {
+			t.Errorf("missed test %s", p)
+		}
+	}
+}

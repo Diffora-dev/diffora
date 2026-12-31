@@ -133,11 +133,13 @@ func TestReviewCatchesHiddenCalls(t *testing.T) {
 
 		"call in a test file that run.ts imports": {want: block, pr: map[string]string{
 			"src/billing/pay.test.ts": caller + "export function pay() {\n  charge();\n}\n", "src/billing/run.ts": "import { pay } from \"./pay.test\";\npay();\n"}},
+		"call in a JavaScript test file that run.ts imports": {want: block, pr: map[string]string{
+			"src/billing/pay.test.js": caller + "export function pay() {\n  charge();\n}\n", "src/billing/run.ts": "import { pay } from \"./pay.test.js\";\npay();\n"}},
 		"call in an old e2e file that run.ts starts to import": {want: block,
 			base: map[string]string{"src/billing/e2e/pay.ts": strings.Replace(caller, "../", "../../", 1) + "export function pay() {\n  charge();\n}\n"},
 			pr:   map[string]string{"src/billing/run.ts": "import { pay } from \"./e2e/pay\";\npay();\n"}},
 		"unread test file that run.ts imports": {want: ask, pr: map[string]string{
-			"src/billing/pay.test.js": "x\n", "src/billing/run.ts": "import { pay } from \"./pay.test.js\";\npay();\n"}},
+			"src/billing/pay.test.cjs": "x\n", "src/billing/run.ts": "import { pay } from \"./pay.test.cjs\";\npay();\n"}},
 
 		"typeof turned into a call": {want: block, base: map[string]string{"src/billing/run.ts": caller + "type T = typeof charge;\n"},
 			pr: map[string]string{"src/billing/run.ts": caller + "charge();\n"}},

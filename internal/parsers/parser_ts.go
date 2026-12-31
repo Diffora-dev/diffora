@@ -10,7 +10,7 @@ import (
 	"github.com/Diffora-dev/diffora/internal/parsers/ts"
 )
 
-// New returns the readers for every supported language: TypeScript,
+// New returns the readers for every supported language: TypeScript, JavaScript,
 // Python, Java and Go (tree-sitter, needs cgo to build). Each file goes to the
 // reader for its extension.
 var New = func() lang.Parser {

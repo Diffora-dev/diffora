@@ -130,8 +130,8 @@ func TestReviewBaseRuleJudgesAPRThatDeletesIt(t *testing.T) {
 
 func TestReviewAsksWhenItCannotRead(t *testing.T) {
 	for name, files := range map[string]map[string]string{
-		"no parser in the ruled station":     {"src/payments/hook.js": "export const x = 1\n"},
-		"no parser, same language elsewhere": {"src/billing/hook.js": "export const x = 1\n"},
+		"no parser in the ruled station":     {"src/payments/hook.cjs": "export const x = 1\n"},
+		"no parser, same language elsewhere": {"src/billing/hook.cjs": "export const x = 1\n"},
 		"syntax error":                       {"src/billing/run.ts": "export function bill( {{{\n"},
 	} {
 		// A question about a rule on report holds nothing up.
@@ -163,7 +163,7 @@ func TestReviewBlockWinsOverAsk(t *testing.T) {
 	base := baseRepo()
 	base[".diffora/stations.yaml"] = blocking
 	dir := reviewRepo(t, base)
-	commit(t, dir, map[string]string{"src/billing/run.ts": callFromBilling, "src/payments/hook.js": "x\n"})
+	commit(t, dir, map[string]string{"src/billing/run.ts": callFromBilling, "src/payments/hook.cjs": "x\n"})
 	if r, code := reviewPR(t, dir); code != 1 || r.Outcome != "block" || len(r.Findings) != 2 {
 		t.Errorf("exit %d %+v", code, r)
 	}

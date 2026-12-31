@@ -31,7 +31,7 @@ func modules(f lang.File) []string {
 func TestHandles(t *testing.T) {
 	p := ts.New()
 	for path, want := range map[string]bool{
-		"a.ts": true, "src/b.tsx": true, "a.d.ts": false, "a.js": false, "a.jsx": false, "ts": false,
+		"a.ts": true, "src/b.tsx": true, "a.d.ts": false, "a.js": true, "a.jsx": true, "a.mjs": true, "a.cjs": false, "ts": false,
 	} {
 		if got := p.Handles(path); got != want {
 			t.Errorf("Handles(%q) = %v, want %v", path, got, want)
@@ -264,5 +264,23 @@ func TestSyntaxErrorsAreReported(t *testing.T) {
 	}
 	if want := []string{"2:1  function broken( { return 2 }"}; !reflect.DeepEqual(f.ErrorSpots, want) {
 		t.Fatalf("error spots: got %q want %q", f.ErrorSpots, want)
+	}
+}
+
+func TestJavaScriptModules(t *testing.T) {
+	for _, name := range []string{"app.js", "app.jsx", "app.mjs"} {
+		f := parse(t, name, `import { helper as run } from "./dep.mjs"
+export var counter = 0
+export function App() { return <span>{run(counter)}</span> }
+`)
+		if len(f.Exports) != 2 || f.Exports[0].Name != "counter" || f.Exports[1].Name != "App" {
+			t.Errorf("%s exports: %+v", name, f.Exports)
+		}
+		if len(f.Calls) != 1 || f.Calls[0].Callee != "run" || f.Calls[0].Line != 3 {
+			t.Errorf("%s calls: %+v", name, f.Calls)
+		}
+		if typed, _ := ts.New().Parse(name, []byte("const x: number = 1")); !typed.HasError {
+			t.Errorf("%s accepted a TypeScript annotation", name)
+		}
 	}
 }

@@ -149,3 +149,32 @@ hide: [".diffora/**"]
 		}
 	})
 }
+
+func TestScanTracesJavaScriptESModules(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, "app/main.js", "import { render } from '../lib/view.jsx';\nrender();\n")
+	write(t, dir, "lib/view.jsx", "import { label } from '../app/text.mjs';\nexport function render(){return <p>{label()}</p>}\n")
+	write(t, dir, "app/text.mjs", "export function label(){return 'ok'}\n")
+	write(t, dir, "app/main.test.js", "import { render } from '../lib/view.jsx';\nrender();\n")
+	write(t, dir, ".diffora/stations.yaml", `stations:
+  - {id: app, name: App, files: ["app/**"]}
+  - {id: lib, name: Lib, files: ["lib/**"]}
+edges: []
+hide: [".diffora/**"]
+`)
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "fixture")
+	var out, errw bytes.Buffer
+	if code := run([]string{"scan", "-C", dir, "-unresolved"}, &out, &errw); code != 0 {
+		t.Fatalf("scan exit %d: %s", code, errw.String())
+	}
+	for _, want := range []string{"Read 4 source files", "0 unresolved", "app/main.js:2  render  ->  lib/view.jsx", "lib/view.jsx:2  label  ->  app/text.mjs"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "app/main.test.js:2") {
+		t.Errorf("included a test call:\n%s", out.String())
+	}
+}
