@@ -125,6 +125,7 @@ Each step adds to one problem list and keeps going, so a run shows everything th
 | `bad-name` | error | Station name longer than 28 characters |
 | `bad-group` | error | A `group` that is empty or longer than 28 characters |
 | `similar-group` | warning | Two group names that differ only by case or spacing, which would be drawn as two zones |
+| `reserved-group` | warning | A `group` named `Unowned` (case-insensitive), which collides with the reserved area name for unowned files |
 | `bad-packages` | error | A `packages` entry that is empty or has spaces |
 | `bad-glob` | error | A glob that is empty, starts or ends with `/`, or uses `**` inside a segment |
 | `bad-slug` | error | Station id not in the allowed format |

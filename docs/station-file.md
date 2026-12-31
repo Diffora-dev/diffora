@@ -124,6 +124,7 @@ YAML `#` comments are allowed. A guess in an LLM draft is marked `# TODO(confirm
 | `bad-name` | error | A station name longer than 28 characters |
 | `bad-group` | error | A `group` that is empty or longer than 28 characters |
 | `similar-group` | warning | Two group names that differ only by case or spacing |
+| `reserved-group` | warning | A `group` named `Unowned` (case-insensitive), which collides with the reserved area name |
 | `bad-packages` | error | A `packages` entry that is empty or has spaces |
 | `bad-glob` | error | A glob that is empty, starts or ends with `/`, or uses `**` inside a segment |
 | `bad-slug` | error | A station id not in the allowed format |

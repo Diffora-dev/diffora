@@ -179,6 +179,9 @@ func TestErrors(t *testing.T) {
 		{"empty group", strings.Replace(valid, "name: Stripe}", `name: Stripe, group: ""}`, 1), "bad-group", Error},
 		{"long group", strings.Replace(valid, "name: Stripe}", "name: Stripe, group: "+strings.Repeat("g", 29)+"}", 1), "bad-group", Error},
 		{"similar group", strings.Replace(strings.Replace(valid, "name: Stripe}", "name: Stripe, group: external}", 1), "name: Emails,", "name: Emails, group: External,", 1), "similar-group", Warning},
+		{"reserved group exact", strings.Replace(valid, "name: Stripe}", "name: Stripe, group: Unowned}", 1), "reserved-group", Warning},
+		{"reserved group lowercase", strings.Replace(valid, "name: Stripe}", "name: Stripe, group: unowned}", 1), "reserved-group", Warning},
+		{"reserved group uppercase", strings.Replace(valid, "name: Stripe}", "name: Stripe, group: UNOWNED}", 1), "reserved-group", Warning},
 		{"orphan", strings.Replace(valid, "  - {from: checkout, to: emails,   label: sends receipt}\n", "", 1), "orphan-station", Warning},
 		{"missing stations", "edges: []\n", "missing-field", Error},
 		{"missing edges", "stations:\n  - {id: a, name: A, files: [\"a/**\"]}\n", "missing-field", Error},
@@ -195,6 +198,25 @@ func TestErrors(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: want %s (%s), got %+v", c.name, c.code, c.level, r.Problems)
+		}
+	}
+}
+
+func TestReservedGroupIsWarningOnly(t *testing.T) {
+	for _, name := range []string{"Unowned", "unowned", "UNOWNED"} {
+		src := strings.Replace(valid, "name: Stripe}", "name: Stripe, group: "+name+"}", 1)
+		r := Check(src, repoFiles)
+		if r.Errors() != 0 {
+			t.Errorf("group %q should warn, not error: %+v", name, r.Problems)
+		}
+		var warned bool
+		for _, p := range r.Problems {
+			if p.Code == "reserved-group" && p.Level == Warning {
+				warned = true
+			}
+		}
+		if !warned {
+			t.Errorf("group %q missing reserved-group warning: %+v", name, r.Problems)
 		}
 	}
 }
