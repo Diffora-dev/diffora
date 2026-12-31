@@ -251,7 +251,8 @@ Serves the home page and GitHub-style PR addresses. See [Viewing a pull request]
 | --- | --- | --- |
 | `-addr host:port` | `127.0.0.1:8080` | Address to listen on. Local only by default |
 | `-cache dir` | `~/.diffora/serve` | Where clones and finished pages are kept |
-| `-backend`, `-model`, `-claude-bin` | as for `init` | How to reach an LLM |
+| `-backend name` | `$DIFFORA_BACKEND`, else `auto` | How to reach an LLM: `auto`, `claude`, `api` or `openai` |
+| `-model`, `-claude-bin` | as for `init` | Model name and the `claude` command |
 | `-no-route` | off | Do not ask an LLM for the review route |
 | `-no-trace` | off | Match files to stations only |
 | `-private` | off | Also open PRs in private repositories your `gh` login can read. For your own machine only: anyone who reaches the server can read them. Opening a PR then needs an LLM login too, unless `-no-route` is set |
@@ -334,3 +335,4 @@ Command-line flags override the file.
 | `OPENAI_API_KEY` | `init`, `map`, `view`, `serve` | Key for the `openai` backend. Not needed when `OPENAI_BASE_URL` is a server without keys |
 | `OPENAI_BASE_URL` | `init`, `map`, `view`, `serve` | Server for the `openai` backend, usually ending in `/v1`. Default `https://api.openai.com/v1` |
 | `DIFFORA_MODEL` | `init`, `map`, `view`, `serve` | Default for `-model` |
+| `DIFFORA_BACKEND` | `serve` | Default for `-backend` |
