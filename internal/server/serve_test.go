@@ -207,7 +207,7 @@ func TestNoLLMBlocksOnlyPrivateServeThatWritesRoutes(t *testing.T) {
 		{false, false, nil},
 		{false, true, nil},
 		{true, true, nil},
-		{true, false, errNoLLM},
+		{true, false, noLLM}, // the reason itself, so "needs a model" is not reported as a missing login
 	} {
 		if got := llmLogin(c.private && !c.noRoute, nil, noLLM, "claude"); got != c.want {
 			t.Errorf("private=%v no-route=%v: got %v, want %v", c.private, c.noRoute, got, c.want)

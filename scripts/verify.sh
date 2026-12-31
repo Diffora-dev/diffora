@@ -46,6 +46,7 @@ check_template() {
 check_docker() {
 	step "docker: build the image and start it with nothing configured"
 	unset GH_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
+	unset DIFFORA_BACKEND DIFFORA_MODEL OPENAI_API_KEY OPENAI_BASE_URL
 	trap 'docker compose -p diffora-smoke down -v' EXIT
 	docker compose -p diffora-smoke up -d --build
 	step "docker: GET / at localhost:8080 answers 200"

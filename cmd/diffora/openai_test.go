@@ -79,3 +79,14 @@ func TestModelDefaultsToTheEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestServeBackendDefaultsToTheEnvironment(t *testing.T) {
+	for env, want := range map[string]string{"": "auto", "openai": "openai"} {
+		t.Setenv("DIFFORA_BACKEND", env)
+		var out, errw bytes.Buffer
+		run([]string{"serve", "-h"}, &out, &errw)
+		if s := out.String() + errw.String(); !strings.Contains(s, `(default "`+want+`")`) {
+			t.Errorf("DIFFORA_BACKEND=%q: want -backend to default to %q:\n%s", env, want, s)
+		}
+	}
+}

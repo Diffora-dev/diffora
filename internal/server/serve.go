@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -801,7 +802,7 @@ func llmLogin(need bool, b llm.Model, pickErr error, claudeBin string) error {
 		return nil
 	}
 	if pickErr != nil {
-		return errNoLLM
+		return pickErr
 	}
 	if _, ok := b.(llm.CLI); ok && exec.Command(claudeBin, "auth", "status").Run() != nil {
 		return errNoLLM
@@ -897,7 +898,7 @@ func RunServe(args []string, out, errw io.Writer, view func(args []string, out, 
 	cache := fs.String("cache", "", "where clones and finished pages are kept (default ~/.diffora/serve)")
 	// The default is auto, not the llm section of a config file: the repos served
 	// here are other people's, so theirs is not read.
-	backend := fs.String("backend", "auto", "how to reach an LLM: auto, claude, api or openai")
+	backend := fs.String("backend", cmp.Or(os.Getenv("DIFFORA_BACKEND"), "auto"), "how to reach an LLM: auto, claude, api or openai")
 	model := fs.String("model", os.Getenv("DIFFORA_MODEL"), "model for the api backend (default "+llm.DefaultModel+") or the openai backend (no default)")
 	claudeBin := fs.String("claude-bin", "claude", "the claude command")
 	noRoute := fs.Bool("no-route", false, "do not ask an LLM to write the review route")

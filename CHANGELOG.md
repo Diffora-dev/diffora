@@ -25,6 +25,10 @@ things.
 - `-backend openai` works with any OpenAI-compatible server, such as OpenAI,
   Ollama, vLLM or a gateway. Set `OPENAI_API_KEY` and `OPENAI_BASE_URL`, or pick
   the backend and model under `llm` in `.diffora/config.yaml`.
+- Self-hosting works with Ollama and other OpenAI-compatible servers: `serve`
+  reads `DIFFORA_BACKEND` as the default for `-backend`, and `docker-compose.yml`
+  passes it, `DIFFORA_MODEL`, `OPENAI_API_KEY` and `OPENAI_BASE_URL` to the
+  container.
 - `view` and `serve` read `DIFFORA_MODEL` as the default for `-model`, as `init`
   and `map` do.
 
